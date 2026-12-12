@@ -28,7 +28,7 @@ function findChrome() {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function probeServer(baseUrl) {
+export async function probeServer(baseUrl) {
   try {
     const r = await fetch(`${baseUrl}/api/catalog`);
     if (r.ok) return await r.json();
@@ -38,7 +38,7 @@ async function probeServer(baseUrl) {
   return null;
 }
 
-async function launchChromeCdp() {
+export async function launchChromeCdp() {
   const chromeBin = findChrome();
   if (!chromeBin) {
     throw new Error("Chrome/Chromium binary not found; set CHROME_EXE to run `bluedraft-companion verify`.");

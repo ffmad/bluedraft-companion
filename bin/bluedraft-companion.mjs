@@ -10,6 +10,7 @@ import { createStudioServer, discoverProjects, writeLiveStageFile } from "../ser
 import { DesignBrain, DEFAULT_BRAIN_DIR } from "../server/brain.mjs";
 import { renderProjectScreens } from "../server/render-screens.mjs";
 import { runStudioVerify } from "../server/verify-studio.mjs";
+import { runVerifyAndCapture } from "../server/verify-and-capture.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -45,6 +46,8 @@ USAGE:
       Export pixel-exact live [sim.displays] emissive PNGs + manifest for Metal 3 PT256 parity.
   bluedraft-companion verify [--all] [--project <id>] [--port 4177] [--screenshots <dir>] [--json] [--strict]
       Run automated headless Chrome WebGL2 regression QA across hosted studio models (0 console/HTTP errors, tabs, explode, live [sim]).
+  bluedraft-companion verify-and-capture <project-id-or-dir> [--skip-build] [--skip-chrome] [--skip-jolteon] [--skip-diff] [--port 4177] [--out-sheet <png>] [--out-report <json>] [--strict] [--json]
+      One-shot composite QA gate: [optional solve->sculta->bake] + verify-geo + dfm + verify-tex + diff + gltf_validator + jolteon + single WebGL2 CDP capture (Assembled/Exploded/longtasks) + >=640px/tile proof sheet.
   bluedraft-companion install-plugin [--target ~/.gemini/config/plugins/bluedraft-companion]
       Symlink the bundled Antigravity plugin (BlueDraft MCP + Design Brain MCP + skill + rules).
 `);
@@ -280,6 +283,65 @@ if (cmd === "verify") {
     if (report.screenshotsDir) {
       console.log(`\nScreenshots written to: ${report.screenshotsDir}`);
     }
+  }
+  process.exit(report.passed ? 0 : 1);
+}
+
+if (cmd === "verify-and-capture") {
+  const subArgs = args.slice(1);
+  const target = subArgs.find((a, idx) => {
+    if (a.startsWith("-")) return false;
+    const prev = idx > 0 ? subArgs[idx - 1] : null;
+    return !["--port", "--out-sheet", "--out-report", "--jolteon-glb"].includes(prev);
+  });
+  if (!target) {
+    console.error(
+      "Usage: bluedraft-companion verify-and-capture <project-id-or-dir> [--skip-build] [--skip-chrome] [--skip-jolteon] [--skip-diff] [--port 4177] [--out-sheet <png>] [--out-report <json>] [--strict] [--json]"
+    );
+    process.exit(2);
+  }
+  const report = await runVerifyAndCapture({
+    target,
+    skipBuild: subArgs.includes("--skip-build"),
+    skipChrome: subArgs.includes("--skip-chrome"),
+    skipJolteon: subArgs.includes("--skip-jolteon"),
+    skipDiff: subArgs.includes("--skip-diff"),
+    port: Number(flagValue(subArgs, "--port") || 4177),
+    outSheet: flagValue(subArgs, "--out-sheet"),
+    outReport: flagValue(subArgs, "--out-report"),
+    jolteonGlb: flagValue(subArgs, "--jolteon-glb"),
+    strict: subArgs.includes("--strict"),
+  });
+  if (subArgs.includes("--json")) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log(
+      `VERDICT: ${report.verdict}${report.blockers.length ? ` (${report.blockers.length} blocker${report.blockers.length === 1 ? "" : "s"})` : ""} — ${report.project.id} (${report.durationSec}s)`
+    );
+    for (const b of report.blockers) console.log(`  BLOCKER: ${b}`);
+    for (const w of report.warnings) console.log(`  WARN:    ${w}`);
+    const m = report.metrics || {};
+    console.log(
+      `  Metrics: tris=${m.triangles ?? "n/a"} draws=${m.drawCalls ?? "n/a"} size=${m.fileSizeBytes != null ? (m.fileSizeBytes / 1024).toFixed(1) + "KB" : "n/a"}`
+    );
+    if (report.gates?.verifyGeo) {
+      console.log(`  verify-geo: ${report.gates.verifyGeo.passed ? "PASS" : "FAIL"} (P0=${report.gates.verifyGeo.p0}, P1=${report.gates.verifyGeo.p1})`);
+    }
+    if (report.gates?.verifyTex) {
+      console.log(`  verify-tex: ${report.gates.verifyTex.passed ? "PASS" : "FAIL"} (P0=${report.gates.verifyTex.p0}, P1=${report.gates.verifyTex.p1})`);
+    }
+    if (report.gates?.gltfValidator) {
+      console.log(`  gltf_validator: ${report.gates.gltfValidator.passed ? "PASS" : "FAIL"} (errors=${report.gates.gltfValidator.numErrors}, warnings=${report.gates.gltfValidator.numWarnings})`);
+    }
+    if (report.chrome) {
+      console.log(
+        `  Chrome WebGL2: ${report.chrome.passed ? "PASS" : "FAIL"} (load=${report.chrome.loadMs}ms, errs=${report.chrome.consoleErrors.length}, http=${report.chrome.httpErrors.length}, longtask_max=${report.chrome.longTasks.maxMs}ms)`
+      );
+    }
+    if (report.proofSheet) {
+      console.log(`  Proof sheet: ${report.proofSheet.path} (${report.proofSheet.dimensions}, ${report.proofSheet.tiles} tiles)`);
+    }
+    console.log(`  Report JSON: ${report.reportPath}`);
   }
   process.exit(report.passed ? 0 : 1);
 }
