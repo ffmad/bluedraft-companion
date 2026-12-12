@@ -152,11 +152,12 @@ const busy = ref(false);
 const errorMsg = ref("");
 
 watch(
-  () => props.open,
-  (isOpen) => {
+  () => [props.open, props.status.connected],
+  ([isOpen, isConnected]) => {
+    if (isConnected) waitingAuth.value = false;
     if (isOpen) {
       errorMsg.value = "";
-      waitingAuth.value = false;
+      if (!isConnected) waitingAuth.value = false;
       if (props.status.studioUrl) {
         studioUrl.value = props.status.studioUrl;
       } else if (props.status.defaultStudioUrl) {

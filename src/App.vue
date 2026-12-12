@@ -111,7 +111,7 @@
       <div class="workspace-primary">
         <div class="stage-workspace" :class="{'creation-open':mode==='creation'}" v-show="showStage">
           <div class="orbit-area">
-            <button v-if="!focusMode" class="btn parts-launch" @click="toggleDrawer('parts')">
+            <button v-if="!focusMode && !showingStageBoard" class="btn parts-launch" @click="toggleDrawer('parts')">
               <StudioIcon name="layers" :size="18"/> {{tr('Parts')}} {{activeProject?.blueprint?.parts.length}}
             </button>
             <Stage3D
@@ -149,6 +149,7 @@
               @open-parts="openDrawer('parts')"
               @open-tab="openTool"
               @open-blueprint="openActiveBlueprintLightbox"
+              @open-lightbox="openLightbox"
               @create-pin="createPin"
             />
           </div>
@@ -302,6 +303,13 @@ function showPanel(section:PanelSection) {
   openPanel(section);
 }
 const previewStep=ref(0),replaying=ref(false);
+const hasActiveVerifyBoard = computed(() => {
+  const p = activeProject.value;
+  return Boolean(p && (p.renders?.length || p.texReport || p.geoReport));
+});
+const showingStageBoard = computed(
+  () => previewStep.value === 1 || (previewStep.value === 5 && hasActiveVerifyBoard.value),
+);
 function openCreation() {
   focusMode.value=false;
   drawerOpen.value=false;
@@ -488,14 +496,18 @@ const studioConnectOpen = ref(false);
 const studioPublishOpen = ref(false);
 const studioStatus = ref<StudioStatus>({ connected: false });
 
-async function fetchStudioStatus() {
+async function fetchStudioStatus(verify = false) {
   try {
-    const r = await fetch("/api/studio/status");
+    const r = await fetch(verify ? "/api/studio/status?verify=1" : "/api/studio/status");
     if (r.ok) studioStatus.value = await r.json();
   } catch {
     // ignore
   }
 }
+
+watch([studioConnectOpen, studioPublishOpen], ([connectOpen, publishOpen]) => {
+  if (connectOpen || publishOpen) void fetchStudioStatus(true);
+});
 
 function onStudioStatusUpdated(next: StudioStatus) {
   studioStatus.value = next;
@@ -867,17 +879,18 @@ function onInspectStage(stageId: number) {
   const proj=activeProject.value;
   if(!proj)return;
   previewStep.value=stageId;
-  const build=stageAsset(stageId,proj.glbs);
-  if(build) onManualGlbSelect(build.url);
-  if(stageId===0 || stageId===7)userPinnedGlb.value=false;
-  if(stageId===4)stageRef.value?.setCameraPreset("front");
+  if (!(stageId === 5 && hasActiveVerifyBoard.value)) {
+    const build=stageAsset(stageId,proj.glbs);
+    if(build) onManualGlbSelect(build.url);
+  }
+  if(stageId===0 || stageId===4 || stageId===5)userPinnedGlb.value=false;
   if(mode.value==="creation")return;
   // Preserve the shortcuts in the compact timeline outside the Creation workspace.
-  if(stageId===6)stageRef.value?.openSheet("move");
+  if(stageId===4 && proj.blueprint?.joints?.length)stageRef.value?.openSheet("move");
   if(isMobileViewport.value)return;
   if(stageId===2) openTool("blueprint");
-  if(stageId===4) openTool(proj.diffs.length?"diffs":"verify");
-  if(stageId===7) openTool("verify");
+  if(stageId===3) openTool(proj.diffs.length?"diffs":"verify");
+  if(stageId===5) openTool("verify");
 }
 
 function applyCatalogSnapshot(data: CatalogResponse) {
@@ -1278,7 +1291,7 @@ function connectSse() {
         inspectorRef.value?.refreshBrain();
         fullBrainRef.value?.refresh();
       } else if (msg.type === "studio_connected") {
-        void fetchStudioStatus();
+        void fetchStudioStatus(true);
         flashNotice(`Connected to BlueDraft Studio as @${msg.handle}`);
       } else if (msg.type === "studio_disconnected") {
         studioStatus.value = { connected: false };
@@ -1464,7 +1477,7 @@ onMounted(() => {
     });
   }
   setTimeout(() => fetchDoctor(false), 600);
-  void fetchStudioStatus();
+  void fetchStudioStatus(true);
 });
 
 onBeforeUnmount(() => {

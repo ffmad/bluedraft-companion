@@ -98,6 +98,51 @@ function fileBlob(filePath) {
   return new Blob([buf], { type: mimeForExt(filePath) });
 }
 
+function normalizeLoopbackHost(rawHost) {
+  const host = String(rawHost || "127.0.0.1:4310").trim();
+  const m6 = host.match(/^\[::1\]:(\d+)$/);
+  if (m6) return `127.0.0.1:${m6[1]}`;
+  const m0 = host.match(/^0\.0\.0\.0:(\d+)$/);
+  if (m0) return `127.0.0.1:${m0[1]}`;
+  return host;
+}
+
+function detectImageExt(buf, fallbackExt) {
+  if (buf.length >= 12 && buf.toString("ascii", 0, 4) === "RIFF" && buf.toString("ascii", 8, 12) === "WEBP") {
+    return ".webp";
+  }
+  if (buf.length >= 8 && buf.toString("hex", 0, 8) === "89504e470d0a1a0a") {
+    return ".png";
+  }
+  if (buf.length >= 3 && buf.toString("hex", 0, 3) === "ffd8ff") {
+    return ".jpg";
+  }
+  return fallbackExt || ".png";
+}
+
+function imageBlobAndName(filePath, baseName) {
+  const buf = fs.readFileSync(filePath);
+  const ext = detectImageExt(buf, path.extname(filePath).toLowerCase());
+  const stem = path.basename(baseName || filePath, path.extname(baseName || filePath)) || "image";
+  const filename = `${stem}${ext}`;
+  return { blob: new Blob([buf], { type: mimeForExt(filename) }), filename };
+}
+
+function resolveProjectRelFile(proj, relOrUrl) {
+  if (!relOrUrl) return null;
+  const cleanUrl = String(relOrUrl).split("?")[0];
+  const apiPrefix = `/api/file/${encodeURIComponent(proj.id)}/`;
+  const rawPrefix = `/api/file/${proj.id}/`;
+  let rel = cleanUrl;
+  if (cleanUrl.startsWith(apiPrefix)) rel = decodeURIComponent(cleanUrl.slice(apiPrefix.length));
+  else if (cleanUrl.startsWith(rawPrefix)) rel = decodeURIComponent(cleanUrl.slice(rawPrefix.length));
+  const candidates = [path.join(proj.dir, rel), path.join(proj.dir, path.basename(rel))];
+  for (const p of candidates) {
+    if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+  }
+  return null;
+}
+
 function pickLocalCoverFile(proj) {
   const dir = proj.dir;
   const candidates = [];
@@ -108,7 +153,7 @@ function pickLocalCoverFile(proj) {
   }
   if (Array.isArray(proj.refs)) {
     for (const r of proj.refs) {
-      if (r.name) candidates.push(path.join(dir, "refs", r.name));
+      if (r.name) candidates.push(path.join(dir, "refs", r.name), path.join(dir, r.name));
     }
   }
   candidates.push(
@@ -120,6 +165,18 @@ function pickLocalCoverFile(proj) {
   );
   for (const p of candidates) {
     if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+  }
+  return null;
+}
+
+function pickLocalConceptFile(proj) {
+  const dir = proj.dir;
+  if (!Array.isArray(proj.refs)) return null;
+  for (const r of proj.refs) {
+    if (!r?.name) continue;
+    for (const p of [path.join(dir, "refs", r.name), path.join(dir, r.name)]) {
+      if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+    }
   }
   return null;
 }
@@ -203,7 +260,7 @@ export async function handleStudioBridgeRequest({
       const verifier=crypto.randomBytes(32).toString("base64url");
       const challenge=crypto.createHash("sha256").update(verifier).digest("base64url");
 
-      const localHost = req.headers.host || "127.0.0.1:4310";
+      const localHost = normalizeLoopbackHost(req.headers.host || "127.0.0.1:4310");
       const callbackUrl = `http://${localHost}/api/studio/callback`;
       pendingStates.set(state, {studioUrl,verifier,callbackUrl,createdAt:now});
       const device = `${os.hostname().replace(/\.local$/i, "")} · Companion`;
@@ -350,7 +407,8 @@ export async function handleStudioBridgeRequest({
         : "products";
       const category = String(body.category || "Products").trim();
       const useCases = Array.isArray(body.useCases) && body.useCases.length ? body.useCases : ["3d-print", "game", "video"];
-      const visibility = body.visibility === "unlisted" ? "unlisted" : "public";
+      const visibility =
+        body.visibility === "private" ? "private" : body.visibility === "unlisted" ? "unlisted" : "public";
       const allowDownload = body.allowDownload !== false;
 
       const fd = new FormData();
@@ -377,9 +435,9 @@ export async function handleStudioBridgeRequest({
       // Attach optimized GLB (auto Meshopt + WebP via Companion's web-optimizer.py!)
       let glbPath = null;
       if (proj.glbs?.length) {
-        const rel = proj.glbs[0].file || path.basename(proj.glbs[0].url.split("?")[0]);
-        const rawGlb = path.join(proj.dir, rel);
-        if (fs.existsSync(rawGlb)) {
+        const g0 = proj.glbs[0];
+        const rawGlb = resolveProjectRelFile(proj, g0.file || g0.name || g0.url);
+        if (rawGlb) {
           glbPath = getOptimizedFile ? await getOptimizedFile("glb", rawGlb, 2048, 92).catch(() => rawGlb) : rawGlb;
           fd.append("model", fileBlob(glbPath), `${slug}.glb`);
         }
@@ -412,10 +470,18 @@ export async function handleStudioBridgeRequest({
         }
       }
 
-      // Attach cover image
+      // Attach cover image (normalize filename extension to match actual binary magic bytes)
       const coverPath = pickLocalCoverFile(proj);
       if (coverPath) {
-        fd.append("cover", fileBlob(coverPath), path.basename(coverPath));
+        const { blob, filename } = imageBlobAndName(coverPath, path.basename(coverPath));
+        fd.append("cover", blob, filename);
+      }
+
+      // Attach concept reference image if distinct from cover (enables concept comparison on Studio)
+      const conceptPath = pickLocalConceptFile(proj);
+      if (conceptPath && conceptPath !== coverPath) {
+        const { blob, filename } = imageBlobAndName(conceptPath, path.basename(conceptPath));
+        fd.append("concept", blob, filename);
       }
 
       // Attach geo_report / tex_report
@@ -428,10 +494,10 @@ export async function handleStudioBridgeRequest({
       // Attach edge diffs if present
       const diffsMeta = [];
       for (const d of proj.diffs || []) {
-        const overlayFile = d.overlayUrl ? path.basename(d.overlayUrl.split("?")[0]) : null;
-        const fullOverlay = overlayFile ? path.join(proj.dir, overlayFile) : null;
-        if (fullOverlay && fs.existsSync(fullOverlay)) {
-          fd.append(`diff_${d.id}`, fileBlob(fullOverlay), overlayFile);
+        const fullOverlay = resolveProjectRelFile(proj, d.overlayUrl);
+        if (fullOverlay) {
+          const { blob, filename } = imageBlobAndName(fullOverlay, path.basename(fullOverlay));
+          fd.append(`diff_${d.id}`, blob, filename);
           diffsMeta.push({
             id: d.id,
             label: d.label || d.id,
@@ -469,6 +535,7 @@ export async function handleStudioBridgeRequest({
         method: "POST",
         headers: { Authorization: `Bearer ${creds.token}` },
         body: fd,
+        signal: AbortSignal.timeout(90_000),
       });
       const upData = await upRes.json().catch(() => ({}));
       if (!upRes.ok) {

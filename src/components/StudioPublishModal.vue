@@ -106,7 +106,11 @@
               <div class="form-field">
                 <span class="stat-label">{{ tr('Visibility') }}</span>
                 <ChoiceDropdown v-model="form.visibility" :label="tr('Visibility')"
-                  :options="[{value:'public',label:tr('Public on Explore')},{value:'unlisted',label:tr('Unlisted link')}] as const" />
+                  :options="[
+                    {value:'public',label:tr('Public on Explore')},
+                    {value:'unlisted',label:tr('Unlisted link')},
+                    {value:'private',label:tr('Private')}
+                  ] as const" />
               </div>
             </div>
 
@@ -193,10 +197,36 @@ const form = reactive({
   category: "Products",
   useCases: ["3d-print", "game", "video"] as string[],
   tagline: "",
-  visibility: "public" as "public" | "unlisted",
+  visibility: "public" as "public" | "unlisted" | "private",
   allowDownload: true,
   includeSource: false,
 });
+
+function inferDomainAndCategory(project: ProjectManifest): { domain: string; category: string } {
+  const hints = [
+    project.category || "",
+    ...(Array.isArray(project.taxonomy) ? project.taxonomy : []),
+    ...(Array.isArray(project.tags) ? project.tags : []),
+  ]
+    .join(" ")
+    .toLowerCase();
+  if (/\b(architecture|room|loft|kitchen|apartment|building|interior|house|cabin)\b/.test(hints)) {
+    return { domain: "architecture", category: "Architecture" };
+  }
+  if (/\b(furniture|table|chair|stool|lamp|desk|shelf|sofa|decor)\b/.test(hints)) {
+    return { domain: "furniture", category: "Furniture" };
+  }
+  if (/\b(botanical|plant|tree|flora|nature|organic|flower|foliage|creature|animal)\b/.test(hints)) {
+    return { domain: "nature", category: "Nature" };
+  }
+  if (/\b(vehicle|tank|chassis|car|drone|robot|mech|aircraft|propulsion|wz2100)\b/.test(hints)) {
+    return { domain: "vehicles", category: "Vehicles" };
+  }
+  if (/\b(prop|weapon|game|film|collectible)\b/.test(hints)) {
+    return { domain: "props", category: "Props" };
+  }
+  return { domain: "products", category: "Products" };
+}
 
 function toggleUseCase(id: string) {
   if (form.useCases.includes(id)) {
@@ -216,8 +246,11 @@ watch(
   () => {
     if (props.open && props.project) {
       publishedResult.value = null;
-      form.includeSource=false;
+      form.includeSource = false;
       errorMsg.value = "";
+      const inferred = inferDomainAndCategory(props.project);
+      form.domain = inferred.domain;
+      form.category = inferred.category;
       form.name = props.project.displayName || humanizeLabel(props.project.name);
       form.slug = props.project.id;
       form.tagline = props.project.notes || `${form.name} — 3D blueprint published from BlueDraft Companion`;
