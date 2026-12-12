@@ -36,7 +36,7 @@
         <template v-else-if="publishedResult">
           <div class="list-card pass" style="padding: 16px;">
             <div style="font-weight: 700; font-size: 14.5px; color: #34d399; margin-bottom: 6px;">
-              ✓ {{tr('Published')}} · @{{ status.handle }}
+              ✓ {{ tr('Published') }}<template v-if="publishedResult.versionNum"> · v{{ publishedResult.versionNum }}</template> · @{{ status.handle }}
             </div>
             <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">
               {{ tr('Publishing creates an interactive 3D link.') }}
@@ -66,9 +66,86 @@
 
         <!-- PUBLISH FORM -->
         <template v-else>
-          <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 10px;">
             <span>{{tr('Publishing as')}} <strong style="color: var(--text-main);">@{{ status.handle }}</strong> · <code>{{ status.studioUrl }}</code></span>
             <button class="btn" style="font-size: 11px; padding: 3px 8px;" @click="$emit('open-connect')">{{ tr('Switch') }}</button>
+          </div>
+
+          <!-- LIVE STUDIO VERSION & SYNC STATUS -->
+          <div
+            class="list-card"
+            :class="{
+              fail: slugTakenByOther,
+              pass: remoteInfo?.exists && remoteInfo.isOwner && !localAhead,
+            }"
+            style="padding: 11px 13px; margin-bottom: 12px; font-size: 12px;"
+          >
+            <div v-if="checkingRemote" style="color: var(--text-muted);">
+              Checking Studio status for <code>/{{ form.slug || project.id }}</code>…
+            </div>
+            <template v-else-if="slugTakenByOther">
+              <div style="font-weight: 700; color: #f87171;">
+                Slug <code>{{ remoteInfo?.slug }}</code> is already used by
+                <span v-if="remoteInfo?.ownerHandle">@{{ remoteInfo.ownerHandle }}</span>
+                <span v-else>another creator</span>.
+              </div>
+              <div style="color: var(--text-muted); margin-top: 3px;">
+                Choose a different URL slug below to publish under @{{ status.handle }}.
+              </div>
+            </template>
+            <template v-else-if="remoteInfo?.exists && remoteInfo.isOwner">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
+                <div>
+                  <strong style="color: var(--text-main);">
+                    Studio has v{{ remoteInfo.versionNum || 1 }}
+                  </strong>
+                  <span style="color: var(--text-muted);">
+                    · {{ remoteInfo.visibility || "public" }}
+                    <template v-if="remoteInfo.glbSizeKb"> · {{ remoteInfo.glbSizeKb }} KB</template>
+                    <template v-if="remoteInfo.updatedAt"> · {{ formatWhen(remoteInfo.updatedAt) }}</template>
+                  </span>
+                </div>
+                <a
+                  v-if="remoteInfo.vanityUrl && status.studioUrl"
+                  :href="`${status.studioUrl}${remoteInfo.vanityUrl}`"
+                  target="_blank"
+                  rel="noopener"
+                  class="btn"
+                  style="font-size: 11px; padding: 3px 9px; text-decoration: none;"
+                >
+                  Open live ↗
+                </a>
+              </div>
+              <div
+                style="margin-top: 5px;"
+                :style="{ color: localAhead ? '#fbbf24' : '#34d399', fontWeight: 600 }"
+              >
+                <template v-if="localAhead">
+                  ● Local build is newer ({{ formatWhen(localBundle?.localUpdatedAt) }}) — publishing will push v{{ (remoteInfo.versionNum || 1) + 1 }}.
+                </template>
+                <template v-else>
+                  ✓ Local build matches Studio v{{ remoteInfo.versionNum || 1 }} · publishing pushes v{{ (remoteInfo.versionNum || 1) + 1 }}.
+                </template>
+              </div>
+              <div v-if="remoteInfo.versionSummary" style="color: var(--text-muted); margin-top: 3px;">
+                Last note: “{{ remoteInfo.versionSummary }}”
+              </div>
+            </template>
+            <template v-else>
+              <div style="font-weight: 700; color: var(--text-main);">
+                New on Studio · not published yet
+              </div>
+              <div style="color: var(--text-muted); margin-top: 3px;">
+                Publishing will create <code>/@{{ status.handle }}/{{ form.slug || project.id }}</code> (v1).
+              </div>
+            </template>
+
+            <div
+              v-if="bundleSummaryItems.length"
+              style="margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 11.5px;"
+            >
+              Local bundle: {{ bundleSummaryItems.join(" · ") }}
+            </div>
           </div>
 
           <form class="form-grid" @submit.prevent="submitPublish">
@@ -135,6 +212,16 @@
               <input v-model="form.tagline" required class="text-input" :placeholder="tr('Short Description')" />
             </label>
 
+            <label class="form-field">
+              <span class="stat-label">Version note (optional · Studio History)</span>
+              <input
+                v-model="form.versionSummary"
+                maxlength="140"
+                class="text-input"
+                :placeholder="remoteInfo?.exists && remoteInfo.isOwner ? `e.g. v${(remoteInfo.versionNum || 1) + 1} geometry and material refinements` : 'e.g. Initial verified build from Companion'"
+              />
+            </label>
+
             <label style="display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-main);">
               <input v-model="form.allowDownload" type="checkbox" />
               <span>{{ tr('Allow community downloads (3D Print .STL, Game .GLB, Video .OBJ/.USDZ)') }}</span>
@@ -152,10 +239,10 @@
               type="submit"
               class="btn primary"
               style="width: 100%; justify-content: center; padding: 11px 16px; font-size: 13.5px; margin-top: 4px;"
-              :disabled="busy"
+              :disabled="busy || slugTakenByOther || !hasLocalGlb"
             >
               <StudioIcon name="upload" :size="14" />
-              <span>{{ tr(busy ? "Publishing…" : "Publish to BlueDraft Studio") }}</span>
+              <span>{{ submitLabel }}</span>
             </button>
           </form>
         </template>
@@ -166,7 +253,7 @@
 
 <script setup lang="ts">
 import { tr } from "../i18n";
-import { reactive, ref, watch } from "vue";
+import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import ChoiceDropdown from "./ChoiceDropdown.vue";
 import StudioIcon from "./StudioIcon.vue";
 import type { ProjectManifest } from "../types";
@@ -179,9 +266,10 @@ const props = defineProps<{
   status: StudioStatus;
 }>();
 
-defineEmits<{
+const emit = defineEmits<{
   (e: "close"): void;
   (e: "open-connect"): void;
+  (e: "published"): void;
 }>();
 
 const useCaseOptions = [
@@ -197,6 +285,7 @@ const form = reactive({
   category: "Products",
   useCases: ["3d-print", "game", "video"] as string[],
   tagline: "",
+  versionSummary: "",
   visibility: "public" as "public" | "unlisted" | "private",
   allowDownload: true,
   includeSource: false,
@@ -238,16 +327,109 @@ function toggleUseCase(id: string) {
 
 const busy = ref(false);
 const errorMsg = ref("");
-const publishedResult = ref<{ shortUrl: string; vanityUrl: string; embedUrl: string } | null>(null);
+const publishedResult = ref<{ shortUrl: string; vanityUrl: string; embedUrl: string; versionNum?: number | null } | null>(null);
 const copied = ref(false);
 
+interface RemoteProjectInfo {
+  exists: boolean;
+  isOwner: boolean;
+  slug: string;
+  ownerHandle?: string;
+  name?: string;
+  visibility?: "public" | "unlisted" | "private";
+  glbSizeKb?: number | null;
+  versionNum?: number;
+  versionSummary?: string | null;
+  updatedAt?: string;
+  vanityUrl?: string;
+}
+interface LocalBundleInfo {
+  glbFile: string | null;
+  glbSizeKb: number | null;
+  hasBlueprint: boolean;
+  hasToml: boolean;
+  hasSvg: boolean;
+  coverFile: string | null;
+  conceptFile: string | null;
+  diffsCount: number;
+  localUpdatedAt: string | null;
+}
+
+const checkingRemote = ref(false);
+const remoteInfo = ref<RemoteProjectInfo | null>(null);
+const localBundle = ref<LocalBundleInfo | null>(null);
+const localAhead = ref(false);
+let remoteCheckTimer: ReturnType<typeof setTimeout> | null = null;
+let remoteCheckSeq = 0;
+
+const slugTakenByOther = computed(() => Boolean(remoteInfo.value?.exists && !remoteInfo.value.isOwner));
+const hasLocalGlb = computed(() => Boolean(localBundle.value?.glbFile || props.project?.glbs?.length));
+const bundleSummaryItems = computed(() => {
+  const b = localBundle.value;
+  if (!b) return [];
+  const items: string[] = [];
+  if (b.glbFile) items.push(b.glbSizeKb ? `${b.glbFile} (${b.glbSizeKb} KB)` : b.glbFile);
+  if (b.hasBlueprint) items.push("blueprint.json");
+  if (b.hasSvg) items.push("2D SVG");
+  if (b.coverFile) items.push(`cover (${b.coverFile})`);
+  if (b.conceptFile) items.push("concept");
+  if (b.diffsCount) items.push(`${b.diffsCount} edge diff${b.diffsCount > 1 ? "s" : ""}`);
+  return items;
+});
+const submitLabel = computed(() => {
+  if (busy.value) return tr("Publishing…");
+  if (remoteInfo.value?.exists && remoteInfo.value.isOwner) {
+    return `Push v${(remoteInfo.value.versionNum || 1) + 1} to Studio`;
+  }
+  return "Publish v1 to Studio";
+});
+
+function formatWhen(iso?: string | null): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return "";
+  const diffSec = Math.round((Date.now() - ms) / 1000);
+  if (diffSec < 60) return "just now";
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+async function fetchRemoteStatus(slugValue: string) {
+  if (!props.open || !props.project || !props.status.connected) return;
+  const clean = slugValue.trim();
+  if (!clean) return;
+  const seq = ++remoteCheckSeq;
+  checkingRemote.value = true;
+  try {
+    const q = new URLSearchParams({ slug: clean, projectId: props.project.id });
+    const r = await fetch(`/api/studio/remote-status?${q.toString()}`);
+    if (!r.ok || seq !== remoteCheckSeq) return;
+    const data = await r.json();
+    remoteInfo.value = data.remote || null;
+    localBundle.value = data.local || null;
+    localAhead.value = Boolean(data.localAhead);
+    if (data.remote?.exists && data.remote.isOwner && data.remote.visibility) {
+      form.visibility = data.remote.visibility;
+    }
+  } catch {
+    if (seq === remoteCheckSeq) remoteInfo.value = null;
+  } finally {
+    if (seq === remoteCheckSeq) checkingRemote.value = false;
+  }
+}
+
 watch(
-  () => [props.open, props.project?.id],
+  () => [props.open, props.project?.id, props.status.connected],
   () => {
     if (props.open && props.project) {
       publishedResult.value = null;
       form.includeSource = false;
+      form.versionSummary = "";
       errorMsg.value = "";
+      remoteInfo.value = null;
+      localBundle.value = null;
+      localAhead.value = false;
       const inferred = inferDomainAndCategory(props.project);
       form.domain = inferred.domain;
       form.category = inferred.category;
@@ -255,13 +437,31 @@ watch(
       form.slug = props.project.id;
       form.tagline = props.project.notes || `${form.name} — 3D blueprint published from BlueDraft Companion`;
       form.visibility = "public";
+      if (props.status.connected) {
+        void fetchRemoteStatus(form.slug);
+      }
     }
   },
   { immediate: true }
 );
 
+watch(
+  () => form.slug,
+  (nextSlug) => {
+    if (!props.open || !props.status.connected) return;
+    if (remoteCheckTimer) clearTimeout(remoteCheckTimer);
+    remoteCheckTimer = setTimeout(() => {
+      void fetchRemoteStatus(nextSlug);
+    }, 320);
+  }
+);
+
+onBeforeUnmount(() => {
+  if (remoteCheckTimer) clearTimeout(remoteCheckTimer);
+});
+
 async function submitPublish() {
-  if (!props.project) return;
+  if (!props.project || slugTakenByOther.value) return;
   busy.value = true;
   errorMsg.value = "";
   try {
@@ -275,9 +475,10 @@ async function submitPublish() {
         category: form.category.trim(),
         useCases: form.useCases,
         tagline: form.tagline.trim(),
+        versionSummary: form.versionSummary.trim() || undefined,
         visibility: form.visibility,
         allowDownload: form.allowDownload,
-        includeSource:form.allowDownload && form.includeSource,
+        includeSource: form.allowDownload && form.includeSource,
       }),
     });
     const data = await r.json();
@@ -286,7 +487,10 @@ async function submitPublish() {
       shortUrl: data.shortUrl,
       vanityUrl: data.vanityUrl,
       embedUrl: data.embedUrl,
+      versionNum: data.versionNum ?? null,
     };
+    emit("published");
+    void fetchRemoteStatus(form.slug);
   } catch (err: any) {
     errorMsg.value = err?.message || String(err);
   } finally {

@@ -191,6 +191,50 @@ function computeEnvelopeMm(bp) {
   return "Parametric";
 }
 
+function summarizeLocalBundle(proj) {
+  if (!proj) return null;
+  const g0 = proj.glbs?.[0] || null;
+  const rawGlb = g0 ? resolveProjectRelFile(proj, g0.file || g0.name || g0.url) : null;
+  const bpPath = path.join(proj.dir, "blueprint.json");
+  const hasBlueprint = fs.existsSync(bpPath);
+  const tomlPath = proj.tomlFile ? path.join(proj.dir, proj.tomlFile) : null;
+  const hasToml = Boolean(tomlPath && fs.existsSync(tomlPath));
+  const svgPath = [
+    path.join(proj.dir, "blueprint_2d.svg"),
+    path.join(proj.dir, `${proj.id}_blueprint.svg`),
+  ].find((p) => fs.existsSync(p));
+  const coverPath = pickLocalCoverFile(proj);
+  const conceptPath = pickLocalConceptFile(proj);
+  const mtimes = [rawGlb, hasBlueprint ? bpPath : null, hasToml ? tomlPath : null, coverPath]
+    .filter(Boolean)
+    .map((p) => {
+      try {
+        return fs.statSync(p).mtimeMs;
+      } catch {
+        return 0;
+      }
+    });
+  const localUpdatedMs = mtimes.length ? Math.max(...mtimes) : proj.updatedAtMs || 0;
+  let glbSizeKb = g0?.sizeKb ? Math.round(Number(g0.sizeKb)) : null;
+  if (rawGlb) {
+    try {
+      glbSizeKb = Math.max(1, Math.round(fs.statSync(rawGlb).size / 1024));
+    } catch {}
+  }
+  return {
+    glbFile: rawGlb ? path.basename(rawGlb) : null,
+    glbSizeKb,
+    hasBlueprint,
+    hasToml,
+    hasSvg: Boolean(svgPath),
+    coverFile: coverPath ? path.basename(coverPath) : null,
+    conceptFile: conceptPath && conceptPath !== coverPath ? path.basename(conceptPath) : null,
+    diffsCount: Array.isArray(proj.diffs) ? proj.diffs.length : 0,
+    localUpdatedMs,
+    localUpdatedAt: localUpdatedMs ? new Date(localUpdatedMs).toISOString() : null,
+  };
+}
+
 /**
  * Handles /api/studio/* routes inside BlueDraft Companion's HTTP server.
  * Returns true if the request was handled, false otherwise.
@@ -380,6 +424,93 @@ export async function handleStudioBridgeRequest({
     return true;
   }
 
+  // 5b. GET /api/studio/remote-status?slug=...&projectId=... -> live version & sync check against Studio
+  if (pathname === "/api/studio/remote-status" && req.method === "GET") {
+    const pid = urlObj.searchParams.get("projectId") || "";
+    const proj = pid ? projects.find((p) => p.id === pid) : null;
+    const rawSlug = urlObj.searchParams.get("slug") || proj?.id || "";
+    const slug = sanitizeSlug(rawSlug);
+    const local = summarizeLocalBundle(proj);
+    const creds = readStudioCredentials();
+    if (!creds) {
+      sendJson(req, res, 200, { connected: false, slug, local, remote: null, localAhead: false });
+      return true;
+    }
+    try {
+      let remote = null;
+      const r = await fetch(`${creds.studioUrl}/api/cli/status/${encodeURIComponent(slug)}`, {
+        headers: { Authorization: `Bearer ${creds.token}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (r.ok) {
+        remote = await r.json();
+      } else if (r.status === 401) {
+        sendJson(req, res, 200, {
+          connected: false,
+          expired: true,
+          slug,
+          studioUrl: creds.studioUrl,
+          local,
+          remote: null,
+          localAhead: false,
+        });
+        return true;
+      } else if (r.status === 404) {
+        // Fallback for older Studio instances without /api/cli/status/:slug
+        const pub = await fetch(`${creds.studioUrl}/api/projects/${encodeURIComponent(slug)}`, {
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (pub.ok) {
+          const p = await pub.json();
+          const latest = Array.isArray(p.versions) && p.versions.length ? p.versions[0] : null;
+          remote = {
+            exists: true,
+            isOwner: p.handle?.toLowerCase() === creds.handle?.toLowerCase(),
+            slug: p.slug,
+            ownerHandle: p.handle,
+            name: p.name,
+            visibility: p.visibility,
+            glbSizeKb: p.glbSizeKb ?? null,
+            versionNum: latest ? Number(latest.version_num) : 1,
+            versionSummary: latest?.summary || null,
+            updatedAt: p.updatedAt,
+            shortUrl: `/p/${p.slug}`,
+            vanityUrl: `/@${p.handle}/${p.slug}`,
+          };
+        } else {
+          remote = { exists: false, isOwner: false, slug };
+        }
+      } else {
+        throw new Error(`Studio status check failed (${r.status})`);
+      }
+
+      const remoteMs = remote?.updatedAt ? Date.parse(remote.updatedAt) : 0;
+      const localMs = local?.localUpdatedMs || 0;
+      const localAhead = Boolean(remote?.exists && remote?.isOwner && localMs && remoteMs && localMs > remoteMs + 5000);
+      sendJson(req, res, 200, {
+        connected: true,
+        studioUrl: creds.studioUrl,
+        handle: creds.handle,
+        slug,
+        local,
+        remote,
+        localAhead,
+      });
+    } catch (err) {
+      sendJson(req, res, 200, {
+        connected: true,
+        studioUrl: creds.studioUrl,
+        handle: creds.handle,
+        slug,
+        local,
+        remote: null,
+        localAhead: false,
+        error: String(err?.message || err),
+      });
+    }
+    return true;
+  }
+
   // 6. POST /api/studio/publish/:id -> optimize GLB + upload full bundle to bluedraft.studio!
   const pubMatch = pathname.match(/^\/api\/studio\/publish\/([^/]+)$/);
   if (pubMatch && req.method === "POST") {
@@ -420,6 +551,9 @@ export async function handleStudioBridgeRequest({
       fd.set("useCases", JSON.stringify(useCases));
       fd.set("visibility", visibility);
       fd.set("allowDownload", String(allowDownload));
+      if (typeof body.versionSummary === "string" && body.versionSummary.trim()) {
+        fd.set("versionSummary", body.versionSummary.trim().slice(0, 140));
+      }
       const withSources=body.includeSource===true && allowDownload && Boolean(proj.tomlFile);
       fd.set("allowFork",String(withSources));
       if(withSources) {
@@ -546,6 +680,7 @@ export async function handleStudioBridgeRequest({
       sendJson(req, res, 200, {
         ok: true,
         project: upData.project,
+        versionNum: upData.project?.versions?.[0]?.version_num ?? null,
         shortUrl: `${creds.studioUrl}${upData.shortUrl}`,
         vanityUrl: `${creds.studioUrl}${upData.vanityUrl}`,
         embedUrl: `${creds.studioUrl}${upData.embedUrl}`,

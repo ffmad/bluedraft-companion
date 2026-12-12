@@ -46,13 +46,25 @@
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4l1-2h4l1 2 2 1 2-.1 2.2 3.6-1 2V13l1 2.2-2.2 3.7-2-.1-2 1.1-1 2.1h-4l-1-2.1-2-1-2 .1-2.2-3.8 1-2.2v-2.5l-1-2L5 4.9 7 5z"/><circle cx="12" cy="12" r="3.6"/></svg>
         </button>
         <template v-else>
-          <button class="btn share" @click="studioPublishOpen=true" :title="tr('Share')"><StudioIcon name="upload" :size="18"/><span>{{tr('Share')}}</span></button>
+          <button
+            class="btn share"
+            :class="{
+              'studio-synced': studioRemote?.remote?.exists && studioRemote.remote.isOwner && !studioRemote.localAhead,
+              'studio-ahead': studioRemote?.remote?.exists && studioRemote.remote.isOwner && studioRemote.localAhead,
+            }"
+            @click="studioPublishOpen=true"
+            :title="studioActionTooltip"
+          >
+            <span v-if="studioRemote?.remote?.exists && studioRemote.remote.isOwner" class="studio-sync-dot" aria-hidden="true" />
+            <StudioIcon v-else name="upload" :size="16" />
+            <span>{{ studioActionLabel }}</span>
+          </button>
           <DropdownMenu :label="tr('More')">
             <button v-if="canIterate && activeProject && !activeProject.archived" type="button" role="menuitem"
               tabindex="-1" :disabled="creatingIteration" @click="startIteration">
               <StudioIcon name="clock"/> {{tr('New iteration')}}
             </button>
-            <button type="button" role="menuitem" tabindex="-1" class="small-share" @click="studioPublishOpen=true"><StudioIcon name="upload"/> {{tr('Share')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" class="small-share" @click="studioPublishOpen=true"><StudioIcon name="upload"/> {{ studioActionLabel }}</button>
             <button type="button" role="menuitem" tabindex="-1" v-if="hasConceptRef" @click="showModel();compareConcept=!compareConcept"><StudioIcon name="split"/> {{tr(compareConcept?'Close comparison':'Compare concept')}}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="showModel();runCreationReplay()"><StudioIcon name="film"/> {{ tr('Replay') }}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="enterFocus"><StudioIcon name="maximize"/> {{ tr('Presentation') }}</button>
@@ -273,6 +285,7 @@
       :status="studioStatus"
       @close="studioPublishOpen = false"
       @open-connect="studioPublishOpen = false; studioConnectOpen = true"
+      @published="refreshStudioRemoteStatus()"
     />
   </div>
 </template>
@@ -495,11 +508,71 @@ const organizingProject = ref<ProjectSummary | null>(null);
 const studioConnectOpen = ref(false);
 const studioPublishOpen = ref(false);
 const studioStatus = ref<StudioStatus>({ connected: false });
+interface StudioRemoteStatus {
+  connected: boolean;
+  studioUrl?: string;
+  handle?: string;
+  slug?: string;
+  localAhead?: boolean;
+  remote?: {
+    exists: boolean;
+    isOwner: boolean;
+    slug: string;
+    ownerHandle?: string;
+    visibility?: string;
+    versionNum?: number;
+    versionSummary?: string | null;
+    glbSizeKb?: number | null;
+    updatedAt?: string;
+    vanityUrl?: string;
+  } | null;
+}
+const studioRemote = ref<StudioRemoteStatus | null>(null);
+
+const studioActionLabel = computed(() => {
+  const r = studioRemote.value?.remote;
+  if (studioStatus.value.connected && r?.exists && r.isOwner) {
+    const v = r.versionNum || 1;
+    return studioRemote.value?.localAhead ? `Update Studio v${v}` : `Studio v${v}`;
+  }
+  return tr("Publish to Studio");
+});
+
+const studioActionTooltip = computed(() => {
+  const r = studioRemote.value?.remote;
+  if (studioStatus.value.connected && r?.exists && r.isOwner) {
+    const v = r.versionNum || 1;
+    const vis = r.visibility || "public";
+    return studioRemote.value?.localAhead
+      ? `Studio has v${v} (${vis}) — local build is newer. Click to push v${v + 1}.`
+      : `Live on Studio as v${v} (${vis}). Click to view or push a new version.`;
+  }
+  return tr("Publish to BlueDraft Studio");
+});
+
+let remoteStatusSeq = 0;
+async function refreshStudioRemoteStatus() {
+  const seq = ++remoteStatusSeq;
+  const proj = activeProject.value;
+  if (!proj || activeRoute.value !== "project" || !studioStatus.value.connected) {
+    studioRemote.value = null;
+    return;
+  }
+  try {
+    const q = new URLSearchParams({ slug: proj.id, projectId: proj.id });
+    const r = await fetch(`/api/studio/remote-status?${q.toString()}`);
+    if (!r.ok || seq !== remoteStatusSeq) return;
+    studioRemote.value = await r.json();
+  } catch {
+    if (seq === remoteStatusSeq) studioRemote.value = null;
+  }
+}
 
 async function fetchStudioStatus(verify = false) {
   try {
     const r = await fetch(verify ? "/api/studio/status?verify=1" : "/api/studio/status");
     if (r.ok) studioStatus.value = await r.json();
+    void refreshStudioRemoteStatus();
   } catch {
     // ignore
   }
@@ -508,6 +581,13 @@ async function fetchStudioStatus(verify = false) {
 watch([studioConnectOpen, studioPublishOpen], ([connectOpen, publishOpen]) => {
   if (connectOpen || publishOpen) void fetchStudioStatus(true);
 });
+
+watch(
+  () => [activeRoute.value, activeProjectId.value, studioStatus.value.connected, activeProject.value?.updatedAtMs],
+  () => {
+    void refreshStudioRemoteStatus();
+  }
+);
 
 function onStudioStatusUpdated(next: StudioStatus) {
   studioStatus.value = next;

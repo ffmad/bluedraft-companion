@@ -217,10 +217,39 @@ textarea:focus-visible,
   min-height: 18px;
 }
 .app-bar .share {
-  border: 0;
-  background: none;
-  font-size: 15px;
-  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  color: var(--text-main);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 0 12px;
+  min-height: 34px;
+  border-radius: 999px;
+  gap: 7px;
+  white-space: nowrap;
+}
+.app-bar .share:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 20%, var(--bg-panel));
+}
+.app-bar .share.studio-synced {
+  border-color: rgba(52, 211, 153, 0.45);
+  background: rgba(52, 211, 153, 0.12);
+}
+.app-bar .share.studio-ahead {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.14);
+}
+.studio-sync-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #34d399;
+  flex-shrink: 0;
+}
+.app-bar .share.studio-ahead .studio-sync-dot {
+  background: #fbbf24;
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.22);
 }
 .studio-shell .btn {
   font-size: 14px;
@@ -1943,6 +1972,9 @@ body .dropdown-panel[popover] button[role].small-share {
 .studio-shell .pre3d-board {
   padding-top: 94px;
 }
+.studio-shell .creation-open .pre3d-board {
+  padding-top: 16px;
+}
 .studio-shell .replay-caption {
   top: 84px;
   white-space: nowrap;
@@ -2104,6 +2136,14 @@ body .dropdown-panel[popover] button[role].small-share {
   }
   .studio-shell .pre3d-board {
     padding-top: 127px;
+  }
+  .studio-shell .creation-open .pre3d-board {
+    padding-top: 14px;
+  }
+  .studio-shell .stage-view-toggle {
+    top: 56px;
+    left: 12px;
+    transform: none;
   }
   .studio-shell .replay-caption {
     top: 115px;

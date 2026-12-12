@@ -118,6 +118,28 @@ test("Companion studio-bridge normalizes loopback hosts and completes PKCE conne
         res.end(JSON.stringify({ user: { handle: "ffmad", displayName: "Quentin" } }));
         return;
       }
+      if (req.url === "/api/cli/status/test-plant" && req.method === "GET") {
+        if (req.headers.authorization !== `Bearer ${issuedToken}`) {
+          res.writeHead(401).end();
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            exists: true,
+            isOwner: true,
+            slug: "test-plant",
+            ownerHandle: "ffmad",
+            visibility: "private",
+            versionNum: 2,
+            versionSummary: "Previous sync",
+            glbSizeKb: 120,
+            updatedAt: "2020-01-01T00:00:00.000Z",
+            vanityUrl: "/@ffmad/test-plant",
+          }),
+        );
+        return;
+      }
       if (req.url === "/api/cli/publish/bundle" && req.method === "POST") {
         if (req.headers.authorization !== `Bearer ${issuedToken}`) {
           res.writeHead(401).end();
@@ -195,6 +217,20 @@ test("Companion studio-bridge normalizes loopback hosts and completes PKCE conne
     diffs: [{ id: "front", label: "Front", overlayUrl: "/api/file/test-plant/diffs/front.png" }],
     blueprint: { parts: [{ id: "pot" }], joints: [] },
   };
+
+  const remoteStatus = await invokeBridge({
+    method: "GET",
+    url: "/api/studio/remote-status?slug=test-plant&projectId=test-plant",
+    projects: [proj],
+  });
+  assert.equal(remoteStatus.statusCode, 200);
+  const rs = JSON.parse(remoteStatus.body);
+  assert.equal(rs.connected, true);
+  assert.equal(rs.remote.versionNum, 2);
+  assert.equal(rs.localAhead, true);
+  assert.equal(rs.local.glbFile, "plant.glb");
+  assert.equal(rs.local.coverFile, "hero.png");
+  assert.equal(rs.local.conceptFile, "concept.jpg");
 
   const pub = await invokeBridge({
     method: "POST",
