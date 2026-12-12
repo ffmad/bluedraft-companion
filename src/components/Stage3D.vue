@@ -4507,6 +4507,10 @@ function applyKinematics() {
       const hudBase = computeHudSafeBand(false);
       const hudActive = computeHudSafeBand(ex > 1e-4);
       const { baseBox, curBox } = getVisibleBoundsPair(ex);
+      if (groundGrid && !curBox.isEmpty()) {
+        const floorY = Math.min(modelBox.isEmpty() ? 0 : modelBox.min.y, curBox.min.y);
+        groundGrid.position.y = floorY - modelRadius * 0.004;
+      }
       const baseFrame = computeBoxFraming(baseBox, dir, right, camUp, hudBase);
       const curFrame = ex > 1e-4 ? computeBoxFraming(curBox, dir, right, camUp, hudActive) : baseFrame;
 

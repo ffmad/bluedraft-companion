@@ -123,66 +123,226 @@ export function computeLayeredExplodeVectors(
 
   const buckets = new Map<CardinalKey, AxisMember[]>();
   const coreIndices: number[] = [];
+  const anyExplicitExplode = inputs.some((it) => it.rawExplodeVec.lengthSq() >= 1e-4);
 
-  for (const it of inputs) {
-    const ev = it.rawExplodeVec;
-    const rawName = it.meshName || it.partId;
-    const subPrefix = rawName.includes("__") ? rawName.split("__")[0].toLowerCase() : "";
-    let cardinal = pickDominantCardinal(ev);
+  if (anyExplicitExplode) {
+    for (const it of inputs) {
+      const ev = it.rawExplodeVec;
+      const rawName = it.meshName || it.partId;
+      const subPrefix = rawName.includes("__") ? rawName.split("__")[0].toLowerCase() : "";
+      let cardinal = pickDominantCardinal(ev);
 
-    // If part belongs to a cohesive removable sub-assembly whose group vote is strongly vertical (±Y),
-    // keep all sibling parts of that sub-assembly extracting cleanly along that SAME vertical axis
-    // (prevents cartridge shell going +Y while cartridge PCB shoots -Z!).
-    let secondaryVec = new THREE.Vector3();
-    if (subPrefix && subGroupAxisVotes.has(subPrefix) && cardinal) {
-      const grpVote = subGroupAxisVotes.get(subPrefix)!;
-      const grpCard = pickDominantCardinal(grpVote);
-      if (grpCard && grpCard !== cardinal) {
-        const grpIdx = axisIndex(grpCard);
-        const ownCompOnGrp = Math.abs(ev.getComponent(grpIdx));
-        const ownMax = Math.max(Math.abs(ev.x), Math.abs(ev.y), Math.abs(ev.z));
-        // If the part has significant motion along the group's primary axis too (>= 55%), align it with its group
-        if (ownCompOnGrp >= ownMax * 0.55) {
-          // Preserve a subtle clean separation along its own original dominant axis (e.g. PCB slightly behind shell)
-          const ownIdx = axisIndex(cardinal);
-          const ownSign = axisSign(cardinal);
-          secondaryVec.setComponent(ownIdx, ownSign * baseRadius * 0.14);
-          cardinal = grpCard;
-        }
-      }
-    }
-
-    // Fallback for blueprints without explicit explode_vec: separate cleanly along thinAxis by bounding center
-    if (!cardinal) {
-      const c = it.worldBox.getCenter(new THREE.Vector3());
-      const rel = c.getComponent(thinAxisIdx) - modelCenter.getComponent(thinAxisIdx);
-      const halfThin = Math.max(dims[thinAxisIdx] * 0.5, 1e-4);
-      const isCore = Math.abs(rel) < halfThin * 0.22 || it.role.includes("internal") || it.role.includes("pcb");
-      if (isCore) {
+      // Anchor genuine core spine (zero explicit explode vector in an annotated blueprint)
+      if (!cardinal) {
         coreIndices.push(it.index);
         continue;
       }
-      const key: CardinalKey =
-        thinAxisIdx === 2 ? (rel >= 0 ? "+z" : "-z") : thinAxisIdx === 1 ? (rel >= 0 ? "+y" : "-y") : rel >= 0 ? "+x" : "-x";
-      cardinal = key;
+
+      // If part belongs to a cohesive removable sub-assembly whose group vote is strongly vertical (±Y),
+      // keep all sibling parts of that sub-assembly extracting cleanly along that SAME vertical axis
+      // (prevents cartridge shell going +Y while cartridge PCB shoots -Z!).
+      let secondaryVec = new THREE.Vector3();
+      if (subPrefix && subGroupAxisVotes.has(subPrefix)) {
+        const grpVote = subGroupAxisVotes.get(subPrefix)!;
+        const grpCard = pickDominantCardinal(grpVote);
+        if (grpCard && grpCard !== cardinal) {
+          const grpIdx = axisIndex(grpCard);
+          const ownCompOnGrp = Math.abs(ev.getComponent(grpIdx));
+          const ownMax = Math.max(Math.abs(ev.x), Math.abs(ev.y), Math.abs(ev.z));
+          // If the part has significant motion along the group's primary axis too (>= 55%), align it with its group
+          if (ownCompOnGrp >= ownMax * 0.55) {
+            // Preserve a subtle clean separation along its own original dominant axis (e.g. PCB slightly behind shell)
+            const ownIdx = axisIndex(cardinal);
+            const ownSign = axisSign(cardinal);
+            secondaryVec.setComponent(ownIdx, ownSign * baseRadius * 0.14);
+            cardinal = grpCard;
+          }
+        }
+      }
+
+      const ax = axisIndex(cardinal);
+      const rawComp = Math.abs(ev.getComponent(ax));
+      if (rawComp < 1e-4) {
+        coreIndices.push(it.index);
+        continue;
+      }
+
+      if (!buckets.has(cardinal)) buckets.set(cardinal, []);
+      buckets.get(cardinal)!.push({
+        input: it,
+        cardinal,
+        rawRank: rawComp,
+        subPrefix,
+        secondaryVec,
+      });
+    }
+  } else {
+    // Domain-agnostic fallback for blueprints / GLBs without explicit explode_vec:
+    // Group meshes cohesively by partId and synthesize clean orthogonal teardown planes from assembled 3D bounds.
+    interface PartGroup {
+      partId: string;
+      members: ExplodeMeshInput[];
+      box: THREE.Box3;
+      center: THREE.Vector3;
+      size: THREE.Vector3;
+      footprintXZ: number;
     }
 
-    const ax = axisIndex(cardinal);
-    const rawComp = Math.abs(ev.getComponent(ax));
-    // Anchor genuine core spine (zero raw travel along chosen axis)
-    if (rawComp < 1e-4 && ev.lengthSq() < 1e-4) {
-      coreIndices.push(it.index);
-      continue;
+    const groupMap = new Map<string, ExplodeMeshInput[]>();
+    for (const it of inputs) {
+      const key = (it.partId || it.meshName || String(it.index)).toLowerCase();
+      if (!groupMap.has(key)) groupMap.set(key, []);
+      groupMap.get(key)!.push(it);
     }
 
-    if (!buckets.has(cardinal)) buckets.set(cardinal, []);
-    buckets.get(cardinal)!.push({
-      input: it,
-      cardinal,
-      rawRank: rawComp,
-      subPrefix,
-      secondaryVec,
-    });
+    const groups: PartGroup[] = [];
+    for (const [partId, members] of groupMap.entries()) {
+      const box = new THREE.Box3();
+      for (const m of members) box.union(m.worldBox);
+      if (box.isEmpty()) continue;
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      groups.push({ partId, members, box, center, size, footprintXZ: size.x * size.z });
+    }
+
+    const pushGroup = (g: PartGroup, cardinal: CardinalKey, rawRank: number) => {
+      if (!buckets.has(cardinal)) buckets.set(cardinal, []);
+      for (const m of g.members) {
+        buckets.get(cardinal)!.push({
+          input: m,
+          cardinal,
+          rawRank,
+          subPrefix: "",
+          secondaryVec: new THREE.Vector3(),
+        });
+      }
+    };
+
+    if (groups.length <= 1) {
+      for (const it of inputs) coreIndices.push(it.index);
+    } else {
+      let minCx = Infinity, maxCx = -Infinity;
+      let minCy = Infinity, maxCy = -Infinity;
+      let minCz = Infinity, maxCz = -Infinity;
+      for (const g of groups) {
+        if (g.center.x < minCx) minCx = g.center.x;
+        if (g.center.x > maxCx) maxCx = g.center.x;
+        if (g.center.y < minCy) minCy = g.center.y;
+        if (g.center.y > maxCy) maxCy = g.center.y;
+        if (g.center.z < minCz) minCz = g.center.z;
+        if (g.center.z > maxCz) maxCz = g.center.z;
+      }
+      const spanX = maxCx - minCx;
+      const spanY = maxCy - minCy;
+      const spanZ = maxCz - minCz;
+      const lateralSpan = Math.max(spanX, spanZ);
+      const isVerticalColumn =
+        spanY >= lateralSpan * 1.25 ||
+        (lateralSpan < modelSize.y * 0.35 && modelSize.y >= Math.max(modelSize.x, modelSize.z) * 0.9);
+
+      if (isVerticalColumn) {
+        // Detect a tall co-extensive wrapping outer layer around an inner vertical spine
+        // (e.g. canopy around branches, outer sleeve/housing around tall vertical core).
+        const tallGroups = groups.filter((g) => g.size.y >= modelSize.y * 0.45);
+        let spineGroup: PartGroup | null = null;
+        const wrapGroups: PartGroup[] = [];
+
+        if (tallGroups.length >= 2) {
+          tallGroups.sort((a, b) => a.footprintXZ - b.footprintXZ);
+          const candidateSpine = tallGroups[0];
+          for (let i = 1; i < tallGroups.length; i++) {
+            const w = tallGroups[i];
+            const isGroundedOuterBase = w.box.min.y <= opts.modelBox.min.y + modelSize.y * 0.05;
+            if (isGroundedOuterBase) continue;
+            const ov = Math.min(candidateSpine.box.max.y, w.box.max.y) - Math.max(candidateSpine.box.min.y, w.box.min.y);
+            const minH = Math.max(Math.min(candidateSpine.size.y, w.size.y), 1e-4);
+            if (ov / minH >= 0.72 && w.footprintXZ >= candidateSpine.footprintXZ * 1.15) {
+              wrapGroups.push(w);
+            }
+          }
+          if (wrapGroups.length > 0) {
+            spineGroup = candidateSpine;
+          }
+        }
+
+        if (spineGroup) {
+          for (const m of spineGroup.members) coreIndices.push(m.index);
+          const wrapSet = new Set(wrapGroups);
+          wrapGroups.forEach((w, wi) => {
+            const card: CardinalKey = wi % 2 === 0 ? "+x" : "-x";
+            pushGroup(w, card, 100 * (Math.floor(wi / 2) + 1));
+          });
+
+          const below: PartGroup[] = [];
+          const above: PartGroup[] = [];
+          for (const g of groups) {
+            if (g === spineGroup || wrapSet.has(g)) continue;
+            if (g.center.y < spineGroup.center.y) below.push(g);
+            else above.push(g);
+          }
+
+          // Order below-spine parts inner/higher first -> outer/lower furthest downward (-y)
+          // so recessed inner vessels extract cleanly between the spine and outer base container.
+          below.sort((a, b) => {
+            const dy = b.box.min.y - a.box.min.y;
+            if (Math.abs(dy) > modelSize.y * 0.003) return dy;
+            return a.footprintXZ - b.footprintXZ;
+          });
+          below.forEach((g, idx) => pushGroup(g, "-y", 100 * (idx + 1)));
+
+          above.sort((a, b) => {
+            const dy = a.box.min.y - b.box.min.y;
+            if (Math.abs(dy) > modelSize.y * 0.003) return dy;
+            return b.footprintXZ - a.footprintXZ;
+          });
+          above.forEach((g, idx) => pushGroup(g, "+y", 100 * (idx + 1)));
+        } else {
+          // Pure vertical/nested stack: anchor lowest outermost base at floor, lift nested/upper layers +y
+          const sorted = [...groups].sort((a, b) => {
+            const dy = a.box.min.y - b.box.min.y;
+            if (Math.abs(dy) > modelSize.y * 0.004) return dy;
+            const dfp = b.footprintXZ - a.footprintXZ;
+            if (Math.abs(dfp) > 1e-6) return dfp;
+            return a.center.y - b.center.y;
+          });
+          for (const m of sorted[0].members) coreIndices.push(m.index);
+          for (let i = 1; i < sorted.length; i++) {
+            pushGroup(sorted[i], "+y", 100 * i);
+          }
+        }
+      } else {
+        // Multi-axis 3D assembly (furniture, rooms, mechanical kits): anchor central/floor base, explode cardinally outward
+        const halfX = Math.max(modelSize.x * 0.5, 1e-4);
+        const halfY = Math.max(modelSize.y * 0.5, 1e-4);
+        const halfZ = Math.max(modelSize.z * 0.5, 1e-4);
+        const totalFootprint = Math.max(modelSize.x * modelSize.z, 1e-6);
+
+        for (const g of groups) {
+          const nx = (g.center.x - modelCenter.x) / halfX;
+          const ny = (g.center.y - modelCenter.y) / halfY;
+          const nz = (g.center.z - modelCenter.z) / halfZ;
+          const maxN = Math.max(Math.abs(nx), Math.abs(ny), Math.abs(nz));
+          const isGroundedSlab =
+            g.box.min.y <= opts.modelBox.min.y + modelSize.y * 0.02 &&
+            g.size.y < modelSize.y * 0.12 &&
+            g.footprintXZ >= totalFootprint * 0.65;
+
+          if (maxN < 0.16 || isGroundedSlab) {
+            for (const m of g.members) coreIndices.push(m.index);
+            continue;
+          }
+          let cardinal: CardinalKey;
+          if (Math.abs(ny) >= Math.abs(nx) && Math.abs(ny) >= Math.abs(nz)) {
+            cardinal = ny >= 0 ? "+y" : "-y";
+          } else if (Math.abs(nz) >= Math.abs(nx)) {
+            cardinal = nz >= 0 ? "+z" : "-z";
+          } else {
+            cardinal = nx >= 0 ? "+x" : "-x";
+          }
+          pushGroup(g, cardinal, Math.max(10, Math.round(maxN * 100)));
+        }
+      }
+    }
   }
 
   // Compute the anchored core spine's bounding envelope (so Layer 1 starts cleanly OUTSIDE the core!)
@@ -197,8 +357,20 @@ export function computeLayeredExplodeVectors(
   }
 
   // Architectural breathing gap between consecutive parallel teardown planes
-  const baseGap = Math.max(baseRadius * 0.135, dims[thinAxisIdx] * 0.36);
+  const baseGap = Math.max(baseRadius * 0.135, Math.min(dims[thinAxisIdx] * 0.36, baseRadius * 0.15));
   const maxAxisReach = baseRadius * 1.95;
+
+  // Identify the dominant explode axis across buckets so vertical/stacked assemblies aren't crushed to a secondary cap
+  const axisCounts: [number, number, number] = [0, 0, 0];
+  for (const [cardinal, members] of buckets.entries()) {
+    axisCounts[axisIndex(cardinal)] += members.length;
+  }
+  let primaryExplodeAxis: 0 | 1 | 2 = thinAxisIdx;
+  if (axisCounts[0] > 0 || axisCounts[1] > 0 || axisCounts[2] > 0) {
+    if (axisCounts[1] > axisCounts[0] && axisCounts[1] > axisCounts[2]) primaryExplodeAxis = 1;
+    else if (axisCounts[2] > axisCounts[0] && axisCounts[2] > axisCounts[1]) primaryExplodeAxis = 2;
+    else if (axisCounts[0] > axisCounts[1] && axisCounts[0] > axisCounts[2]) primaryExplodeAxis = 0;
+  }
 
   const guideMeshIndices: number[] = [];
 
@@ -266,8 +438,14 @@ export function computeLayeredExplodeVectors(
       frontier = sign > 0 ? newFarSigned : -newFarSigned;
     }
 
-    // Gently compress if total span exceeds balanced reach for this axis (keeps tall vertical modules well below top HUD!)
-    const axisLimit = ax === thinAxisIdx ? maxAxisReach : Math.min(maxAxisReach, Math.max(baseRadius * 0.78, dims[ax] * 0.44));
+    // Gently compress if total span exceeds balanced reach for this axis (keeps tall secondary vertical modules below top HUD,
+    // while giving the primary teardown axis and horizontal side peel-offs clean collision-free clearance!)
+    const axisLimit =
+      ax === primaryExplodeAxis
+        ? maxAxisReach
+        : ax === 1
+          ? Math.min(maxAxisReach, Math.max(baseRadius * 0.78, dims[ax] * 0.44))
+          : Math.min(maxAxisReach, Math.max(baseRadius * 1.15, dims[ax] * 0.95));
     const topShift = layerShifts.length > 0 ? layerShifts[layerShifts.length - 1] : 0;
     const compress = topShift > axisLimit ? axisLimit / topShift : 1.0;
 
@@ -308,6 +486,14 @@ export function computeLayeredExplodeVectors(
           guideMeshIndices.push(farSib.input.index);
         }
       }
+    }
+  }
+
+  // If the blueprint authored zero explode vectors, populate rawWorldOffsets from the synthesized layout too
+  // so toggling between Layered and Raw never snaps an unannotated assembly back to zero.
+  if (!anyExplicitExplode) {
+    for (let i = 0; i < n; i++) {
+      rawWorldOffsets[i].copy(layeredWorldOffsets[i]);
     }
   }
 
