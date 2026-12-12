@@ -1,0 +1,6426 @@
+<template>
+  <div class="studio-canvas-area">
+    <div ref="stageWrap" class="stage-wrap" :class="`backdrop-${backdrop}`">
+      <canvas
+        ref="canvasEl"
+        class="stage-canvas"
+        :class="canvasCursorClass"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+        @pointerleave="onPointerLeave"
+      />
+
+      <StageAxes ref="stageAxes" :units="units" @fit="frameVisibleParts"
+         v-show="meshCount && !showPre3DBoard && !compareConcept && !focusedDisplayId && !activeSheet && !replaying" />
+
+      <!-- Concept <-> 3D Split Compare Panel -->
+      <div v-if="compareConcept && conceptRefUrl && !showPre3DBoard" class="compare-split-overlay">
+        <div class="compare-concept-pane">
+          <span class="pill cyan compare-concept-badge">
+            <StudioIcon name="image" :size="11" /> {{ tr('Reference') }}
+          </span>
+          <img :src="conceptRefUrl" :alt="tr('Reference')" />
+        </div>
+        <div />
+      </div>
+
+      <!-- Pre-3D or Time-Machine Stage 1-2 Reference & Trace Board -->
+      <div v-if="showPre3DBoard" class="pre3d-board">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <div>
+            <div style="font-size: 16px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 7px;">
+              <StudioIcon name="image" :size="17" style="color: var(--cyan);" />
+              <span>{{ inspectingStageId ? tr('Concept & Trace') : tr('Reference images and plans') }}</span>
+            </div>
+            <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">
+              {{tr('Reference images')}} · {{liveMediaItems.length}}
+            </div>
+          </div>
+          <button v-if="inspectingStageId && (glbUrl || blueprint)" class="btn primary" @click="exitStageInspect">
+            <StudioIcon name="cube" :size="13" /> {{ tr('Back to model') }}
+          </button>
+        </div>
+
+        <div v-if="liveMediaItems.length > 0" class="pre3d-grid">
+          <div v-for="img in liveMediaItems" :key="img.url" class="pre3d-card">
+            <img :src="img.url" :alt="img.key" loading="lazy" decoding="async" />
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
+              <span style="font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                {{ humanizeLabel(img.key) }}
+              </span>
+              <span class="pill cyan" style="padding: 1px 6px; font-size: 9.5px;">{{ img.tag }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="pipeline?.events?.length" class="list-card">
+          <div class="stat-label" style="margin-bottom: 6px;">{{ tr('Timeline') }}</div>
+          <div
+            v-for="(ev, idx) in [...pipeline.events].reverse().slice(0, 8)"
+            :key="idx"
+            style="font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); padding: 3px 0;"
+          >
+            <span style="color: var(--text-dim);">{{ ev.time?.slice(11, 19) || "—" }}</span>
+            <span style="color: var(--cyan); margin: 0 6px;">[S{{ ev.stage }}]</span>
+            <span style="color: var(--text-main);">{{ ev.message }}</span>
+          </div>
+        </div>
+      </div>
+
+      <figure v-if="inspectingStageId === 4 && comparison?.overlayUrl" class="creation-comparison">
+        <img :src="comparison.overlayUrl" :alt="comparison.label" />
+        <figcaption>{{ comparison.label }}<template v-if="comparison.report?.silhouette_iou != null"> · IoU {{ numberLabel(comparison.report.silhouette_iou, 3) }}</template></figcaption>
+      </figure>
+
+      <!-- Always present on builds, including finished and historic projects. -->
+      <div v-if="pipeline && !creationOpen" class="creation-rail" :class="{busy:pipeline.active}">
+        <button ref="timelineTrigger" class="rail-info" :title="tr('Build history')" :aria-expanded="timelineOpen" @click="cameraMenuOpen=false;timelineOpen=!timelineOpen">
+          <span><StudioIcon :name="pipeline.active?'activity':'clock'" :size="15"/>
+           <b>{{ inspectingStageId||pipeline.active ? tr(activeStageObj?.label||'Stage') : tr('Creation') }}</b>
+           <small>{{ inspectingStageId||(pipeline.active?pipeline.currentStage:completedStagesCount) }}/{{pipeline.stages.length}}</small>
+           <strong :title="tr(inspectingStageId||pipeline.active?'Stage time':'Total elapsed')">{{liveElapsedDisplay}}</strong>
+           <StudioIcon :name="timelineOpen?'chevron-down':'chevron-right'" :size="14"/>
+          </span>
+          <span class="micro-stages" aria-hidden="true"><i v-for="s in pipeline.stages" :key="s.id" :class="[s.state,{chosen:inspectingStageId===s.id}]" :title="tr(s.label)+' · '+stageDurationText(s)"/></span>
+        </button>
+        <button class="rail-replay" :disabled="!replaying && !liveMediaItems.length && !blueprint && !glbUrl && !comparison" :title="tr(replaying?'Stop':'Replay')" @click="emit('play-creation')"><StudioIcon :name="replaying?'pause':'film'" :size="18"/><span>{{tr(replaying?'Stop':'Replay')}}</span></button>
+        <span v-if="pipeline.active && pipeline.message" class="rail-detail" :title="pipeline.message">{{pipeline.message}} · {{lastUpdatedAgo}}</span>
+      </div>
+
+      <!-- Expanded 7-Stage Creation Timeline Popover (Auto-scrolls active step into view!) -->
+      <div v-if="timelineOpen && pipeline" ref="timelinePopoverEl" class="timeline-popover" role="region" :aria-label="tr('Build history')">
+        <div class="timeline-popover-head">
+          <div>
+            <button class="text-action" @click="emit('show-creation')"><StudioIcon name="film" :size="16"/>{{tr('Creation')}} <StudioIcon name="arrow-right" :size="15"/></button>
+            <div style="font-size: 11px; color: var(--text-muted);">
+              <template v-if="totalElapsedDisplay">{{ tr('Total elapsed') }} {{ totalElapsedDisplay }}</template>
+              <template v-if="subParts?.length"> · {{ subParts.filter((s) => s.hasGlb).length }}/{{ subParts.length }} {{ tr('Subassemblies') }}</template>
+            </div>
+          </div>
+          <div style="display: flex; gap: 5px;">
+            <button v-if="inspectingStageId" class="btn active" style="padding: 4px 8px; font-size: 11px;" @click="exitStageInspect">
+              {{ tr('Latest') }}
+            </button>
+            <button class="btn icon-only" :title="tr('Close')" @click="timelineOpen = false">
+              <StudioIcon name="x" :size="13" />
+            </button>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <button
+            v-for="s in pipeline.stages"
+            :key="s.id"
+            :data-stage-id="s.id"
+            class="timeline-stage-row"
+            :class="{
+              active: inspectingStageId === s.id || (!inspectingStageId && pipeline.active && pipeline.currentStage === s.id),
+              disabled: !usableStage(s),
+            }"
+            :disabled="!usableStage(s)" @click="onSelectTimelineStage(s.id)"
+          >
+            <div class="timeline-stage-icon" :class="s.state">
+              <StudioIcon :name="stageIcon(s.key, s.state)" :size="14" />
+            </div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; gap: 6px;">
+                <span>{{ s.id }}. {{ tr(s.label) }}</span>
+                <span v-if="stageDurationText(s)" style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">
+                  {{ stageDurationText(s) }}
+                </span>
+              </div>
+              <div style="font-size: 11px; color: var(--text-muted);">{{ stageDetail(s.detail) }}</div>
+            </div>
+          </button>
+        </div>
+
+        <div v-if="pipeline.events?.length" style="margin-top: 10px; border-top: 1px solid var(--border-subtle); padding-top: 8px;">
+          <div class="stat-label" style="margin-bottom: 4px;">{{ tr('Recent Events') }}</div>
+          <div
+            v-for="(ev, idx) in [...pipeline.events].reverse().slice(0, 5)"
+            :key="idx"
+            style="font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); padding: 2px 0;"
+          >
+            <span style="color: var(--text-dim);">{{ ev.time?.slice(11, 19) || "—" }}</span>
+            <span style="color: var(--cyan); margin: 0 5px;">S{{ ev.stage }}</span>
+            <span>{{ ev.message }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Top-Right Corner Camera, Touch Hotspots & Backdrop Controls -->
+      <div v-if="!showPre3DBoard" class="corner-camera-wrap">
+        <button
+          class="glass-fab"
+          ref="cameraTrigger"
+          :aria-expanded="cameraMenuOpen"
+          :class="{ active: cameraMenuOpen }"
+          :title="tr('Camera angles & studio backdrops')"
+          @click="timelineOpen=false;cameraMenuOpen = !cameraMenuOpen"
+        >
+          <StudioIcon name="camera" :size="15" />
+          <span class="hide-mobile">{{tr(activePresetLabel==='Back'?'Rear':activePresetLabel)}}</span>
+          <StudioIcon class="choice-chevron" name="chevron-down" :size="14" />
+        </button>
+        <div v-if="cameraMenuOpen" ref="cameraPanel" class="camera-popover" role="region" :aria-label="tr('Camera angles & studio backdrops')">
+          <div class="stat-label" style="margin: 0;">{{ tr('Camera View') }}</div>
+          <div class="camera-grid">
+            <button
+              v-for="preset in cameraPresets"
+              :key="preset.id"
+              class="btn"
+              :class="{ active: activePreset === preset.id }"
+              @click="pickCameraPreset(preset.id)"
+            >
+              {{tr(preset.label==='Back'?'Rear':preset.label)}}
+            </button>
+          </div>
+          <div class="stat-label" style="margin: 4px 0 0;">{{ tr('Studio Lighting') }}</div>
+          <div class="seg-group ctrl-sm" style="width: 100%;">
+            <button
+              class="seg-btn"
+              style="flex: 1;"
+              :class="{ active: lightingMode === 'studio' }"
+              :title="tr('Studio Lighting')"
+              @click="setLightingMode('studio')"
+            >
+              Studio
+            </button>
+            <button
+              class="seg-btn"
+              style="flex: 1;"
+              :class="{ active: lightingMode === 'bright' }"
+              title="High-key bright CAD inspection lighting"
+              @click="setLightingMode('bright')"
+            >
+              {{ tr('Bright') }}
+            </button>
+            <button
+              class="seg-btn"
+              style="flex: 1;"
+              :class="{ active: lightingMode === 'fixed' }"
+              title="Stationary world-locked gallery lighting"
+              @click="setLightingMode('fixed')"
+            >
+              {{ tr('Fixed') }}
+            </button>
+          </div>
+          <div class="stat-label" style="margin: 4px 0 0;">{{ tr('Studio Backdrop') }}</div>
+          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;">
+            <button class="btn ctrl-sm" :class="{ active: backdrop === 'midnight' }" @click="setBackdrop('midnight')">{{ tr('Dark') }}</button>
+            <button class="btn ctrl-sm" :class="{ active: backdrop === 'studio' }" @click="setBackdrop('studio')">{{ tr('Gray') }}</button>
+            <button class="btn ctrl-sm" :class="{ active: backdrop === 'paper' }" @click="setBackdrop('paper')">{{ tr('Light') }}</button>
+            <button class="btn ctrl-sm" :class="{ active: backdrop === 'blueprint' }" @click="setBackdrop('blueprint')">{{ tr('X-Ray') }}</button>
+          </div>
+          <div style="font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); display: flex; justify-content: space-between; padding-top: 2px; border-top: 1px solid var(--border-subtle);">
+            <span>{{ isBlockoutMode ? "3D Blockout" : `${meshCount} meshes` }}</span>
+            <span>{{ triCount.toLocaleString() }} tris</span>
+          </div>
+        </div>
+
+        <button
+          v-if="joints.length > 0"
+          class="glass-fab"
+          :class="{ active: showHotspots }"
+          :title="tr('Touch')"
+          @click="toggleHotspots"
+        >
+          <StudioIcon name="hand" :size="15" />
+          <span class="hide-mobile">{{ tr('Touch') }}</span>
+        </button>
+
+        <button
+          v-if="mountedDisplayList.length > 0"
+          class="glass-fab"
+          :class="{ active: Boolean(focusedDisplayId) }"
+          :title="tr('Screen')"
+          @click="toggleScreenFocus"
+        >
+          <StudioIcon name="monitor" :size="15" />
+          <span class="hide-mobile">{{ tr('Screen') }}</span>
+        </button>
+
+        <button
+          class="glass-fab"
+          :class="{ active: backdrop === 'blueprint' }"
+          :title="tr('X-Ray')"
+          @click="toggleBlueprintMode"
+        >
+          <StudioIcon name="layers" :size="15" />
+          <span class="hide-mobile">{{ tr('X-Ray') }}</span>
+        </button>
+
+        <button
+          v-if="showHotspots || Boolean(focusedDisplayId)"
+          class="glass-fab"
+          :class="{ active: soundEnabled }"
+          :title="tr(soundEnabled?'Mute':'Enable sound')"
+          @click="toggleTactileSound"
+        >
+          <StudioIcon :name="soundEnabled ? 'volume-on' : 'volume-off'" :size="15" />
+        </button>
+
+
+      </div>
+
+      <!-- Creation Replay Story Banner -->
+      <div v-if="replaying" class="replay-caption">
+        <StudioIcon name="film" :size="14" style="color: var(--violet);" />
+        <span>{{ replayCaption }}</span>
+        <button class="tiny-btn" @click="stopReplay">
+          <StudioIcon name="x" :size="13" />
+        </button>
+      </div>
+
+      <svg v-if="measuring" ref="markerLayer" class="ruler-overlay" aria-hidden="true">
+        <line v-show="marks.length===2" stroke="currentColor" stroke-width="2.5"/>
+        <circle v-for="(_,i) in marks" :key="i" r="5" fill="currentColor" stroke="white" stroke-width="2"/>
+      </svg>
+      <button v-if="measuring" class="ruler-tooltip btn" @click="clearMeasure">
+        {{marks.length===2?numberLabel(marks[0].distanceTo(marks[1])/(bpToWorld||1),3)+' '+units:tr(marks.length?'Pick the second point':'Pick the first point')}}
+        <StudioIcon name="x"/>
+      </button>
+      <!-- Direct 3D Tactile Affordance Pill (Hover or Drag on any interactive part!) -->
+      <div
+        v-if="!measuring && activeAffordance && !replaying && !timelineOpen && !showPre3DBoard"
+        class="interact-affordance-pill"
+        :class="{ dragging: isDraggingJoint }"
+      >
+        <StudioIcon name="hand" :size="13" :style="{ color: isDraggingJoint ? 'var(--amber)' : 'var(--cyan)' }" />
+        <span>{{ activeAffordance.title }}</span>
+        <span class="interact-affordance-verb">{{ activeAffordance.verb }}</span>
+        <span class="interact-affordance-val">{{ activeAffordance.valueText }}</span>
+      </div>
+
+      <!-- On-Canvas Part & Sub-Assembly Isolation Bar (Always visible when a part is selected or isolated!) -->
+      <div
+        v-if="((selectedPartInfo && !showModel) || hiddenParts.size > 0) && !replaying && !timelineOpen && !showPre3DBoard && !focusedDisplayId"
+        class="part-inspect-bar"
+        :class="{ isolated: Boolean(isolatedLabel), 'below-affordance': Boolean(activeAffordance) }"
+        @click.stop
+      >
+        <template v-if="selectedPartInfo">
+          <span class="part-inspect-name">
+            <span class="part-swatch" :style="{ background: selectedPartInfo.color || '#38bdf8' }" />
+            <span>{{ selectedPartInfo.title }}</span>
+          </span>
+          <div class="part-inspect-actions">
+            <button
+              class="btn ctrl-sm"
+              :title="tr('Focus')" :aria-label="tr('Focus')"
+              @click="focusPart(selectedPartInfo.id)"
+            >
+              <StudioIcon name="focus" :size="12" /> <span class="action-label">{{ tr('Focus') }}</span>
+            </button>
+            <button
+              class="btn ctrl-sm"
+              :class="{ primary: !isPartSoleVisible }"
+              :title="tr('Isolate')" :aria-label="tr('Isolate')"
+              @click="$emit('isolate-part', selectedPartInfo.id)"
+            >
+              <StudioIcon name="eye" :size="12" /> <span class="action-label">{{ tr('Isolate') }}</span>
+            </button>
+            <button
+              v-if="selectedPartModule && selectedPartModule.id !== selectedPartInfo.id"
+              class="btn ctrl-sm"
+              :class="{ active: isolatedLabel === selectedPartModule.label }"
+              :title="`Isolate full ${selectedPartModule.label} sub-assembly (${selectedPartModule.memberIds.length} parts)`"
+              @click="$emit('isolate-part', selectedPartModule.id)"
+            >
+              <StudioIcon name="layers" :size="12" /> {{ selectedPartModule.label }} ({{ selectedPartModule.memberIds.length }})
+            </button>
+            <button
+              class="btn ctrl-sm"
+              :title="tr('Hide')" :aria-label="tr('Hide')"
+              @click="$emit('hide-part', selectedPartInfo.id)"
+            >
+              <StudioIcon name="eye-off" :size="12" /> <span class="action-label">{{ tr('Hide') }}</span>
+            </button>
+            <button
+              v-if="hiddenParts.size > 0"
+              class="btn ctrl-sm active"
+              :title="tr('Show All')"
+              @click="$emit('show-all-parts')"
+            >
+              {{ tr('Show All') }}
+            </button>
+            <button
+              class="btn icon-only ctrl-sm"
+              :title="tr('Clear selection')"
+              @click="$emit('select-part', null)"
+            >
+              <StudioIcon name="x" :size="12" />
+            </button>
+          </div>
+        </template>
+        <template v-else>
+          <span class="part-inspect-name" style="color: var(--cyan);">
+            <StudioIcon :name="isolatedLabel ? 'focus' : 'eye-off'" :size="13" />
+            <span>
+              {{ isolatedLabel ? tr('Isolated')+' · '+isolatedLabel : tr('Hidden parts')+' · '+hiddenParts.size }}
+            </span>
+          </span>
+          <div class="part-inspect-actions">
+            <button
+              v-if="isolatedLabel"
+              class="btn ctrl-sm"
+              :title="tr('Fit to view')"
+              @click="frameVisibleParts()"
+            >
+              <StudioIcon name="focus" :size="12" /> {{ tr('Fit') }}
+            </button>
+            <button
+              class="btn ctrl-sm primary"
+              :title="tr('Show All')"
+              @click="$emit('show-all-parts')"
+            >
+              <StudioIcon name="eye" :size="12" /> {{ tr('Show All') }}
+            </button>
+          </div>
+        </template>
+      </div>
+
+      <!-- Pulsing 3D Touch Discovery Hotspots (Tap any dot to actuate that part directly!) -->
+      <template v-if="showHotspots && !showPre3DBoard && !pinMode && !measuring">
+        <button
+          v-for="hs in projectedHotspots"
+          :key="hs.jointId"
+          class="hotspot-dot"
+          :class="{ active: hoveredJointId === hs.jointId || draggingJointId === hs.jointId }"
+          :style="{ left: `${hs.x}px`, top: `${hs.y}px`, pointerEvents: hs.isPassthrough ? 'none' : 'auto' }"
+          :title="`${hs.title} · ${hs.verb}`"
+          @pointerenter="hoverJointById(hs.jointId)"
+          @pointerleave="hoverJointById(null)"
+          @click.stop="tapJointById(hs.jointId)"
+        />
+      </template>
+
+      <!-- Numbered Interactive 3D Callout Badges (Shown ONLY when user enables Pins — zero mystery pink dots!) -->
+      <template v-if="showPins && !showPre3DBoard">
+        <button
+          v-for="c in projectedCallouts"
+          :key="c.id"
+          class="callout-pin"
+          :class="c.kind"
+          :style="{ left: `${c.x}px`, top: `${c.y}px` }"
+          :title="`${c.title}: ${c.detail}`"
+          @click.stop="selectCallout(c)"
+        >
+          {{ c.num }}
+        </button>
+      </template>
+
+      <!-- Selected Callout Popover -->
+      <div v-if="activeCallout" class="callout-popover">
+        <div class="list-card-head">
+          <span style="display: inline-flex; align-items: center; gap: 6px;">
+            <span class="pill" :class="activeCallout.kind === 'p0' ? 'fail' : activeCallout.kind === 'resolved' ? 'pass' : 'cyan'">
+              #{{ activeCallout.num }} {{ activeCallout.badge }}
+            </span>
+            <span>{{ humanizeLabel(activeCallout.title) }}</span>
+          </span>
+          <button class="tiny-btn" @click="activeCallout = null">
+            <StudioIcon name="x" :size="13" />
+          </button>
+        </div>
+        <div class="list-card-detail" style="color: var(--text-main); margin-top: 6px;">
+          {{ activeCallout.detail }}
+        </div>
+        <div class="list-card-detail" style="font-family: var(--font-mono); font-size: 10px;">
+          ({{ activeCallout.point.map((n) => n.toFixed(1)).join(", ") }} {{ units }})
+        </div>
+      </div>
+
+      <!-- Contextual Director PiP Card (Desktop corner proof card — tap to jump to Diffs/Renders!) -->
+      <div
+        v-if="pipeline?.active && directorPip && !pipDismissed && !showPre3DBoard && !compareConcept && !activeSheet && !focusedDisplayId"
+        class="director-pip"
+        @click="$emit('open-tab', directorPip.targetTab)"
+      >
+        <div style="display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; font-weight: 700;">
+          <span style="color: var(--cyan);">{{ directorPip.title }}</span>
+          <button class="tiny-btn" style="padding: 1px;" @click.stop="pipDismissed = true">
+            <StudioIcon name="x" :size="11" />
+          </button>
+        </div>
+        <img v-if="directorPip.imgUrl" :src="directorPip.imgUrl" :alt="directorPip.title" loading="lazy" />
+        <div style="font-size: 10.5px; color: var(--text-muted);">{{ directorPip.subtitle }}</div>
+      </div>
+
+      <!-- Pin Note Creation Bar -->
+      <div v-if="pendingPin" class="pin-banner">
+        <span class="pill cyan">
+          <StudioIcon name="pin" :size="11" />
+          {{ humanizeLabel(pendingPin.part) }} ({{ pendingPin.point.map((v) => v.toFixed(1)).join(", ") }} {{ units }})
+        </span>
+        <input
+          v-model="pendingNote"
+          class="pin-input"
+          :placeholder="tr('Describe issue or tweak for AI…')"
+          @keydown.enter="submitPin"
+        />
+        <ChoiceDropdown class="pin-severity" v-model="pendingSeverity" :label="tr('Severity')"
+          :options="[{value:'P1',label:'P1'}, {value:'P0',label:'P0'}] as const" />
+        <button class="btn primary ctrl-sm" :disabled="!pendingNote.trim()" @click="submitPin">{{ tr('Save') }}</button>
+        <button class="btn ctrl-sm" @click="pendingPin = null">{{ tr('Cancel') }}</button>
+      </div>
+
+      <!-- Live Stage Transition Toast -->
+      <div v-if="liveNotice" class="live-toast">
+        {{ liveNotice }}
+      </div>
+
+      <!-- Non-Blocking Instant Model Loading Progress Pill -->
+      <div v-if="loading || props.switchingLabel" class="stage-loading-pill" role="status" aria-live="polite">
+        <div class="stage-loading-row">
+          <span class="stage-loading-dot" />
+          <span class="stage-loading-text">
+            {{
+              props.switchingLabel
+                ? `Loading ${props.switchingLabel}…`
+                : loadStatusText || "Loading 3D…"
+            }}
+          </span>
+          <span v-if="loadProgressPct !== null && !props.switchingLabel" class="stage-loading-pct">
+            {{ loadProgressPct }}%
+          </span>
+        </div>
+        <div class="stage-loading-track">
+          <div
+            class="stage-loading-bar"
+            :class="{ indeterminate: loadProgressPct === null || Boolean(props.switchingLabel) }"
+            :style="loadProgressPct !== null && !props.switchingLabel ? { width: `${loadProgressPct}%` } : undefined"
+          />
+        </div>
+      </div>
+
+      <!-- Digital Screens v2.5 Pro Hardware Bar (Shown when Screen Focus is active!) -->
+      <div v-if="focusedDisplayId && mountedDisplayList.length > 0 && !showPre3DBoard" class="floating-bottom-dock" style="bottom: calc(70px + env(safe-area-inset-bottom, 0px));">
+        <div class="floating-sheet" style="padding: 9px 12px; gap: 7px;" @click.stop>
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
+            <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+              <button
+                v-for="dm in mountedDisplayList"
+                :key="dm.id"
+                class="btn"
+                :class="{ active: focusedDisplayId === dm.id }"
+                style="padding: 4px 9px; font-size: 11px;"
+                @click="focusDisplayById(dm.id)"
+              >
+                <StudioIcon name="monitor" :size="11" />
+                {{ dm.label }}
+              </button>
+              <template v-if="hasActiveAudioDisplay">
+                <span style="width: 1px; height: 14px; background: var(--border-subtle); margin: 0 2px;" />
+                <button
+                  v-for="pg in (['tape', 'fft', 'scope'] as const)"
+                  :key="pg"
+                  class="btn"
+                  :class="{ active: audioOsPage === pg }"
+                  style="padding: 4px 8px; font-size: 10.5px; text-transform: uppercase;"
+                  @click="setAudioOsPage(pg)"
+                >
+                  {{ pg }}
+                </button>
+              </template>
+            </div>
+            <button class="btn icon-only" :title="tr('Exit Screen Focus')" @click="exitScreenFocus">
+              <StudioIcon name="x" :size="12" />
+            </button>
+          </div>
+
+          <div v-if="hasActiveViewfinder" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+            <button class="btn primary" style="padding: 4px 9px; font-size: 11px;" @click="captureCameraPhoto">
+              <StudioIcon name="camera" :size="12" /> {{ tr('Capture') }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: galleryOpen }"
+              style="padding: 4px 9px; font-size: 11px;"
+              :disabled="photoCount === 0"
+              @click="togglePhotoGallery"
+            >
+              <StudioIcon name="image" :size="12" /> {{tr('Gallery')}} ({{ photoCount }})
+            </button>
+            <button
+              v-if="photoCount > 0"
+              class="btn"
+              style="padding: 4px 9px; font-size: 11px;"
+              @click="downloadActivePhoto"
+            >
+              <StudioIcon name="download" :size="12" /> {{ tr('Save PNG') }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: webcamActive }"
+              style="padding: 4px 9px; font-size: 11px;"
+              @click="toggleWebcam"
+            >
+              <StudioIcon name="eye" :size="12" /> {{ tr(webcamActive ? "Stop" : "Live camera") }}
+            </button>
+          </div>
+
+          <div v-if="hasActiveViewfinder" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+            <button
+              class="btn"
+              style="padding: 3px 8px; font-size: 10.5px;"
+              :title="tr('Scene')"
+              @click="cycleViewfinderScene"
+            >
+              {{tr('Scene')}} · {{ vfSceneId === "kyoto" ? "Kyoto" : vfSceneId === "lab" ? "Leica Lab" : "Tokyo Neon" }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: vfFilmSim !== 'STD' }"
+              style="padding: 3px 8px; font-size: 10.5px;"
+              title="Cycle Film Simulation (STD / MONO / PORTRA / VELVIA / NOIR)"
+              @click="cycleFilmSim"
+            >
+              {{tr('Film')}} · {{ vfFilmSim }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: vfPeaking !== 'off' }"
+              style="padding: 3px 8px; font-size: 10.5px;"
+              title="Cycle optical focus peaking (Red / Cyan / Off)"
+              @click="cyclePeakingMode"
+            >
+              Peak: {{ vfPeaking.toUpperCase() }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: vfZebra }"
+              style="padding: 3px 8px; font-size: 10.5px;"
+              title="Toggle overexposure highlight zebras"
+              @click="toggleZebra"
+            >
+              Zebra
+            </button>
+          </div>
+
+          <div v-if="hasActiveAudioDisplay" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
+            <button
+              class="btn"
+              :class="{ primary: !audioPlaying, active: audioPlaying }"
+              style="padding: 4px 9px; font-size: 11px;"
+              @click="toggleAudioDeckPlay"
+            >
+              <StudioIcon :name="audioPlaying ? 'pause' : 'play'" :size="11" />
+              {{ tr(audioPlaying ? "Stop" : "Play") }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: recordingActive || micRecording }"
+              style="padding: 4px 9px; font-size: 11px;"
+              @click="toggleAudioDeckRec"
+            >
+              ● {{ tr(micRecording ? "Save" : "Record") }}
+            </button>
+            <button
+              class="btn"
+              style="padding: 4px 8px; font-size: 10.5px; text-transform: capitalize;"
+              title="Cycle studio tape loop preset (Rhodes / Synth / Vinyl / Mic Take)"
+              @click="cycleAudioPreset"
+            >
+              Tape: {{ audioPreset }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: micActive }"
+              style="padding: 4px 9px; font-size: 11px;"
+              @click="toggleLiveMic"
+            >
+              <StudioIcon name="mic" :size="12" /> {{ tr(micActive ? "Stop" : "Microphone") }}
+            </button>
+          </div>
+
+          <div
+            v-if="!hasActiveViewfinder && !hasActiveAudioDisplay && focusedDisplayControls.length > 0"
+            style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;"
+          >
+            <button
+              v-for="ctrl in focusedDisplayControls"
+              :key="ctrl.id"
+              class="btn"
+              :class="{ active: ctrl.active }"
+              style="padding: 4px 9px; font-size: 11px;"
+              @click="triggerFocusedDisplayControl(ctrl.action)"
+            >
+              {{ ctrl.label }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Domain-Agnostic Live Sim Telemetry Pill (Shown during Touch On for live state visibility) -->
+      <div
+        v-if="showHotspots && !focusedDisplayId && !activeSheet && !showPre3DBoard && liveSimTelemetry.length > 0"
+        class="floating-bottom-dock"
+        style="bottom: calc(68px + env(safe-area-inset-bottom, 0px)); pointer-events: none;"
+      >
+        <div
+          class="floating-sheet"
+          style="padding: 6px 11px; flex-direction: row; align-items: center; gap: 10px; flex-wrap: wrap; pointer-events: auto;"
+          @click.stop
+        >
+          <span
+            v-for="item in liveSimTelemetry"
+            :key="item.id"
+            style="font-family: var(--font-mono); font-size: 11px; display: inline-flex; align-items: center; gap: 5px;"
+          >
+            <span style="color: var(--text-dim); text-transform: uppercase; font-size: 9.5px;">{{ item.label }}</span>
+            <span style="color: var(--cyan); font-weight: 700;">{{ item.value }}</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- ONE SLEEK FLOATING BOTTOM ACTION CAPSULE (Starts COLLAPSED -> ~82% Pure Full-Bleed 3D!) -->
+      <div
+        v-if="!showPre3DBoard"
+        class="floating-bottom-dock"
+        :class="{ 'is-explode-active': activeSheet === 'explode' }"
+      >
+        <!-- Expandable Translucent Control Sheet (Used by Animate / Cut / Inspect; Explode lives inline in the bottom bar!) -->
+        <div v-if="activeSheet && activeSheet !== 'explode'" class="floating-sheet" @click.stop>
+          <div class="floating-sheet-head">
+            <span style="display: inline-flex; align-items: center; gap: 6px;">
+              <StudioIcon
+                :name="activeSheet === 'move' ? 'play' : activeSheet === 'section' ? 'scissors' : 'sparkles'"
+                :size="14"
+                style="color: var(--cyan);"
+              />
+              <span>
+                {{
+                  activeSheet === "move"
+                    ? tr("Animate & Joints") + " (" + joints.length + ")"
+                    : activeSheet === "section"
+                      ? tr("Section Cutaway Plane")
+                      : tr("Inspect & Overlays")
+                }}
+              </span>
+            </span>
+            <div style="display: flex; gap: 6px; align-items: center;">
+              <button
+                v-if="activeSheet === 'move' && joints.length > 0"
+                class="btn icon-only ctrl-sm"
+                :class="{ active: soundEnabled }"
+                :title="tr(soundEnabled?'Mute':'Enable sound')"
+                @click="toggleTactileSound"
+              >
+                <StudioIcon :name="soundEnabled ? 'volume-on' : 'volume-off'" :size="13" />
+              </button>
+              <button
+                v-if="activeSheet === 'move' && joints.length > 0"
+                class="btn ctrl-sm"
+                :title="tr('Reset')"
+                @click="resetAllJoints"
+              >
+                {{ tr('Reset') }}
+              </button>
+              <button
+                v-if="activeSheet === 'move' && joints.length > 0"
+                class="btn primary ctrl-sm"
+                @click="togglePlayDemo"
+              >
+                <StudioIcon :name="playingDemo ? 'pause' : 'play'" :size="12" />
+                {{ tr(playingDemo ? "Pause" : "Play demo") }}
+              </button>
+              <button class="btn icon-only ctrl-sm" @click="activeSheet = null">
+                <StudioIcon name="x" :size="13" />
+              </button>
+            </div>
+          </div>
+
+          <!-- SHEET: MOVE / JOINTS -->
+          <div v-if="activeSheet === 'move'" class="dock-row">
+            <!-- Named Mechanical Choreography Sequences (v0.4 [[sequences]] + Smart Fallbacks) -->
+            <div v-if="availableSequences.length > 0" style="display: flex; gap: 5px; width: 100%; flex-wrap: wrap; align-items: center;">
+              <button
+                v-for="seq in availableSequences"
+                :key="seq.id"
+                class="btn"
+                :class="{ active: playingDemo && activeSequenceId === seq.id }"
+                style="padding: 5px 10px; font-size: 11.5px;"
+                :title="seq.description || seq.label"
+                @click="playSequence(seq)"
+              >
+                <StudioIcon :name="playingDemo && activeSequenceId === seq.id ? 'pause' : 'play'" :size="11" />
+                {{ seq.label }}
+              </button>
+              <button
+                v-if="joints.length > 6"
+                class="btn"
+                :class="{ active: showManualSliders }"
+                style="margin-left: auto; padding: 5px 9px; font-size: 11px;"
+                @click="showManualSliders = !showManualSliders"
+              >
+                <StudioIcon :name="showManualSliders ? 'chevron-down' : 'sliders'" :size="11" />
+                {{tr('Movement')}} ({{ joints.length }})
+              </button>
+            </div>
+
+            <div v-if="joints.length === 0" style="font-size: 12px; color: var(--text-muted);">
+              {{ tr('No articulated joints defined on this blueprint.') }}
+            </div>
+            <template v-if="showManualSliders || availableSequences.length === 0 || joints.length <= 6">
+              <div v-for="j in joints" :key="j.id" class="slider-control">
+                <span class="slider-label" :title="`${j.kind}${j.motion_profile ? ` · ${j.motion_profile}` : ''}`">
+                  {{ humanizeLabel(j.id) }}
+                </span>
+                <button
+                  v-if="isMomentaryJoint(j)"
+                  class="tiny-btn active"
+                  style="padding: 2px 7px; font-size: 10.5px; flex-shrink: 0;"
+                  title="Momentary press & spring return"
+                  @click="triggerMomentaryJoint(j)"
+                >
+                  {{ tr('Tap') }}
+                </button>
+                <input
+                  type="range"
+                  :min="Math.min(j.range[0], j.range[1])"
+                  :max="Math.max(j.range[0], j.range[1])"
+                  :step="Math.abs(j.range[1] - j.range[0]) / 120 || 0.5"
+                  :value="jointValues[j.id] ?? j.range[0]"
+                  @input="onJointSlider(j.id, Number(($event.target as HTMLInputElement).value))"
+                />
+                <span class="slider-val">{{ formatJointVal(j, jointValues[j.id] ?? j.range[0]) }}</span>
+              </div>
+            </template>
+          </div>
+
+          <!-- SHEET: SECTION CUT -->
+          <div v-else-if="activeSheet === 'section'" class="dock-row">
+            <div style="display: flex; gap: 5px; width: 100%; flex-wrap: wrap;">
+              <button
+                v-for="ax in (['off', 'z', 'x', 'y'] as SectionAxis[])"
+                :key="ax"
+                class="btn"
+                style="flex: 1;"
+                :class="sectionAxis === ax ? (ax === 'off' ? 'active' : 'active-amber') : ''"
+                @click="sectionAxis = ax"
+              >
+                {{ ax === "off" ? tr("Off") : ax.toUpperCase() }}
+              </button>
+            </div>
+            <template v-if="sectionAxis !== 'off'">
+              <div class="slider-control" style="width: 100%;">
+                <span class="slider-label">{{ tr('Slice Position') }}</span>
+                <input v-model.number="sectionPos" type="range" min="-100" max="100" step="1" />
+                <span class="slider-val">{{ sectionPosDisplay }}</span>
+              </div>
+              <div style="display: flex; gap: 6px; width: 100%;">
+                <button class="btn" style="flex: 1;" :class="{ active: sectionFlip }" @click="sectionFlip = !sectionFlip">
+                  {{ tr('Flip Side') }}
+                </button>
+                <button
+                  class="btn"
+                  style="flex: 1;"
+                  :class="{ 'active-amber': sectionScope === 'shells' }"
+                  @click="sectionScope = sectionScope === 'shells' ? 'all' : 'shells'"
+                >
+                  {{ tr(sectionScope === "shells" ? "Shells only" : "Slice all") }}
+                </button>
+              </div>
+            </template>
+          </div>
+
+          <!-- SHEET: INSPECT & CALLOUTS -->
+          <div v-else-if="activeSheet === 'inspect'" class="dock-row">
+            <button class="btn" :class="{ active: xrayShell }" @click="xrayShell = !xrayShell">
+              <StudioIcon name="eye" :size="13" /> {{ tr('X-Ray') }}
+            </button>
+            <button class="btn" :class="{ active: wireframe }" @click="wireframe = !wireframe">
+              <StudioIcon name="grid" :size="13" /> {{ tr('Wireframe') }}
+            </button>
+            <button class="btn" :class="{ active: densityHeatmap }" :disabled="!texReport" @click="densityHeatmap = !densityHeatmap">
+              <StudioIcon name="palette" :size="13" /> {{ tr('UV Heat') }}
+            </button>
+            <button class="btn" :class="{ active: showComGizmo }" :disabled="!blueprint?.mass_balance" @click="showComGizmo = !showComGizmo">
+              <StudioIcon name="compass" :size="13" /> {{ tr('CoM') }}
+            </button>
+            <button
+              class="btn"
+              :class="{ active: showPins }"
+              :disabled="allCallouts.length === 0"
+              @click="showPins = !showPins"
+            >
+              <StudioIcon name="alert" :size="13" /> {{tr('Pins')}} ({{ allCallouts.length }})
+            </button>
+            <button class="btn" :class="{ active: pinMode }" @click="togglePinMode">
+              <StudioIcon name="pin" :size="13" /> {{ pinMode ? "Cancel Pin" : "+ Pin Note" }}
+            </button>
+            <button v-if="hasSvg" class="btn" @click="$emit('open-blueprint')">
+              <StudioIcon name="blueprint" :size="16"/> {{ tr('Drawing') }}
+            </button>
+          </div>
+        </div>
+
+        <!-- Compact 1-Row Floating Action Bar (Explode expands INLINE on desktop — 0px extra vertical stack!) -->
+        <div class="action-capsule" :class="{ 'explode-expanded': activeSheet === 'explode' }">
+          <div class="capsule-nav-group">
+            <button
+              class="capsule-btn"
+              :class="playingDemo ? 'play-primary' : activeSheet === 'move' ? 'active' : ''"
+              :title="tr('Animate & Joints')"
+              @click="toggleSheet('move')"
+            >
+              <StudioIcon :name="playingDemo ? 'pause' : 'play'" :size="14" />
+              <span>{{ tr('Try it') }}</span>
+            </button>
+
+            <button
+              class="capsule-btn"
+              :class="sectionAxis !== 'off' ? 'active-amber' : activeSheet === 'section' ? 'active' : ''"
+              :title="tr('Section Cutaway Plane')"
+              @click="toggleSheet('section')"
+            >
+              <StudioIcon name="scissors" :size="14" />
+              <span>{{ tr('Section') }}</span>
+            </button>
+
+            <button
+              class="capsule-btn capsule-explode-btn"
+              :class="explodePct > 0 || activeSheet === 'explode' ? 'active' : ''"
+              :title="explodePct > 0 ? 'Click to reassemble assembly (0%)' : 'Click to explode assembly (100%)'"
+              @click="toggleSheet('explode')"
+            >
+              <StudioIcon name="explode" :size="14" />
+              <span>{{ tr('Explode') }}</span>
+              <span v-if="explodePct > 0 && activeSheet !== 'explode'" class="capsule-badge-pct">
+                {{ Math.round(explodePct) }}%
+              </span>
+            </button>
+
+            <button
+              class="capsule-btn"
+              :class="activeSheet === 'inspect' || xrayShell || wireframe || densityHeatmap || showPins ? 'active' : ''"
+              :title="tr('Inspect & Overlays')"
+              @click="toggleSheet('inspect')"
+            >
+              <StudioIcon name="sparkles" :size="14" />
+              <span>{{ tr('Inspect') }}</span>
+            </button>
+
+            <button class="capsule-btn" :class="{active:measuring}" :title="tr('Measure')" @click="toggleMeasure">
+              <StudioIcon name="compass" :size="18"/> <span>{{ tr('Measure') }}</span>
+            </button>
+          </div>
+
+          <div v-if="activeSheet === 'explode'" class="explode-inline-controls" @click.stop>
+            <span class="capsule-sep" />
+            <div class="seg-group ctrl-sm">
+              <button
+                class="seg-btn"
+                :class="{ active: Math.round(explodePct) === 0 }"
+                :title="tr('Assembled (0%)')"
+                @click="animateExplodeTo(0)"
+              >
+                0%
+              </button>
+              <button
+                class="seg-btn"
+                :class="{ active: Math.round(explodePct) === 50 }"
+                :title="tr('Half exploded (50%)')"
+                @click="animateExplodeTo(50)"
+              >
+                50%
+              </button>
+              <button
+                class="seg-btn"
+                :class="{ active: Math.round(explodePct) === 100 }"
+                :title="tr('Full exploded (100%)')"
+                @click="animateExplodeTo(100)"
+              >
+                100%
+              </button>
+            </div>
+            <div class="explode-slider-wrap">
+              <input
+                :value="Math.round(explodePct)"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                :aria-label="tr('Explode spread')"
+                @input="onExplodeSliderInput(Number(($event.target as HTMLInputElement).value))"
+              />
+              <span class="slider-val">{{ Math.round(explodePct) }}%</span>
+            </div>
+            <div class="seg-group ctrl-sm">
+              <button
+                class="seg-btn"
+                :class="{ active: explodeMode === 'layered' }"
+                title="Clean orthogonal non-overlapping industrial teardown"
+                @click="explodeMode = 'layered'"
+              >
+                {{ tr('Layered') }}
+              </button>
+              <button
+                class="seg-btn"
+                :class="{ active: explodeMode === 'raw' }"
+                title="Exact blueprint TOML explode vectors"
+                @click="explodeMode = 'raw'"
+              >
+                {{ tr('Raw') }}
+              </button>
+            </div>
+            <button
+              class="btn ctrl-sm"
+              :class="{ active: showExplodeGuides }"
+              :title="tr('Guides')"
+              @click="showExplodeGuides = !showExplodeGuides"
+            >
+              {{ tr('Guides') }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <Teleport defer to="#model-panel" v-if="showModel && project">
+      <section class="model-inspector">
+        <header class="sheet-label">
+          <span><StudioIcon :name="selectedPartInfo?'cube':'layers'" :size="17"/> {{selectedPartInfo?tr('Selected part'):tr('Assembly')}}</span>
+          <button class="icon-action" v-if="selectedPartInfo" @click="$emit('select-part',null)" :title="tr('Clear selection')"><StudioIcon name="x"/></button>
+          <button v-else-if="joints.length && stageVisible" class="text-action" @click="toggleSheet('move')"><StudioIcon name="joint" :size="17"/> {{joints.length}} {{tr('joints')}}</button>
+          <span v-else-if="joints.length"><StudioIcon name="joint" :size="17"/> {{joints.length}} {{tr('joints')}}</span>
+        </header>
+        <h2>{{selectedPartInfo?.title||project.displayName||humanizeLabel(project.name)}}</h2>
+        <p class="part-size" v-if="selection">{{selection.size.map(n=>numberLabel(n,2)).join(' × ')}} {{units}} · {{humanizeLabel(selection.material_class)}}</p>
+        <p class="part-size" v-else-if="blueprint?.envelope">{{[blueprint.envelope.width,blueprint.envelope.height,blueprint.envelope.depth].map(n=>numberLabel(n,2)).join(' × ')}} {{units}}</p>
+        <button v-if="!stageVisible" class="btn demo-cta" @click="$emit('show-model')">
+          <StudioIcon name="cube" :size="17"/> {{tr('Back to model')}}
+        </button>
+        <template v-if="control">
+          <div class="joint-editor">
+            <ChoiceDropdown icon="sliders" :model-value="control.id" :label="tr('Movement')" @update:model-value="pickControl"
+              :options="controlsList.map(j=>({value:j.id,label:humanizeLabel(j.id)}))" />
+            <button class="icon-action" @click="setControl(defaultJointRestValue(control))" :title="tr('Reset')"><StudioIcon name="refresh" :size="17"/></button>
+          </div>
+          <button v-if="isMomentaryJoint(control)" class="btn primary" @click="triggerMomentaryJoint(control)">{{ tr('Tap') }}</button>
+          <template v-else>
+            <div class="calibrated">
+              <input type="range" :min="controlMin" :max="controlMax" :step="control.step_deg || 'any'" :value="current" :aria-label="humanizeLabel(control.id)"
+                @input="setControl(($event.target as HTMLInputElement).valueAsNumber)"/>
+            </div>
+            <div class="joint-value">
+              <span>{{formatJointVal(control,controlMin)}}</span>
+              <label><input type="number" :aria-label="tr('Value')" :value="Number(current.toFixed(3))" :min="controlMin" :max="controlMax" step="any"
+               @change="setControl(($event.target as HTMLInputElement).valueAsNumber);($event.target as HTMLInputElement).value=String(current)"/> {{isAngularJoint(control)?'°':units}}</label>
+              <span>{{formatJointVal(control,controlMax)}}</span>
+            </div>
+          </template>
+        </template>
+        <button v-if="mountedDisplayList.length" class="display-preview" @click="revealDisplay" :title="tr('Screen')">
+          <canvas ref="replica" />
+          <span><StudioIcon name="maximize" :size="18"/></span>
+        </button>
+        <div v-if="liveSimTelemetry.length" class="telemetry">
+          <span v-for="v in liveSimTelemetry" :key="v.id">{{v.label}} <b>{{v.value}}</b></span>
+        </div>
+        <div class="part-tools" v-if="selection && stageVisible">
+          <button class="btn" @click="focusPart(selection.id)"><StudioIcon name="focus" :size="16"/> {{tr('Fit')}}</button>
+          <button class="btn" @click="$emit('isolate-part',selection.id)"><StudioIcon name="layers" :size="16"/> {{tr('Isolate')}}</button>
+          <button class="btn" @click="$emit('hide-part',selection.id)"><StudioIcon name="eye-off" :size="16"/> {{tr('Hide')}}</button>
+        </div>
+        <button v-if="!selection && joints.length && stageVisible" class="btn demo-cta" @click="togglePlayDemo"><StudioIcon :name="playingDemo?'pause':'play'"/> {{tr(playingDemo?'Pause':'Play demo')}}</button>
+        <button class="review-link" v-if="reviewCount(project)" @click="$emit('open-tab',belowTarget(project).length?'diffs':'reviews')">
+          <span class="signal"><StudioIcon name="alert" :size="16"/> {{tr('Review')}} · {{reviewCount(project)}}</span>
+          <span>{{tr(belowTarget(project).length?'Below target':'Pins')}}</span><StudioIcon name="arrow-right"/>
+        </button>
+        <section class="context-note">
+          <button class="brain-heading" @click="$emit('show-brain')"><StudioIcon name="brain" :size="19"/> {{ tr('Design Brain') }} <StudioIcon name="chevron-right"/></button>
+          <template v-if="suggestion">
+            <div class="sheet-label">{{tr(suggestion.confidence==='inferred'?'Suggested':suggestion.confidence==='confirmed_by_user'?'Confirmed':suggestion.type)}}</div>
+            <strong>{{suggestion.title}}</strong>
+            <p>{{excerpt(suggestion.compiledTruth,140)}}</p>
+            <button class="text-action" @click="$emit('show-brain',suggestion.id)">{{tr('View source')}} ↗</button>
+            <button class="btn primary" @click="toggleNote(suggestion)">{{tr(selectedNote(suggestion)?'Remove from brief':'Add to brief')}}</button>
+          </template>
+        </section>
+      </section>
+    </Teleport>
+
+  </div>
+</template>
+
+<script setup lang="ts">
+import { tr, stageDetail } from "../i18n";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { isShellLike, disposeMaterialAndTextures, createBlockout } from "@bluedraft/viewer/stageMeshes.ts";
+import { isAngularJoint, isMomentaryJoint, isContinuousOrFlybackJoint, defaultJointRestValue, isBipolarMomentary, driveJoints } from "@bluedraft/viewer/stageJoints.ts";
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import ChoiceDropdown from "./ChoiceDropdown.vue";
+import {useDismiss} from "../utils/dropdown";
+import StudioIcon from "./StudioIcon.vue";
+import {clock,elapsed,duration,usableStage,stageAsset} from "../utils/creation";
+import { formatTimeAgo, humanizeLabel } from "../utils/format";
+import { findParentModuleForPart, resolveSoloKeepIds } from "../utils/partGrouping";
+import { tactileAudio } from "@bluedraft/simulation/tactileAudio.ts";
+import { clearGizmoGroup, populateJointGizmo } from "../utils/interactGizmo";
+import { computeLayeredExplodeVectors } from "@bluedraft/viewer/explodeLayout.ts";
+import {
+  createStudioLightRig,
+  createStudioLightTentEnv,
+  type StudioLightRig,
+  type StudioLightingMode,
+} from "../utils/studioLighting";
+import { evalSimBool, MechatronicsSim, type IndicatorEvalState } from "@bluedraft/simulation/simEngine.ts";
+import type { FirmwareInstance } from "../utils/firmwareHost";
+import {
+  disposeMountedDisplay,
+  formatBoundValue,
+  hasActiveDisplayFx,
+  hitTestDisplayUv,
+  mountLiveDisplay,
+  renderLiveDisplay,
+  triggerDisplayRipple,
+  type DisplayRuntimeContext,
+  type MountedDisplay,
+} from "../utils/displayRenderer";
+import type {
+  FilmSimId,
+  FocusPeakingMode,
+  OpticalViewfinder,
+  ViewfinderSceneId,
+} from "@bluedraft/viewer/opticalViewfinder.ts";
+import type { LiveAudioTapeEngine, TapePresetId } from "@bluedraft/simulation/liveAudioEngine.ts";
+import type {
+  BlueprintJoint,
+  BlueprintSequence,
+  CameraPreset,
+  EdgeDiffEntry,
+  GeoVerifyReport,
+  InspectorTab,
+  PipelineStageItem,
+  PipelineStatus,
+  RefImageEntry,
+  ReviewPin,
+  SectionAxis,
+  SectionScope,
+  SimInputSpec,
+  SimTouchAction,
+  SimValue,
+  SimVariantSpec,
+  SolvedBlueprint,
+  SubPartStatus,
+  TexVerifyReport,
+} from "../types";
+
+import type {BrainPage,ProjectManifest} from "../types";
+import {relevantNotes,reviewCount,belowTarget,excerpt} from "../utils/review";
+import {toggleNote,selectedNote} from "../utils/brief";
+import {numberLabel} from "../i18n";
+const props = defineProps<{
+  showModel:boolean;
+  project:ProjectManifest|null;
+  theme:"dark"|"light";
+  suspended:boolean;
+  projectId: string;
+  glbUrl: string | null;
+  blueprint: SolvedBlueprint | null;
+  geoReport: GeoVerifyReport | null;
+  texReport: TexVerifyReport | null;
+  diffs?: EdgeDiffEntry[];
+  reviews: ReviewPin[];
+  refs?: RefImageEntry[];
+  traces?: RefImageEntry[];
+  decals?: RefImageEntry[];
+  renders?: RefImageEntry[];
+  subParts?: SubPartStatus[];
+  pipeline?: PipelineStatus | null;
+  liveNotice?: string;
+  switchingLabel?: string;
+  compareConcept?: boolean;
+  creationOpen?: boolean;
+  stageVisible?: boolean;
+  hasSvg?: boolean;
+  hiddenParts: Set<string>;
+  selectedPartId: string | null;
+  isolatedLabel?: string | null;
+}>();
+
+const emit = defineEmits<{
+  (e:"show-brain",noteId?:string):void;
+  (e: "select-part", partId: string | null): void;
+  (e: "isolate-part", partId: string): void;
+  (e: "hide-part", partId: string): void;
+  (e: "show-all-parts"): void;
+  (e: "inspect-stage", stageId: number): void;
+  (e: "replay-status",playing:boolean,stage:number):void;
+  (e: "show-creation"):void;
+  (e: "play-creation"):void;
+  (e: "show-model"): void;
+  (e: "open-parts"): void;
+  (e: "open-tab", tab: InspectorTab): void;
+  (e: "open-blueprint"): void;
+  (
+    e: "create-pin",
+    payload: {
+      part: string;
+      point: [number, number, number];
+      normal: [number, number, number];
+      note: string;
+      severity: "P0" | "P1";
+    }
+  ): void;
+}>();
+
+const stageWrap = ref<HTMLDivElement | null>(null);
+const canvasEl = ref<HTMLCanvasElement | null>(null);
+const timelinePopoverEl = ref<HTMLDivElement | null>(null);
+
+const loading = ref(false);
+const loadProgressPct = ref<number | null>(null);
+const loadStatusText = ref("");
+const isBlockoutMode = ref(false);
+const forceBlockout = ref(false);
+const inspectingStageId = ref<number | null>(null);
+const timelineOpen = ref(false);
+function revealDisplay() {
+  if (!props.stageVisible || props.suspended) emit("show-model");
+  nextTick(() => toggleScreenFocus());
+}
+const cameraMenuOpen = ref(false);
+const cameraTrigger = ref<HTMLButtonElement | null>(null);
+const cameraPanel = ref<HTMLDivElement | null>(null);
+const timelineTrigger = ref<HTMLButtonElement | null>(null);
+useDismiss(cameraMenuOpen, cameraTrigger, cameraPanel);
+useDismiss(timelineOpen, timelineTrigger, timelinePopoverEl);
+const pipDismissed = ref(false);
+import StageAxes from "./StageAxes.vue";
+const stageAxes=ref<InstanceType<typeof StageAxes>>();
+const meshCount = ref(0);
+const triCount = ref(0);
+
+// Starts collapsed (`null`) so ~82% of mobile & desktop is pure unobstructed 3D product!
+const activeSheet = ref<"move" | "section" | "explode" | "inspect" | null>(null);
+const activePreset = ref<CameraPreset>("hero");
+type StudioBackdrop = "midnight" | "studio" | "paper" | "blueprint";
+const backdrop = ref<StudioBackdrop>(
+  (localStorage.getItem("bd_backdrop") as StudioBackdrop) || (props.theme==="light"?"paper":"midnight")
+);
+const lightingMode = ref<StudioLightingMode>(
+  (localStorage.getItem("bd_lighting") as StudioLightingMode) || "studio"
+);
+let prevNonBlueprintBackdrop: "midnight" | "studio" | "paper" =
+  backdrop.value === "blueprint" ? "midnight" : backdrop.value;
+
+const xrayShell = ref(false);
+const wireframe = ref(false);
+const densityHeatmap = ref(false);
+const showComGizmo = ref(false);
+const showPins = ref(false); // Opt-in numbered callouts (never mystery pink dots by default!)
+const pinMode = ref(false);
+const playingDemo = ref(false);
+const activeSequenceId = ref<string | null>(null);
+const showManualSliders = ref(false);
+const explodePct = ref(0);
+const explodeMode = ref<"layered" | "raw">("layered");
+const showExplodeGuides = ref(true);
+
+// Phase 1 + 2 Direct 3D Tactile Interaction + Digital Screens v2 State
+const showHotspots = ref(false);
+const soundEnabled = ref(true);
+const hoveredJointId = ref<string | null>(null);
+const draggingJointId = ref<string | null>(null);
+const isDraggingJoint = computed(() => draggingJointId.value !== null);
+const recordingActive = ref(false);
+
+const mountedDisplayList = ref<Array<{ id: string; label: string; hasViewfinder: boolean; hasAudio: boolean }>>([]);
+const focusedDisplayId = ref<string | null>(null);
+const webcamActive = ref(false);
+const micActive = ref(false);
+const micRecording = ref(false);
+const audioPlaying = ref(false);
+const audioOsPage = ref<"tape" | "fft" | "scope">("tape");
+const audioPreset = ref<TapePresetId>("rhodes");
+const vfSceneId = ref<ViewfinderSceneId>("kyoto");
+const vfFilmSim = ref<FilmSimId>("STD");
+const vfPeaking = ref<FocusPeakingMode>("red");
+const vfZebra = ref(false);
+const photoCount = ref(0);
+const galleryOpen = ref(false);
+const hasActiveViewfinder = computed(() => mountedDisplayList.value.some((d) => d.hasViewfinder));
+const hasActiveAudioDisplay = computed(() => mountedDisplayList.value.some((d) => d.hasAudio));
+const simVarsRevision = ref(0);
+
+const focusedDisplayControls = computed(() => {
+  void simVarsRevision.value;
+  if (!focusedDisplayId.value || !simEngine) return [];
+  const d = mountedDisplays.find((m) => m.spec.id === focusedDisplayId.value);
+  if (!d) return [];
+  const env = simEngine.buildEnv(jointValues);
+  const out: Array<{ id: string; label: string; active: boolean; action: SimTouchAction }> = [];
+  (d.spec.widgets || []).forEach((w, idx) => {
+    if (!w.on_tap) return;
+    if (w.visible_if && !evalSimBool(w.visible_if, env)) return;
+    const label = w.label || (w.bind ? String(env[w.bind] ?? w.bind) : w.on_tap.target || `Control ${idx + 1}`);
+    const active = w.active_if ? evalSimBool(w.active_if, env) : false;
+    out.push({ id: `${d.spec.id}_${idx}`, label, active, action: w.on_tap });
+  });
+  return out;
+});
+
+const liveSimTelemetry = computed(() => {
+  void simVarsRevision.value;
+  if (!simEngine) return [];
+  const spec = simEngine.getSpec();
+  const out: Array<{ id: string; label: string; value: string }> = [];
+  for (const v of spec.vars || []) {
+    if (!v.unit && v.kind !== "enum") continue;
+    const raw = simEngine.vars[v.id];
+    if (raw === undefined) continue;
+    let formatted: string;
+    if (typeof raw === "number") {
+      const n = Math.abs(raw) >= 100 || Number.isInteger(raw) ? raw.toFixed(0) : raw.toFixed(1);
+      formatted = v.unit ? `${n}${v.unit.startsWith("%") || v.unit.startsWith("°") ? "" : " "}${v.unit}` : n;
+    } else {
+      formatted = String(raw);
+    }
+    out.push({
+      id: v.id,
+      label: v.id.replace(/_/g, " "),
+      value: formatted,
+    });
+    if (out.length >= 5) break;
+  }
+  return out;
+});
+let lastDisplayTapMs = 0;
+let lastDisplayTapId = "";
+
+interface ProjectedHotspot {
+  jointId: string;
+  title: string;
+  verb: string;
+  x: number;
+  y: number;
+  isPassthrough?: boolean;
+}
+const projectedHotspots = ref<ProjectedHotspot[]>([]);
+
+// Interactive spring pulses (momentary pushers), smooth tap-toggles, turntable inertia & live triggers
+const activePulses = new Map<string, { startMs: number; durationMs: number; lo: number; hi: number; firedEdge: boolean }>();
+const smoothJointTargets = new Map<string, { target: number; snapSound?: boolean }>();
+const spinInertia = new Map<string, { velDegPerSec: number }>();
+const runningTriggers = new Set<string>();
+const prevDriverPressed = new Map<string, boolean>();
+const lastTickBucket = new Map<string, number>();
+
+interface DualFulcrumDrag {
+  pressDir1: THREE.Vector3;
+  pressDir2: THREE.Vector3;
+  armR1: number;
+  armR2: number;
+  screenArm1: THREE.Vector2;
+  screenArm2: THREE.Vector2;
+  lastDirKey: string;
+}
+
+interface DragSession {
+  pointerId: number;
+  primary: ManagedJoint;
+  stackedChild: ManagedJoint | null;
+  active: ManagedJoint;
+  disambiguated: boolean;
+  dualFulcrum?: DualFulcrumDrag;
+  momentaryPressDownMs?: number;
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+  movedPx: number;
+  startVal: number;
+  pivotScreen: THREE.Vector2;
+  slideAxisScreen: THREE.Vector2;
+  tangentScreen: THREE.Vector2;
+  lastAngleRad: number;
+  useCircularAngle: boolean;
+  spinSign: number;
+  lastMoveMs: number;
+  recentVelDegPerSec: number;
+}
+let activeDrag: DragSession | null = null;
+let lastHoverCheckMs = 0;
+
+const sectionAxis = ref<SectionAxis>("off");
+const sectionPos = ref(0);
+const sectionFlip = ref(false);
+const sectionScope = ref<SectionScope>("shells");
+
+// Live 1-second clock tick for active builds
+const nowMs = ref(Date.now());
+let clockInterval: ReturnType<typeof setInterval> | null = null;
+
+// Creation Replay sequencer
+const replaying = ref(false);
+const replayCaption = ref("");
+let replayTimers: ReturnType<typeof setTimeout>[] = [];
+
+const jointValues = reactive<Record<string, number>>({});
+
+const pendingPin = ref<{
+  part: string;
+  point: [number, number, number];
+  normal: [number, number, number];
+} | null>(null);
+const pendingNote = ref("");
+const pendingSeverity = ref<"P0" | "P1">("P1");
+
+interface CalloutItem {
+  id: string;
+  num: number;
+  kind: "p0" | "p1" | "review" | "resolved";
+  badge: string;
+  title: string;
+  detail: string;
+  point: [number, number, number];
+}
+interface ProjectedCallout extends CalloutItem {
+  x: number;
+  y: number;
+}
+const projectedCallouts = ref<ProjectedCallout[]>([]);
+const activeCallout = ref<CalloutItem | null>(null);
+
+const units = computed(() => props.blueprint?.units || "mm");
+const joints = computed<BlueprintJoint[]>(() => props.blueprint?.joints || []);
+
+const activeStageObj = computed(() => {
+  const id = inspectingStageId.value || props.pipeline?.currentStage || 1;
+  return props.pipeline?.stages.find((s) => s.id === id) || props.pipeline?.stages[0] || null;
+});
+
+const completedStagesCount = computed(
+  () => (props.pipeline?.stages || []).filter((s) => s.state === "done").length
+);
+
+const totalElapsedDisplay = computed(() => {
+  const p=props.pipeline;
+  return p?clock(elapsed(p,nowMs.value),p.estimated??!p.events.length):"";
+});
+const liveElapsedDisplay = computed(() => {
+  if((inspectingStageId.value||props.pipeline?.active)&&activeStageObj.value)return stageDurationText(activeStageObj.value);
+  return totalElapsedDisplay.value;
+});
+
+const lastUpdatedAgo = computed(() => formatTimeAgo(props.pipeline?.updatedAt, nowMs.value));
+
+const selection=computed(()=>props.blueprint?.parts.find(p=>p.id===props.selectedPartId));
+const noteIndex=ref<BrainPage[]>([]);
+const suggestion=computed(()=>relevantNotes(noteIndex.value,props.project,props.selectedPartId)[0]);
+watch(()=>[props.projectId,props.showModel] as const, async ([id,open],_,cleanup)=>{
+ if(!id||!open)return;
+ const controller=new AbortController();
+ cleanup(()=>controller.abort());
+ try{
+  const response=await fetch('/api/brain/pages?scope=all',{signal:controller.signal});
+  if(response.ok)noteIndex.value=(await response.json()).pages||[];
+ }catch{/* The workbench can run without Brain. */}
+},{immediate:true});
+const controlsList=computed(()=>joints.value.filter(j=>!j.driven_by));
+const chosenJoint=ref("");
+const control=computed(()=>{
+ const all=controlsList.value;
+ const sid=props.selectedPartId;
+ const candidates=sid?all.filter(j=>j.part_ids.includes(sid)):all;
+ return candidates.find(j=>j.id===chosenJoint.value) || candidates.find(j=>j.step_deg && !isMomentaryJoint(j)) || candidates[0];
+});
+const controlMin=computed(()=>control.value?Math.min(...control.value.range):0);
+const controlMax=computed(()=>control.value?Math.max(...control.value.range):0);
+const current=computed(()=>control.value?jointValues[control.value.id]??defaultJointRestValue(control.value):0);
+function pickControl(id:string){
+ chosenJoint.value=id;
+ const joint=controlsList.value.find(j=>j.id===id);
+ if(joint)emit("select-part",joint.part_ids[0]||null);
+}
+function setControl(value:number){
+ const j=control.value;
+ if(!j || !Number.isFinite(value))return;
+ const step=j.step_deg||0;
+ const v=step>0?controlMin.value+Math.round((value-controlMin.value)/step)*step:value;
+ smoothJointTargets.delete(j.id);
+ spinInertia.delete(j.id);
+ onJointSlider(j.id,Math.max(controlMin.value,Math.min(controlMax.value,v)));
+ if(simEngine)stepMechatronicsSim(0.016,true);
+ requestRender(4);
+}
+const replica=ref<HTMLCanvasElement>();
+function mirrorDisplay(){
+ const src=(mountedDisplays.find(d=>d.spec.id===focusedDisplayId.value)||mountedDisplays[0])?.canvas;
+ const dest=replica.value;
+ if(!dest || !src || !src.width || !src.height)return;
+ const ratio=Math.min(1,640/src.width);
+ const w=Math.round(src.width*ratio),h=Math.round(src.height*ratio);
+ if(dest.width!==w||dest.height!==h){dest.width=w;dest.height=h}
+ dest.getContext('2d')?.drawImage(src,0,0,w,h);
+}
+watch(replica,mirrorDisplay,{flush:'post'});
+const measuring=ref(false);
+const marks=ref<THREE.Vector3[]>([]);
+const markerLayer=ref<SVGSVGElement>();
+function clearMeasure(){
+ marks.value=[];
+ measuring.value=false;
+}
+function toggleMeasure(){
+ if(pinMode.value)togglePinMode();
+ if(measuring.value)clearMeasure();
+ else {activeSheet.value=null;measuring.value=true}
+}
+function drawRuler(){
+ const layer=markerLayer.value;
+ if(!layer||!camera)return;
+ const positions=marks.value.map(p=>p.clone().project(camera!));
+ for(const [index,p] of positions.entries()){
+   const x=(p.x+1)*layer.clientWidth/2, y=(1-p.y)*layer.clientHeight/2;
+   const node=layer.querySelectorAll('circle')[index];
+   node?.setAttribute('cx',String(x));
+   node?.setAttribute('cy',String(y));
+   layer.firstElementChild?.setAttribute('x'+(index+1),String(x));
+   layer.firstElementChild?.setAttribute('y'+(index+1),String(y));
+ }
+}
+watch(marks,drawRuler,{flush:"post",deep:true});
+watch(()=>props.projectId,()=>{clearMeasure();chosenJoint.value="";noteIndex.value=[]});
+watch([explodePct,sectionAxis,()=>props.glbUrl],clearMeasure);
+
+
+const selectedPartInfo = computed(() => {
+  const sid = props.selectedPartId;
+  if (!sid) return null;
+  const p = (props.blueprint?.parts || []).find((x) => x.id === sid);
+  return {
+    id: sid,
+    title: humanizeLabel(sid),
+    color: p?.color || "#38bdf8",
+  };
+});
+
+const selectedPartModule = computed(() => {
+  const sid = props.selectedPartId;
+  if (!sid || !props.blueprint?.parts) return null;
+  return findParentModuleForPart(props.blueprint.parts, sid);
+});
+
+const isPartSoleVisible = computed(() => {
+  const sid = props.selectedPartId;
+  if (!sid || props.hiddenParts.size === 0) return false;
+  const leaves = (props.blueprint?.parts || []).filter((p) => p.detail_level !== "expanded");
+  const visible = leaves.filter((p) => !props.hiddenParts.has(p.id));
+  return visible.length === 1 && visible[0].id === sid;
+});
+
+function stageDurationText(s: PipelineStageItem):string {
+ return clock(duration(s,nowMs.value),s.estimated??props.pipeline?.estimated??!props.pipeline?.events.length);
+}
+
+const conceptRefUrl = computed(() => {
+  const r =
+    (props.refs || []).find((x) => x.key.includes("hero")) ||
+    (props.refs || []).find((x) => x.key.includes("front")) ||
+    (props.refs || [])[0];
+  return r?.url || null;
+});
+
+const comparison = computed(() =>
+  props.diffs?.find(d => d.overlayUrl && /front/i.test(d.label)) || props.diffs?.find(d => d.overlayUrl)
+);
+const showPre3DBoard = computed(() => {
+  if (inspectingStageId.value === 1) return true;
+  if (inspectingStageId.value === 4 && comparison.value) return false;
+  return !props.glbUrl && !props.blueprint;
+});
+
+const liveMediaItems = computed(() => {
+  const out: Array<{ url: string; key: string; tag: string }> = [];
+  for (const r of props.refs || []) out.push({ url: r.url, key: r.key, tag: "REF" });
+  for (const t of props.traces || []) out.push({ url: t.url, key: t.key, tag: "TRACE" });
+  for (const d of props.decals || []) out.push({ url: d.url, key: d.key, tag: "DECAL" });
+  for (const rd of props.renders || []) out.push({ url: rd.url, key: rd.key, tag: "RENDER" });
+  return out;
+});
+
+const allCallouts = computed<CalloutItem[]>(() => {
+  const list: CalloutItem[] = [];
+  let n = 1;
+  for (const d of props.geoReport?.defects || []) {
+    if (!d.location) continue;
+    list.push({
+      id: `def_${n}`,
+      num: n++,
+      kind: d.severity === "P0" ? "p0" : "p1",
+      badge: d.severity,
+      title: d.part || d.category || "Geometry Issue",
+      detail: d.message,
+      point: d.location,
+    });
+  }
+  for (const r of props.reviews || []) {
+    list.push({
+      id: r.id,
+      num: n++,
+      kind: r.resolved ? "resolved" : "review",
+      badge: r.resolved ? "Resolved" : r.severity,
+      title: r.part,
+      detail: r.note,
+      point: r.point,
+    });
+  }
+  return list;
+});
+
+function toStageThumb(url: string | null, w = 360): string | null {
+  if (!url) return null;
+  if (url.startsWith("/api/thumb/") || /\.svg(\?|$)/i.test(url)) return url;
+  if (url.startsWith("/api/file/")) {
+    const [base, qs] = url.split("?");
+    return `${base.replace(/^\/api\/file\//, "/api/thumb/")}?w=${w}${qs ? `&${qs}` : ""}`;
+  }
+  return url;
+}
+
+const directorPip = computed<{ title: string; subtitle: string; imgUrl: string | null; targetTab: InspectorTab } | null>(() => {
+  const stage = props.pipeline?.currentStage || 0;
+  if (stage === 4 && props.diffs?.length) {
+    const first = props.diffs[0];
+    const summary = props.diffs
+      .slice(0, 3)
+      .map((d) => `${d.label} ${d.report ? Math.round(d.report.silhouette_iou * 100) + "%" : ""}`)
+      .join(" · ");
+    return {
+      title: "Red/Blue Edge Diffs",
+      subtitle: summary,
+      imgUrl: toStageThumb(first.overlayUrl, 360),
+      targetTab: "diffs",
+    };
+  }
+  if (stage === 5 && props.decals?.length) {
+    return {
+      title: "2D Vector Decals",
+      subtitle: `${props.decals.length} crisp artwork sheet(s)`,
+      imgUrl: toStageThumb(props.decals[0].url, 360),
+      targetTab: "diffs",
+    };
+  }
+  if (props.renders?.length) {
+    const hero = props.renders.find((r) => r.key.includes("showcase") || r.key.includes("front")) || props.renders[0];
+    return {
+      title: "Studio PT Render",
+      subtitle: `${props.renders.length} Metal 3 render(s) · tap to view`,
+      imgUrl: toStageThumb(hero.url, 360),
+      targetTab: "diffs",
+    };
+  }
+  return null;
+});
+
+const cameraPresets: Array<{ id: CameraPreset; label: string }> = [
+  { id: "hero", label: "3/4" },
+  { id: "front", label: "Front" },
+  { id: "side", label: "Side" },
+  { id: "back", label: "Back" },
+  { id: "top", label: "Top" },
+  { id: "bottom", label: "Bottom" },
+];
+const activePresetLabel = computed(() => cameraPresets.find((c) => c.id === activePreset.value)?.label || "3/4");
+
+let explodeTween: {
+  startMs: number;
+  durationMs: number;
+  from: number;
+  to: number;
+  closeSheetOnDone: boolean;
+} | null = null;
+
+function cancelExplodeTween() {
+  explodeTween = null;
+}
+
+function animateExplodeTo(targetPct: number, opts?: { durationMs?: number; closeSheetOnDone?: boolean }) {
+  const clamped = Math.max(0, Math.min(100, targetPct));
+  const cur = explodePct.value;
+  if (Math.abs(clamped - cur) < 0.25) {
+    cancelExplodeTween();
+    explodePct.value = clamped;
+    if (opts?.closeSheetOnDone && activeSheet.value === "explode") {
+      activeSheet.value = null;
+    }
+    applyKinematics();
+    return;
+  }
+  explodeTween = {
+    startMs: performance.now(),
+    durationMs: opts?.durationMs ?? (Math.abs(clamped - cur) > 60 ? 340 : 220),
+    from: cur,
+    to: clamped,
+    closeSheetOnDone: Boolean(opts?.closeSheetOnDone),
+  };
+  requestRender(6);
+}
+
+function onExplodeSliderInput(val: number) {
+  cancelExplodeTween();
+  explodePct.value = Math.max(0, Math.min(100, val));
+}
+
+function toggleSheet(mode: "move" | "section" | "explode" | "inspect") {
+  clearMeasure();
+  cameraMenuOpen.value = false;
+  timelineOpen.value = false;
+  if (mode === "explode") {
+    if (activeSheet.value === "explode") {
+      if (explodePct.value > 0.5 || (explodeTween && explodeTween.to > 0.5)) {
+        animateExplodeTo(0, { durationMs: 300, closeSheetOnDone: true });
+      } else {
+        cancelExplodeTween();
+        activeSheet.value = null;
+      }
+    } else if (explodePct.value > 0.5 && activeSheet.value === null) {
+      animateExplodeTo(0, { durationMs: 300, closeSheetOnDone: true });
+    } else {
+      activeSheet.value = "explode";
+      if (explodePct.value < 1) {
+        animateExplodeTo(100, { durationMs: 360 });
+      }
+    }
+    return;
+  }
+  activeSheet.value = activeSheet.value === mode ? null : mode;
+}
+
+function stageIcon(key: string, state: string): string {
+  if (state === "done") return "check";
+  if (state === "error") return "alert";
+  switch (key) {
+    case "concept":
+      return "image";
+    case "trace":
+      return "focus";
+    case "blueprint":
+      return "blueprint";
+    case "sculpt":
+      return "cube";
+    case "diff_geo":
+      return "compare";
+    case "bake":
+      return "palette";
+    case "animate":
+      return "play";
+    case "verify":
+      return "shield";
+    default:
+      return "cube";
+  }
+}
+
+watch(()=>props.theme,(value)=>{
+  if(backdrop.value==="blueprint" || backdrop.value==="studio")return;
+  backdrop.value=value==="light"?"paper":"midnight";
+  prevNonBlueprintBackdrop=backdrop.value;
+  try{localStorage.removeItem("bd_backdrop")}catch{}
+  updateGridTheme();
+  syncStudioLighting();
+  requestRender(4);
+});
+function setBackdrop(b: StudioBackdrop) {
+  if (b !== "blueprint") prevNonBlueprintBackdrop = b;
+  backdrop.value = b;
+  try {
+    localStorage.setItem("bd_backdrop", b);
+  } catch {}
+  updateGridTheme();
+  applyMaterialState();
+  syncStudioLighting();
+  updateExplodeLeaderLines();
+  requestRender(3);
+}
+
+function setLightingMode(mode: StudioLightingMode) {
+  lightingMode.value = mode;
+  try {
+    localStorage.setItem("bd_lighting", mode);
+  } catch {}
+  syncStudioLighting();
+  requestRender(4);
+}
+
+function toggleBlueprintMode() {
+  if (backdrop.value === "blueprint") {
+    setBackdrop(prevNonBlueprintBackdrop || "midnight");
+  } else {
+    setBackdrop("blueprint");
+  }
+}
+
+function pickCameraPreset(id: CameraPreset) {
+  setCameraPreset(id);
+  cameraMenuOpen.value = false;
+}
+
+function clearPreview(){
+  stopReplay();
+  timelineOpen.value=false;
+  inspectingStageId.value=null;
+  forceBlockout.value=false;
+}
+function previewStage(id:number) {
+  clearPreview();
+  cameraMenuOpen.value=false;
+  activeSheet.value=null;
+  inspectingStageId.value=id||null;
+  forceBlockout.value=id===2;
+  emit("inspect-stage",id);
+}
+function onSelectTimelineStage(id:number) {
+  previewStage(inspectingStageId.value===id?0:id);
+}
+function exitStageInspect(){previewStage(0)}
+
+function selectCallout(c: CalloutItem) {
+  activeCallout.value = c;
+  focusPoint(c.point);
+}
+
+/**
+ * 1-Tap "Creation Replay" Story Mode:
+ * Walk the available evidence in stage order, then inspect the final assembly.
+ */
+type BeforeTour={axis:SectionAxis;pos:number;scope:typeof sectionScope.value;spread:number;demo:boolean};
+let beforeTour:BeforeTour|null=null;
+function startReplay(){
+  clearPreview();
+  cancelExplodeTween();
+  beforeTour={axis:sectionAxis.value,pos:sectionPos.value,scope:sectionScope.value,spread:explodePct.value,demo:playingDemo.value};
+  activeSheet.value=null;
+  cameraMenuOpen.value=false;
+  playingDemo.value=false;
+  sectionAxis.value="off";
+  explodePct.value=0;
+  replaying.value=true;
+  // The tour is a short visualization. Timers in the rail are real build durations.
+  const tour:{label:string;stage:number;apply?:()=>void;ms?:number}[]=[];
+  const files=props.project?.glbs||[];
+  if(liveMediaItems.value.length)tour.push({stage:1,label:"Concept & Trace"});
+  if(props.blueprint?.parts?.length)tour.push({stage:2,label:"Blueprint"});
+  if(stageAsset(3,files))tour.push({stage:3,label:"Sculpt"});
+  if(comparison.value)tour.push({stage:4,label:"Diff/Geo"});
+  if(stageAsset(5,files))tour.push({stage:5,label:"PBR Bake"});
+  if(props.blueprint?.joints.length)tour.push({stage:6,label:"Animate",ms:3500,apply:()=>{
+    explodePct.value=0; applyKinematics();playingDemo.value=true;
+  }});
+  if(props.glbUrl || props.blueprint){
+    tour.push({stage:7,label:"Full assembly",apply:()=>{
+      playingDemo.value=false;
+      setCameraPreset("hero");
+    }});
+    tour.push({stage:7,label:"Section",apply:()=>{
+      sectionAxis.value="x";sectionPos.value=0;sectionScope.value="shells";applyMaterialState();
+    }});
+    tour.push({stage:7,label:"Explode",apply:()=>{
+      sectionAxis.value="off";explodePct.value=85;applyMaterialState();applyKinematics();
+    }});
+  }
+  function run(index:number) {
+    const item=tour[index];
+    if(!item){stopReplay();return}
+    inspectingStageId.value=item.stage;
+    forceBlockout.value=item.stage===2;
+    replayCaption.value=(index+1)+"/"+tour.length+" · "+tr(item.label);
+    emit("replay-status",true,item.stage);
+    item.apply?.();
+    replayTimers.push(setTimeout(()=>run(index+1),item.ms??2200));
+  }
+  run(0);
+}
+function stopReplay(){
+  for(const timer of replayTimers)clearTimeout(timer);
+  replayTimers=[];
+  if(!replaying.value)return;
+  replaying.value=false;
+  replayCaption.value="";
+  inspectingStageId.value=null;
+  forceBlockout.value=false;
+  if(beforeTour){
+    sectionAxis.value=beforeTour.axis;sectionPos.value=beforeTour.pos;sectionScope.value=beforeTour.scope;
+    explodePct.value=beforeTour.spread;playingDemo.value=beforeTour.demo;
+    beforeTour=null;
+  }
+  emit("replay-status",false,0);
+}
+
+// Auto-center active stage inside Timeline popover when opened during a live/inspected stage
+watch(timelineOpen, async (open) => {
+  if (!open) return;
+  await nextTick();
+  if (document.activeElement === timelineTrigger.value)
+    timelinePopoverEl.value?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll:true });
+  if (props.pipeline?.active || inspectingStageId.value) {
+    const sid = inspectingStageId.value || props.pipeline?.currentStage || 1;
+    const row = timelinePopoverEl.value?.querySelector(`[data-stage-id="${sid}"]`) as HTMLElement | null;
+    row?.scrollIntoView({ block: "center", behavior: "smooth" });
+  } else if (timelinePopoverEl.value) {
+    timelinePopoverEl.value.scrollTop = 0;
+  }
+});
+
+// Three.js scene state
+let renderer: THREE.WebGLRenderer | null = null;
+let scene: THREE.Scene | null = null;
+let camera: THREE.PerspectiveCamera | null = null;
+let controls: OrbitControls | null = null;
+let resizeObserver: ResizeObserver | null = null;
+let rafId = 0;
+let lastFrameTime = performance.now();
+let demoClock = 0;
+
+let modelContainer: THREE.Group | null = null;
+let comGroup: THREE.Group | null = null;
+let interactGizmoGroup: THREE.Group | null = null;
+let explodeLeaderGroup: THREE.Group | null = null;
+let studioLightRig: StudioLightRig | null = null;
+let explodeGuideIndices: number[] = [];
+let explodedLayeredBox = new THREE.Box3();
+let explodedRawBox = new THREE.Box3();
+let lastExplodeCamScale = 1.0;
+const lastExplodeTargetOffset = new THREE.Vector3();
+let sectionHelper: THREE.Mesh | null = null;
+let groundGrid: THREE.GridHelper | null = null;
+let envTexture: THREE.Texture | null = null;
+let backdropBgTexture: THREE.Texture | null = null;
+let simEngine: MechatronicsSim | null = null;
+let mountedDisplays: MountedDisplay[] = [];
+let simIndicatorMap = new Map<string, IndicatorEvalState>();
+let simVariantMap = new Map<string, SimVariantSpec>();
+let firmwareHosts = new Map<string, FirmwareInstance>();
+const activeHardwareKeys = new Set<string>();
+const prevGamepadButtons = new Map<string, boolean>();
+let opticalViewfinder: OpticalViewfinder | null = null;
+let liveAudioEngine: LiveAudioTapeEngine | null = null;
+let screenSubsystemToken = 0;
+let simContinuousTick = false;
+
+let dirtyFrames = 0;
+let rafActive = false;
+
+function requestRender(frames = 3) {
+  if (!renderer || !scene || !camera) return;
+  dirtyFrames = Math.max(dirtyFrames, frames);
+  if (!rafActive) {
+    rafActive = true;
+    lastFrameTime = performance.now();
+    rafId = requestAnimationFrame(animate);
+  }
+}
+
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+let bpToWorld = 0.001;
+let modelBox = new THREE.Box3();
+let modelCenter = new THREE.Vector3(0, 0.025, 0);
+let modelRadius = 0.04;
+let lastLoadedProjectId = "";
+let hasFramedOnce = false;
+
+interface ManagedMesh {
+  mesh: THREE.Mesh;
+  partId: string;
+  role: string;
+  originalMaterials: THREE.Material[];
+  clonedMaterials: THREE.Material[];
+  hasCustomClone?: boolean;
+  blueprintEdges?: THREE.LineSegments | null;
+  baseLocalPos: THREE.Vector3;
+  explodeVec: THREE.Vector3;
+  layeredExplodeWorld?: THREE.Vector3;
+  rawExplodeWorld?: THREE.Vector3;
+  texelDensity: number | null;
+}
+
+interface ManagedJoint {
+  def: BlueprintJoint;
+  pivotGroup: THREE.Object3D;
+  basePos: THREE.Vector3;
+  baseQuat: THREE.Quaternion;
+  axis: THREE.Vector3;
+}
+
+let managedMeshes: ManagedMesh[] = [];
+let managedJoints: ManagedJoint[] = [];
+
+const pointerDownPos = { x: 0, y: 0 };
+let lastPartClickId = "";
+let lastPartClickMs = 0;
+
+const sectionPosDisplay = computed(() => {
+  if (sectionAxis.value === "off") return "";
+  const axisIdx = sectionAxis.value === "x" ? 0 : sectionAxis.value === "y" ? 1 : 2;
+  const minW = modelBox.isEmpty() ? -0.03 : modelBox.min.getComponent(axisIdx);
+  const maxW = modelBox.isEmpty() ? 0.03 : modelBox.max.getComponent(axisIdx);
+  const t = (sectionPos.value + 100) / 200;
+  const worldVal = minW + t * (maxW - minW);
+  const bpVal = worldVal / (bpToWorld || 1);
+  return `${bpVal.toFixed(1)}${units.value}`;
+});
+
+
+
+
+function formatJointVal(j: BlueprintJoint, val: number): string {
+  if (j.kind === "screw") {
+    const lo = j.range[0] ?? 0;
+    const span = (j.range[1] ?? 360) - lo || 360;
+    const travel =
+      j.pitch_per_rev != null
+        ? ((val - lo) / 360) * j.pitch_per_rev
+        : j.lift
+          ? ((val - lo) / span) * j.lift
+          : 0;
+    return `${val.toFixed(0)}°${travel ? `/${Math.abs(travel).toFixed(1)}${units.value}` : ""}`;
+  }
+  if (isAngularJoint(j)) return `${val.toFixed(0)}°`;
+  return `${val.toFixed(1)}${units.value}`;
+}
+
+const availableSequences = computed<BlueprintSequence[]>(() => {
+  const explicit = props.blueprint?.sequences;
+  if (explicit && explicit.length > 0) return explicit;
+  const list = joints.value;
+  if (list.length < 3) return [];
+
+  // Smart horological/mechanical fallback sequences when blueprint.sequences isn't baked yet
+  const startPusher = list.find((j) => /start/i.test(j.id));
+  const resetPusher = list.find((j) => /reset/i.test(j.id));
+  const sweepHand = list.find((j) => /sweep|chrono|second/i.test(j.id) && j.kind === "spin");
+  const caseback = list.find((j) => /caseback|hatch|lid/i.test(j.id));
+  const crown = list.find((j) => /crown/i.test(j.id));
+  const rotor = list.find((j) => /rotor/i.test(j.id));
+
+  if (sweepHand && (startPusher || resetPusher)) {
+    const seqs: BlueprintSequence[] = [];
+    const chronoSteps: BlueprintSequence["steps"] = [];
+    if (startPusher) {
+      chronoSteps.push({ joint: startPusher.id, start_s: 0.2, duration_s: 0.35, easing: "pulse" });
+    }
+    chronoSteps.push({
+      joint: sweepHand.id,
+      start_s: 0.4,
+      duration_s: 3.4,
+      from: sweepHand.range[0],
+      to: sweepHand.range[1],
+      easing: "linear",
+    });
+    if (startPusher) {
+      chronoSteps.push({ joint: startPusher.id, start_s: 3.85, duration_s: 0.35, easing: "pulse" });
+    }
+    if (resetPusher) {
+      chronoSteps.push({ joint: resetPusher.id, start_s: 4.55, duration_s: 0.35, easing: "pulse" });
+    }
+    chronoSteps.push({
+      joint: sweepHand.id,
+      start_s: 4.65,
+      duration_s: 0.14,
+      from: sweepHand.range[1],
+      to: sweepHand.range[0],
+      easing: "snap",
+    });
+    seqs.push({
+      id: "auto_chrono_cycle",
+      label: "Chrono Cycle",
+      description: "Press Start → Sweep 360° → Press Stop → Press Reset (flyback snap)",
+      camera: "front",
+      duration_s: 5.5,
+      loop: true,
+      steps: chronoSteps,
+    });
+
+    const inspectSteps: BlueprintSequence["steps"] = [];
+    if (caseback) {
+      inspectSteps.push({
+        joint: caseback.id,
+        start_s: 0.3,
+        duration_s: 1.6,
+        from: caseback.range[0],
+        to: caseback.range[1],
+        easing: "smooth",
+      });
+      inspectSteps.push({
+        joint: caseback.id,
+        start_s: 3.4,
+        duration_s: 1.5,
+        from: caseback.range[1],
+        to: caseback.range[0],
+        easing: "smooth",
+      });
+    }
+    if (rotor) {
+      inspectSteps.push({
+        joint: rotor.id,
+        start_s: 1.4,
+        duration_s: 2.2,
+        from: rotor.range[0],
+        to: rotor.range[1],
+        easing: "smooth",
+      });
+    }
+    if (crown) {
+      inspectSteps.push({
+        joint: crown.id,
+        start_s: 0.9,
+        duration_s: 1.0,
+        from: crown.range[0],
+        to: crown.range[1],
+        easing: "smooth",
+      });
+      inspectSteps.push({
+        joint: crown.id,
+        start_s: 3.0,
+        duration_s: 0.9,
+        from: crown.range[1],
+        to: crown.range[0],
+        easing: "smooth",
+      });
+    }
+    if (inspectSteps.length > 0) {
+      seqs.push({
+        id: "auto_caseback_crown",
+        label: "Caseback & Crown",
+        description: "Open caseback & inspect crown pull without triggering pushers",
+        camera: "back",
+        duration_s: 5.4,
+        loop: true,
+        steps: inspectSteps,
+      });
+    }
+    return seqs;
+  }
+  return [];
+});
+
+
+function resolveAudioTransportVar(): string {
+  if (!simEngine) return "transport";
+  const specVars = simEngine.getSpec().vars || [];
+  for (const name of ["transport", "mode", "playback_state", "deck_mode"]) {
+    if (name in simEngine.vars) return name;
+  }
+  const enumHit = specVars.find(
+    (v) =>
+      v.kind === "enum" &&
+      Array.isArray(v.values) &&
+      v.values.some((x) => String(x).toUpperCase() === "PLAY") &&
+      v.values.some((x) => String(x).toUpperCase() === "STOP")
+  );
+  return enumHit?.id || "transport";
+}
+
+function resolveAudioOutputVar(): string | null {
+  if (!simEngine) return null;
+  for (const name of ["hp_connected", "jack_plugged", "headphones_connected", "headphones"]) {
+    if (name in simEngine.vars) return name;
+  }
+  const specVars = simEngine.getSpec().vars || [];
+  const hit = specVars.find((v) => v.kind === "bool" && /jack|hp|headphone/i.test(v.id));
+  return hit?.id || null;
+}
+
+function resetAllJoints() {
+  playingDemo.value = false;
+  activeSequenceId.value = null;
+  recordingActive.value = false;
+  activePulses.clear();
+  smoothJointTargets.clear();
+  spinInertia.clear();
+  runningTriggers.clear();
+  prevDriverPressed.clear();
+  for (const j of joints.value) {
+    jointValues[j.id] = defaultJointRestValue(j);
+  }
+  for (const j of joints.value) {
+    if (!j.driven_by) propagateDrivenJoints(j.id);
+  }
+  simEngine?.reset();
+  if (simEngine) {
+    stepMechatronicsSim(0, true);
+  }
+  applyKinematics();
+  applyMaterialState();
+  requestRender(6);
+}
+
+function toggleTactileSound() {
+  soundEnabled.value = !soundEnabled.value;
+  tactileAudio.setEnabled(soundEnabled.value);
+  liveAudioEngine?.setMuted(!soundEnabled.value);
+  if (soundEnabled.value) tactileAudio.playSwitchClick(false);
+}
+
+function buildDisplayRuntimeContext(): DisplayRuntimeContext {
+  let cameraYawRad = 0;
+  let cameraPitchRad = 0;
+  if (camera) {
+    const dir = camera.position.clone().sub(modelCenter).normalize();
+    // Relative pan/tilt around rear viewing hemisphere so orbiting the camera pans the 3D viewfinder!
+    cameraYawRad = Math.atan2(dir.x, -dir.z) * 0.45;
+    cameraPitchRad = Math.asin(Math.max(-0.9, Math.min(0.9, dir.y))) * 0.35;
+  }
+  return {
+    renderer,
+    viewfinder: opticalViewfinder,
+    audio: liveAudioEngine ? liveAudioEngine.getTelemetry(simEngine?.clockSec) : null,
+    cameraYawRad,
+    cameraPitchRad,
+    audioPage: audioOsPage.value,
+    firmwareHosts: firmwareHosts.size > 0 ? firmwareHosts : null,
+  };
+}
+
+/**
+ * Invert the blueprint's exact focus_m rule (`map_table` or `map_linear`) so Touch-to-Focus
+ * racks the physical helical focus ring to the EXACT degree where `FOC == targetFocusM`!
+ */
+function solveFocusJointAngle(focusJoint: BlueprintJoint, targetFocusM: number): number {
+  const [lo, hi] = focusJoint.range;
+  const rule = (simEngine?.spec.rules || []).find(
+    (r) => r.source === focusJoint.id && r.target_var === "focus_m"
+  );
+  if (rule?.op === "map_table" && Array.isArray(rule.table) && rule.table.length >= 2) {
+    const tbl = rule.table.map(Number);
+    let norm = 0;
+    if (targetFocusM <= tbl[0]) {
+      norm = 0;
+    } else if (targetFocusM >= tbl[tbl.length - 1]) {
+      norm = 1;
+    } else {
+      for (let i = 0; i < tbl.length - 1; i++) {
+        const a = tbl[i];
+        const b = tbl[i + 1];
+        if (targetFocusM >= a && targetFocusM <= b) {
+          const frac = (targetFocusM - a) / Math.max(b - a, 1e-6);
+          norm = (i + frac) / (tbl.length - 1);
+          break;
+        }
+      }
+    }
+    return lo + (hi - lo) * norm;
+  }
+  if (rule?.op === "map_linear" && rule.out_min !== undefined && rule.out_max !== undefined) {
+    const norm = Math.max(0, Math.min(1, (targetFocusM - rule.out_min) / Math.max(rule.out_max - rule.out_min, 1e-6)));
+    return lo + (hi - lo) * norm;
+  }
+  const norm = Math.max(0, Math.min(1, Math.log(targetFocusM / 0.7) / Math.log(15.0 / 0.7)));
+  return lo + (hi - lo) * norm;
+}
+
+function focusDisplayById(id: string) {
+  const d = mountedDisplays.find((m) => m.spec.id === id);
+  if (!d || !camera || !controls) return;
+  focusedDisplayId.value = id;
+  activeSheet.value = null;
+
+  d.mesh.updateWorldMatrix(true, false);
+  const worldCenter = new THREE.Vector3();
+  d.mesh.getWorldPosition(worldCenter);
+  const worldQuat = new THREE.Quaternion();
+  d.mesh.getWorldQuaternion(worldQuat);
+  const worldNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(worldQuat).normalize();
+
+  const wM = d.spec.size_mm[0] * bpToWorld;
+  const hM = d.spec.size_mm[1] * bpToWorld;
+  const maxDim = Math.max(wM, hM, modelRadius * 0.25);
+  const dist = Math.max(maxDim * 2.55, modelRadius * 1.15);
+
+  controls.target.copy(worldCenter);
+  camera.position.copy(worldCenter).addScaledVector(worldNormal, dist);
+  controls.update();
+  tactileAudio.playSwitchClick(false);
+  requestRender(8);
+}
+
+function exitScreenFocus() {
+  focusedDisplayId.value = null;
+  setCameraPreset(activePreset.value);
+}
+
+function toggleScreenFocus() {
+  if (focusedDisplayId.value) {
+    exitScreenFocus();
+    return;
+  }
+  const preferred =
+    mountedDisplayList.value.find((d) => d.hasViewfinder) || mountedDisplayList.value[0];
+  if (preferred) focusDisplayById(preferred.id);
+}
+
+let lastCaptureMs = 0;
+
+function captureCameraPhoto() {
+  if (!opticalViewfinder || !simEngine) return;
+  const shutterBtn = joints.value.find(
+    (j) => /press.*shutter|shutter.*btn|shutter.*button|shutter.*release/i.test(j.id) && !/dial/i.test(j.id)
+  );
+  // If blueprint wires a declarative shutter_curtain rule on press_shutter, let the physical
+  // button pulse drive shot_count + flash + SD LED + audio once while snapping the frame immediately.
+  const hasSimShutterAudio =
+    !!shutterBtn &&
+    (simEngine.spec.audio || []).some((a) => a.source === shutterBtn.id && a.kind === "shutter_curtain");
+  const hasSimShotRule =
+    !!shutterBtn &&
+    (simEngine.spec.rules || []).some((r) => r.source === shutterBtn.id && r.target_var === "shot_count");
+
+  if (shutterBtn) {
+    if (simEngine.vars.power_on === false) {
+      simEngine.vars.power_on = true;
+    }
+    triggerMomentaryJoint(shutterBtn);
+  }
+  if (!hasSimShutterAudio) {
+    tactileAudio.playShutterCurtain(0.85);
+  }
+  const expectedShotNum =
+    typeof simEngine.vars.shot_count === "number"
+      ? simEngine.vars.shot_count + 1
+      : photoCount.value + 1;
+  if (!hasSimShotRule && typeof simEngine.vars.shot_count === "number") {
+    simEngine.vars.shot_count = expectedShotNum;
+  }
+  if (!hasSimShotRule) {
+    simEngine.vars.shutter_flash_t = 0.22;
+  }
+  captureCurrentViewfinderFrame(expectedShotNum);
+}
+
+function captureCurrentViewfinderFrame(shotNumOverride?: number) {
+  if (!opticalViewfinder || !simEngine || !renderer) return;
+  const now = performance.now();
+  if (now - lastCaptureMs < 550) return;
+  lastCaptureMs = now;
+  const env = simEngine.buildEnv(jointValues);
+  const fStop = Number(env.aperture_f ?? 2.8);
+  const shutterS = Number(env.shutter_s ?? 1 / 250);
+  const iso = Number(env.iso ?? 400);
+  const focusM = Number(env.focus_m ?? 2.2);
+  const ev = Number(env.ev_delta ?? 0);
+  const shotNum = shotNumOverride ?? Number(env.shot_count ?? photoCount.value + 1);
+  const frameParams = {
+    ev,
+    fStop,
+    focusM,
+    yawRad: buildDisplayRuntimeContext().cameraYawRad ?? 0,
+    pitchRad: buildDisplayRuntimeContext().cameraPitchRad ?? 0,
+    flashT: 0,
+  };
+  opticalViewfinder.captureSnapshot(renderer, frameParams, {
+    shotNum,
+    aperture: formatBoundValue(fStop, "fstop"),
+    shutter: formatBoundValue(shutterS, "shutter_frac"),
+    iso: Math.round(iso),
+    focusM: formatBoundValue(focusM, "focus_m"),
+    ev: formatBoundValue(ev, "ev"),
+  });
+  photoCount.value = opticalViewfinder.photos.length;
+  stepMechatronicsSim(0, true);
+  requestRender(4);
+}
+
+function setViewfinderScene(id: ViewfinderSceneId) {
+  if (!opticalViewfinder) return;
+  opticalViewfinder.setScene(id);
+  vfSceneId.value = opticalViewfinder.sceneId;
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function cycleViewfinderScene() {
+  if (!opticalViewfinder) return;
+  vfSceneId.value = opticalViewfinder.cycleScene();
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function setFilmSim(sim: FilmSimId) {
+  if (!opticalViewfinder) return;
+  opticalViewfinder.setFilmSim(sim);
+  vfFilmSim.value = opticalViewfinder.filmSim;
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function cycleFilmSim() {
+  if (!opticalViewfinder) return;
+  vfFilmSim.value = opticalViewfinder.cycleFilmSim();
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function setPeakingMode(mode: FocusPeakingMode) {
+  if (!opticalViewfinder) return;
+  opticalViewfinder.setPeakingMode(mode);
+  vfPeaking.value = opticalViewfinder.peakingMode;
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function cyclePeakingMode() {
+  if (!opticalViewfinder) return;
+  vfPeaking.value = opticalViewfinder.cyclePeakingMode();
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function toggleZebra() {
+  if (!opticalViewfinder) return;
+  vfZebra.value = opticalViewfinder.toggleZebra();
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function setAudioOsPage(p: "tape" | "fft" | "scope") {
+  audioOsPage.value = p;
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(8);
+}
+
+function cycleAudioPreset() {
+  if (!liveAudioEngine) return;
+  audioPreset.value = liveAudioEngine.cyclePreset();
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(8);
+}
+
+function toggleAudioDeckPlay() {
+  if (!simEngine) return;
+  const trVar = resolveAudioTransportVar();
+  const cur = String(simEngine.vars[trVar] ?? "STOP").toUpperCase();
+  const next = cur === "PLAY" || cur === "REC" ? "STOP" : "PLAY";
+  const keyJoint = joints.value.find((j) =>
+    next === "PLAY" ? /play/i.test(j.id) : /stop/i.test(j.id)
+  );
+  if (keyJoint) triggerMomentaryJoint(keyJoint);
+  simEngine.vars[trVar] = next;
+  if ("prev_mode" in simEngine.vars) simEngine.vars.prev_mode = next;
+  if (next === "STOP") {
+    recordingActive.value = false;
+    liveAudioEngine?.stopMicRecording();
+    micRecording.value = false;
+    liveAudioEngine?.stopPlayback();
+    audioPlaying.value = false;
+  } else {
+    audioPlaying.value = true;
+    if (soundEnabled.value && liveAudioEngine && !liveAudioEngine.isMicActive()) {
+      liveAudioEngine.setPlayback(true, 1.0, Number(simEngine.vars.timecode_s ?? 0));
+    }
+  }
+  tactileAudio.playSwitchClick(true);
+  stepMechatronicsSim(0, true);
+  requestRender(12);
+}
+
+function toggleAudioDeckRec() {
+  if (!simEngine) return;
+  const trVar = resolveAudioTransportVar();
+  const recKey = joints.value.find((j) => /rec/i.test(j.id));
+  if (recKey) triggerMomentaryJoint(recKey);
+  if (liveAudioEngine?.isMicActive()) {
+    if (micRecording.value) {
+      liveAudioEngine.stopMicRecording();
+      micRecording.value = false;
+      simEngine.vars[trVar] = "STOP";
+      if ("prev_mode" in simEngine.vars) simEngine.vars.prev_mode = "STOP";
+      recordingActive.value = false;
+      audioPlaying.value = false;
+    } else {
+      liveAudioEngine.startMicRecording();
+      micRecording.value = true;
+      simEngine.vars[trVar] = "REC";
+      if ("prev_mode" in simEngine.vars) simEngine.vars.prev_mode = "REC";
+      recordingActive.value = true;
+      audioPlaying.value = true;
+    }
+  } else {
+    const isRec = String(simEngine.vars[trVar] ?? "").toUpperCase() === "REC";
+    const next = isRec ? "STOP" : "REC";
+    simEngine.vars[trVar] = next;
+    if ("prev_mode" in simEngine.vars) simEngine.vars.prev_mode = next;
+    recordingActive.value = !isRec;
+    audioPlaying.value = !isRec;
+    if (isRec) {
+      liveAudioEngine?.stopPlayback();
+    } else if (soundEnabled.value && liveAudioEngine) {
+      liveAudioEngine.setPlayback(true, 1.0, Number(simEngine.vars.timecode_s ?? 0));
+    }
+  }
+  tactileAudio.playSwitchClick(true);
+  stepMechatronicsSim(0, true);
+  requestRender(12);
+}
+
+function togglePhotoGallery() {
+  if (!opticalViewfinder || opticalViewfinder.photos.length === 0) return;
+  opticalViewfinder.galleryOpen = !opticalViewfinder.galleryOpen;
+  galleryOpen.value = opticalViewfinder.galleryOpen;
+  tactileAudio.playSwitchClick(false);
+  stepMechatronicsSim(0, true);
+  requestRender(4);
+}
+
+function downloadActivePhoto() {
+  if (!opticalViewfinder || opticalViewfinder.photos.length === 0) return;
+  const photo = opticalViewfinder.photos[opticalViewfinder.galleryIndex] || opticalViewfinder.photos[0];
+  const a = document.createElement("a");
+  a.href = photo.dataUrl;
+  a.download = `bluedraft_shot_${String(photo.shotNum).padStart(3, "0")}.png`;
+  a.click();
+}
+
+async function toggleWebcam() {
+  if (!opticalViewfinder) return;
+  if (opticalViewfinder.webcamActive) {
+    opticalViewfinder.stopWebcam();
+    webcamActive.value = false;
+  } else {
+    const ok = await opticalViewfinder.startWebcam();
+    webcamActive.value = ok;
+  }
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+async function toggleLiveMic() {
+  if (!liveAudioEngine) return;
+  if (liveAudioEngine.isMicActive()) {
+    liveAudioEngine.stopMic();
+    micActive.value = false;
+  } else {
+    const ok = await liveAudioEngine.startMic();
+    micActive.value = ok;
+  }
+  stepMechatronicsSim(0, true);
+  requestRender(6);
+}
+
+function tryHandleDisplayTouch(clientX: number, clientY: number): boolean {
+  if (!canvasEl.value || !camera || !simEngine || mountedDisplays.length === 0) return false;
+  const rect = canvasEl.value.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((clientX - rect.left) / rect.width) * 2 - 1,
+    -((clientY - rect.top) / rect.height) * 2 + 1
+  );
+  const rc = new THREE.Raycaster();
+  rc.setFromCamera(ndc, camera);
+  const dispMeshes = mountedDisplays.filter((d) => d.mesh.visible && d.parentMesh.visible).map((d) => d.mesh);
+  const hits = rc.intersectObjects(dispMeshes, false);
+  if (hits.length === 0 || !hits[0].uv) return false;
+
+  const mounted = mountedDisplays.find((d) => d.mesh === hits[0].object);
+  if (!mounted) return false;
+
+  // Double-tap any 3D screen => smoothly zoom straight into Screen Focus Mode!
+  const nowMs = performance.now();
+  if (lastDisplayTapId === mounted.spec.id && nowMs - lastDisplayTapMs < 360) {
+    lastDisplayTapMs = 0;
+    focusDisplayById(mounted.spec.id);
+    return true;
+  }
+  lastDisplayTapMs = nowMs;
+  lastDisplayTapId = mounted.spec.id;
+
+  const env = simEngine.buildEnv(jointValues);
+  const runtime = buildDisplayRuntimeContext();
+  const touch = hitTestDisplayUv(mounted, hits[0].uv, env, runtime);
+  if (!touch) return false;
+
+  // Immediate tactile capacitive touch ripple right on the 3D display glass!
+  triggerDisplayRipple(mounted, hits[0].uv.x, 1 - hits[0].uv.y);
+  requestRender(28);
+
+  const act = touch.action;
+  if (act.action === "touch_focus" && opticalViewfinder) {
+    const { focusM } = opticalViewfinder.touchFocusAt(touch.localU, touch.localV);
+    // Smoothly rack the physical Focus Ring joint to match optical distance!
+    const focusJoint = joints.value.find((j) => /focus/i.test(j.id));
+    if (focusJoint) {
+      const targetDeg = solveFocusJointAngle(focusJoint, focusM);
+      smoothJointTargets.set(focusJoint.id, { target: targetDeg, snapSound: false });
+    }
+    simEngine.vars.focus_m = focusM;
+    tactileAudio.playBeep(2093, 0.08);
+    stepMechatronicsSim(0, true);
+    requestRender(8);
+    return true;
+  }
+  if (act.action === "cycle_page") {
+    if (act.value === "audio_next") {
+      const order: Array<"tape" | "fft" | "scope"> = ["tape", "fft", "scope"];
+      audioOsPage.value = order[(order.indexOf(audioOsPage.value) + 1) % order.length];
+      tactileAudio.playSwitchClick(false);
+      stepMechatronicsSim(0, true);
+      requestRender(24);
+      return true;
+    }
+    if (opticalViewfinder && (act.value === "gallery" || act.value === "live")) {
+      opticalViewfinder.galleryOpen = act.value === "gallery";
+      galleryOpen.value = opticalViewfinder.galleryOpen;
+      tactileAudio.playSwitchClick(false);
+      stepMechatronicsSim(0, true);
+      requestRender(4);
+      return true;
+    }
+    if (mounted.spec.page_var && mounted.spec.pages?.length) {
+      const cur = String(simEngine.vars[mounted.spec.page_var] ?? mounted.spec.pages[0]);
+      const idx = mounted.spec.pages.indexOf(cur);
+      simEngine.vars[mounted.spec.page_var] = mounted.spec.pages[(idx + 1) % mounted.spec.pages.length];
+      tactileAudio.playSwitchClick(false);
+      stepMechatronicsSim(0, true);
+      requestRender(4);
+      return true;
+    }
+  }
+  if (act.action === "gallery_prev" && opticalViewfinder && opticalViewfinder.photos.length > 0) {
+    opticalViewfinder.galleryIndex =
+      (opticalViewfinder.galleryIndex - 1 + opticalViewfinder.photos.length) % opticalViewfinder.photos.length;
+    tactileAudio.playSwitchClick(false);
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return true;
+  }
+  if (act.action === "gallery_next" && opticalViewfinder && opticalViewfinder.photos.length > 0) {
+    opticalViewfinder.galleryIndex = (opticalViewfinder.galleryIndex + 1) % opticalViewfinder.photos.length;
+    tactileAudio.playSwitchClick(false);
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return true;
+  }
+  if (act.action === "capture_photo") {
+    captureCameraPhoto();
+    return true;
+  }
+  return applySimTouchAction(act, mounted);
+}
+
+function applySimTouchAction(act: SimTouchAction, mounted?: MountedDisplay): boolean {
+  if (!simEngine) return false;
+  if (act.action === "set_var" && act.target && act.value !== undefined) {
+    simEngine.vars[act.target] = act.value;
+    tactileAudio.playSwitchClick(false);
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return true;
+  }
+  if (act.action === "toggle_var" && act.target) {
+    simEngine.vars[act.target] = !Boolean(simEngine.vars[act.target]);
+    tactileAudio.playSwitchClick(false);
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return true;
+  }
+  if (act.action === "step_var" && act.target) {
+    const cur = typeof simEngine.vars[act.target] === "number" ? (simEngine.vars[act.target] as number) : 0;
+    const varDef = simEngine.getSpec().vars?.find((v) => v.id === act.target);
+    let next = cur + (act.step ?? 1);
+    const lo = act.min ?? varDef?.min;
+    const hi = act.max ?? varDef?.max;
+    if (varDef?.wrap && lo !== undefined && hi !== undefined && hi >= lo) {
+      const span = hi - lo + 1;
+      next = lo + ((((Math.round(next) - lo) % span) + span) % span);
+    } else {
+      if (lo !== undefined) next = Math.max(lo, next);
+      if (hi !== undefined) next = Math.min(hi, next);
+    }
+    simEngine.vars[act.target] = next;
+    tactileAudio.playSwitchClick(false);
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return true;
+  }
+  if (act.action === "cycle_page" && mounted?.spec.page_var && mounted.spec.pages?.length) {
+    const cur = String(simEngine.vars[mounted.spec.page_var] ?? mounted.spec.pages[0]);
+    const idx = mounted.spec.pages.indexOf(cur);
+    simEngine.vars[mounted.spec.page_var] = mounted.spec.pages[(idx + 1) % mounted.spec.pages.length];
+    tactileAudio.playSwitchClick(false);
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return true;
+  }
+  return false;
+}
+
+function triggerFocusedDisplayControl(act: SimTouchAction) {
+  const d = mountedDisplays.find((m) => m.spec.id === focusedDisplayId.value);
+  if (d) triggerDisplayRipple(d, 0.5, 0.72);
+  applySimTouchAction(act, d);
+}
+
+function toggleHotspots() {
+  showHotspots.value = !showHotspots.value;
+  if (showHotspots.value) {
+    tactileAudio.playSwitchClick(false);
+    updateProjectedHotspots();
+  } else {
+    projectedHotspots.value = [];
+  }
+  requestRender(3);
+}
+
+
+/**
+ * Domain-agnostic detector for 2-axis bipolar hinge fulcrums (e.g. 4-way D-pads, rocker crosses, thumbsticks):
+ * two stacked orthogonal momentary bipolar hinges driving the same cap around a shared fulcrum pivot.
+ */
+function isDualBipolarFulcrum(primary: BlueprintJoint, stackedChild: BlueprintJoint | null): boolean {
+  if (!stackedChild) return false;
+  const k1 = (primary.kind || "hinge").toLowerCase();
+  const k2 = (stackedChild.kind || "hinge").toLowerCase();
+  if (k1 !== "hinge" || k2 !== "hinge") return false;
+  if (!isBipolarMomentary(primary) || !isBipolarMomentary(stackedChild)) return false;
+  const a1 = new THREE.Vector3(primary.axis[0], primary.axis[1], primary.axis[2]).normalize();
+  const a2 = new THREE.Vector3(stackedChild.axis[0], stackedChild.axis[1], stackedChild.axis[2]).normalize();
+  return Math.abs(a1.dot(a2)) < 0.35;
+}
+
+/**
+ * Physics-exact torque law `pressDir = (-outwardNormal) × hingeAxis`:
+ * Pushing inward (-N) on the arm along +pressDir generates positive rotation around hingeAxis.
+ */
+function computeDualFulcrumGeometry(primary: ManagedJoint, stackedChild: ManagedJoint) {
+  const b1 = getJointWorldBounds(primary);
+  const b2 = getJointWorldBounds(stackedChild);
+  const axis1 = b1.axis.clone().normalize();
+  const axis2 = b2.axis.clone().normalize();
+  const pressNormal = new THREE.Vector3().crossVectors(axis1, axis2);
+  if (pressNormal.lengthSq() < 1e-6) pressNormal.set(0, 0, 1);
+  else pressNormal.normalize();
+  const outFromModel = b1.center.clone().sub(modelCenter);
+  if (pressNormal.dot(outFromModel) < 0) pressNormal.negate();
+
+  const inward = pressNormal.clone().negate();
+  const pressDir1 = new THREE.Vector3().crossVectors(inward, axis1).normalize();
+  const pressDir2 = new THREE.Vector3().crossVectors(inward, axis2).normalize();
+  const halfAlong = (d: THREE.Vector3) =>
+    Math.abs(d.x) * b1.halfSize.x + Math.abs(d.y) * b1.halfSize.y + Math.abs(d.z) * b1.halfSize.z;
+  const armR1 = Math.max(halfAlong(pressDir1) * 0.62, b1.radius * 0.32, 0.002);
+  const armR2 = Math.max(halfAlong(pressDir2) * 0.62, b1.radius * 0.32, 0.002);
+  return { bounds: b1, axis1, axis2, pressNormal, pressDir1, pressDir2, armR1, armR2 };
+}
+
+/**
+ * Crisp 8-way cardinal-biased snapping for 2-axis D-pads:
+ * Prevents accidental Up/Jump bleed when clicking slightly high on the Left or Right arm,
+ * while preserving responsive 45° diagonals when rolling between adjacent arms.
+ */
+function evalFulcrumSnap(u1Raw: number, u2Raw: number): [number, number] {
+  const mag = Math.hypot(u1Raw, u2Raw);
+  if (mag < 0.16) return [0, 0];
+  const d1 = u1Raw / mag;
+  const d2 = u2Raw / mag;
+  if (Math.abs(d1) >= Math.abs(d2) * 1.65) {
+    return [Math.sign(d1), 0];
+  }
+  if (Math.abs(d2) >= Math.abs(d1) * 1.65) {
+    return [0, Math.sign(d2)];
+  }
+  return [Math.sign(d1) * 0.85, Math.sign(d2) * 0.85];
+}
+
+function applyDualFulcrumRaw(drag: DragSession, u1Raw: number, u2Raw: number) {
+  if (!drag.dualFulcrum || !drag.stackedChild) return;
+  const [n1, n2] = evalFulcrumSnap(u1Raw, u2Raw);
+  const j1 = drag.primary.def;
+  const j2 = drag.stackedChild.def;
+  const v1 = n1 >= 0 ? n1 * j1.range[1] : -n1 * j1.range[0];
+  const v2 = n2 >= 0 ? n2 * j2.range[1] : -n2 * j2.range[0];
+  const dirKey = `${Math.sign(n1)},${Math.sign(n2)}`;
+  const changedDir = dirKey !== drag.dualFulcrum.lastDirKey;
+  drag.dualFulcrum.lastDirKey = dirKey;
+
+  const prev1 = jointValues[j1.id] ?? 0;
+  const prev2 = jointValues[j2.id] ?? 0;
+  if (Math.abs(v1 - prev1) > 1e-4 || Math.abs(v2 - prev2) > 1e-4 || changedDir) {
+    jointValues[j1.id] = v1;
+    jointValues[j2.id] = v2;
+    propagateDrivenJoints(j1.id);
+    propagateDrivenJoints(j2.id);
+    if (changedDir && (n1 !== 0 || n2 !== 0)) {
+      tactileAudio.playSwitchClick(false);
+    }
+    applyKinematics();
+    if (simEngine) stepMechatronicsSim(0.016, true);
+    refreshInteractGizmo();
+    requestRender(6);
+  }
+}
+
+function describeJointVerb(primary: BlueprintJoint, stackedChild: BlueprintJoint | null): string {
+  if (isDualBipolarFulcrum(primary, stackedChild)) return "Press or Drag 4-Way";
+  if (stackedChild) return "Pull or Twist";
+  if (isBipolarMomentary(primary)) return "Hold & Tilt";
+  if (isMomentaryJoint(primary)) return "Tap to press";
+  const k = (primary.kind || "").toLowerCase();
+  if (k === "slide") return "Drag or Tap";
+  if (k === "hinge" || k === "pop_pivot") return "Swing or Tap";
+  if (k === "screw") return "Twist to unscrew";
+  if (k === "bayonet") return "Twist to unlock";
+  if (k === "spin") {
+    const span = Math.abs((primary.range[1] ?? 360) - (primary.range[0] ?? 0));
+    return span <= 120 ? "Turn or Tap" : "Drag to spin";
+  }
+  return "Drag to move";
+}
+
+function findJointsForObject(obj: THREE.Object3D): ManagedJoint[] {
+  const found: ManagedJoint[] = [];
+  const seen = new Set<string>();
+  let cur: THREE.Object3D | null = obj;
+  while (cur && cur !== modelContainer) {
+    const mj = managedJoints.find((m) => m.pivotGroup === cur);
+    if (mj && !seen.has(mj.def.id)) {
+      seen.add(mj.def.id);
+      found.push(mj);
+    }
+    cur = cur.parent;
+  }
+  if (found.length === 0) {
+    const mm = managedMeshes.find((m) => m.mesh === obj);
+    if (mm) {
+      for (const mj of managedJoints) {
+        if (
+          mj.def.part_ids.some(
+            (pid) => pid.toLowerCase() === mm.partId.toLowerCase() || pid.toLowerCase() === mm.mesh.name.toLowerCase()
+          )
+        ) {
+          if (!seen.has(mj.def.id)) {
+            seen.add(mj.def.id);
+            found.push(mj);
+          }
+        }
+      }
+    }
+  }
+  // Order outer parent first, stacked child second
+  found.sort((a, b) => (a.def.parent_joint === b.def.id ? 1 : b.def.parent_joint === a.def.id ? -1 : 0));
+  return found;
+}
+
+function getJointWorldBounds(mj: ManagedJoint): {
+  center: THREE.Vector3;
+  pivot: THREE.Vector3;
+  axis: THREE.Vector3;
+  radius: number;
+  halfSize: THREE.Vector3;
+} {
+  mj.pivotGroup.updateWorldMatrix(true, true);
+  const pivot = new THREE.Vector3();
+  mj.pivotGroup.getWorldPosition(pivot);
+
+  const worldQuat = new THREE.Quaternion();
+  if (mj.pivotGroup.parent) mj.pivotGroup.parent.getWorldQuaternion(worldQuat);
+  const axis = mj.axis.clone().applyQuaternion(worldQuat).normalize();
+
+  const box = new THREE.Box3().setFromObject(mj.pivotGroup);
+  const center = box.isEmpty() ? pivot.clone() : box.getCenter(new THREE.Vector3());
+  const size = box.isEmpty() ? new THREE.Vector3(modelRadius * 0.25, modelRadius * 0.25, modelRadius * 0.25) : box.getSize(new THREE.Vector3());
+  const halfSize = size.clone().multiplyScalar(0.5);
+  const radius = Math.max(size.length() * 0.5, modelRadius * 0.14);
+  return { center, pivot, axis, radius, halfSize };
+}
+
+function refreshInteractGizmo() {
+  if (!interactGizmoGroup) return;
+  const targetId = draggingJointId.value || hoveredJointId.value;
+  if (!targetId || pinMode.value || Boolean(props.isolatedLabel)) {
+    clearGizmoGroup(interactGizmoGroup);
+    interactGizmoGroup.visible = false;
+    return;
+  }
+  const mj = managedJoints.find((m) => m.def.id === targetId);
+  if (!mj) {
+    clearGizmoGroup(interactGizmoGroup);
+    interactGizmoGroup.visible = false;
+    return;
+  }
+  const stackedChild = managedJoints.find((m) => m.def.parent_joint === mj.def.id) || null;
+  const bounds = getJointWorldBounds(mj);
+  const lo = mj.def.range[0] ?? 0;
+  const hi = mj.def.range[1] ?? 1;
+  const curVal = jointValues[mj.def.id] ?? lo;
+  const span = hi - lo || 1;
+  const progress = Math.max(0, Math.min(1, (curVal - lo) / span));
+  const clampedScale = Math.min(Math.max(bounds.radius * 0.88, modelRadius * 0.17), modelRadius * 0.42);
+  const dualFulcrum = Boolean(stackedChild && isDualBipolarFulcrum(mj.def, stackedChild.def));
+  let secondaryAxis: THREE.Vector3 | undefined;
+  let fulcrumState: [number, number] | undefined;
+  if (dualFulcrum && stackedChild) {
+    const childBounds = getJointWorldBounds(stackedChild);
+    secondaryAxis = childBounds.axis;
+    const v1 = jointValues[mj.def.id] ?? 0;
+    const v2 = jointValues[stackedChild.def.id] ?? 0;
+    const n1 = v1 >= 0 ? v1 / Math.max(mj.def.range[1], 1e-4) : -v1 / Math.max(Math.abs(mj.def.range[0]), 1e-4);
+    const n2 =
+      v2 >= 0
+        ? v2 / Math.max(stackedChild.def.range[1], 1e-4)
+        : -v2 / Math.max(Math.abs(stackedChild.def.range[0]), 1e-4);
+    fulcrumState = [n1, n2];
+  }
+  populateJointGizmo(interactGizmoGroup, {
+    kind: mj.def.kind,
+    worldCenter: bounds.center,
+    worldPivot: bounds.pivot,
+    worldAxis: bounds.axis,
+    modelCenter,
+    partHalfSize: bounds.halfSize,
+    scale: clampedScale,
+    isDragging: draggingJointId.value === targetId,
+    hasStackedSpin: Boolean(stackedChild && stackedChild.def.kind === "spin"),
+    isMomentary: isMomentaryJoint(mj.def),
+    isBipolar: isBipolarMomentary(mj.def),
+    secondaryAxis,
+    fulcrumState,
+    progress,
+  });
+  requestRender(2);
+}
+
+const activeAffordance = computed(() => {
+  if (props.isolatedLabel) return null;
+  const id = draggingJointId.value || hoveredJointId.value;
+  if (!id) return null;
+  const j = joints.value.find((x) => x.id === id);
+  if (!j) return null;
+  const stackedChild = joints.value.find((x) => x.parent_joint === j.id) || null;
+  if (stackedChild && isDualBipolarFulcrum(j, stackedChild)) {
+    const v1 = jointValues[j.id] ?? 0;
+    const v2 = jointValues[stackedChild.id] ?? 0;
+    const xVal = /[_-]x$/i.test(stackedChild.id) ? v2 : /[_-]x$/i.test(j.id) ? v1 : v2;
+    const yVal = /[_-]y$/i.test(j.id) ? v1 : /[_-]y$/i.test(stackedChild.id) ? v2 : v1;
+    const dirs: string[] = [];
+    if (yVal > 2.0) dirs.push("UP");
+    else if (yVal < -2.0) dirs.push("DOWN");
+    if (xVal < -2.0) dirs.push("LEFT");
+    else if (xVal > 2.0) dirs.push("RIGHT");
+    const cleanBase = j.id.replace(/^tilt_/i, "").replace(/[_-][xy]$/i, "");
+    const title = /^dpad$/i.test(cleanBase) ? "D-Pad" : humanizeLabel(cleanBase || j.id);
+    return {
+      title,
+      verb: describeJointVerb(j, stackedChild),
+      valueText: dirs.length > 0 ? dirs.join("-") : "4-Way",
+    };
+  }
+  const val = jointValues[j.id] ?? j.range[0] ?? 0;
+  let valueText = formatJointVal(j, val);
+  if (recordingActive.value && /rec|reel|tape/i.test(j.id)) valueText = `REC ● ${valueText}`;
+  else if (runningTriggers.has(j.id)) valueText = `▶ ${valueText}`;
+  return {
+    title: humanizeLabel(j.id),
+    verb: describeJointVerb(j, stackedChild),
+    valueText,
+  };
+});
+
+const canvasCursorClass = computed(() => {
+  if (pinMode.value || measuring.value) return "cursor-pointer";
+  if (draggingJointId.value) return "cursor-grabbing";
+  if (hoveredJointId.value) {
+    const j = joints.value.find((x) => x.id === hoveredJointId.value);
+    if (j && isMomentaryJoint(j) && !isBipolarMomentary(j)) return "cursor-pointer";
+    return "cursor-grab";
+  }
+  return "";
+});
+
+function hoverJointById(id: string | null) {
+  if (hoveredJointId.value === id) return;
+  hoveredJointId.value = id;
+  refreshInteractGizmo();
+  applyMaterialState();
+}
+
+/**
+ * Generic physical cause-and-effect reactions when a user directly presses buttons/keys/pushers
+ * (augments declarative `driven_by` with natural transport & chronograph state transitions).
+ */
+function fireTransportReactions(driverDef: BlueprintJoint) {
+  // Declarative BlueDraft v0.5 `[sim]` blueprints drive their own state transitions cleanly!
+  if (simEngine) return;
+  const id = driverDef.id.toLowerCase();
+  const mainSpin =
+    joints.value.find((j) => /tape_reel|reel|platter/i.test(j.id) && j.kind === "spin") ||
+    joints.value.find((j) => /sweep_chrono|chrono_hand/i.test(j.id) && j.kind === "spin");
+
+  if (/press_rec|^rec\b/i.test(id)) {
+    recordingActive.value = true;
+    if (mainSpin) runningTriggers.add(mainSpin.id);
+    applyMaterialState();
+    requestRender(6);
+  } else if (/press_play|^play\b/i.test(id)) {
+    recordingActive.value = false;
+    if (mainSpin) runningTriggers.add(mainSpin.id);
+    applyMaterialState();
+    requestRender(6);
+  } else if (/press_stop|^stop\b/i.test(id)) {
+    recordingActive.value = false;
+    if (mainSpin) runningTriggers.delete(mainSpin.id);
+    for (const j of joints.value) {
+      if (j.motion_profile === "continuous" && /reel|sweep/i.test(j.id)) runningTriggers.delete(j.id);
+    }
+    applyMaterialState();
+    requestRender(4);
+  } else if (/pusher_start|start/i.test(id) && mainSpin) {
+    // Chronograph Start/Stop toggle on single Start pusher
+    if (runningTriggers.has(mainSpin.id)) runningTriggers.delete(mainSpin.id);
+    else runningTriggers.add(mainSpin.id);
+    requestRender(6);
+  } else if (/pusher_reset|reset/i.test(id)) {
+    // Chronograph Flyback Zero-Reset!
+    tactileAudio.playFlybackSnap();
+    for (const j of joints.value) {
+      if (j.motion_profile === "flyback" || /sweep_chrono|subdial_min|subdial_hr/i.test(j.id)) {
+        runningTriggers.delete(j.id);
+        smoothJointTargets.set(j.id, { target: j.range[0] ?? 0, snapSound: false });
+      }
+    }
+    requestRender(6);
+  }
+}
+
+function tapJointById(id: string) {
+  const j = joints.value.find((x) => x.id === id);
+  if (!j) return;
+  playingDemo.value = false;
+  if (isMomentaryJoint(j) && !isBipolarMomentary(j)) {
+    tactileAudio.playSwitchClick(/key|rec|play|stop/i.test(j.id));
+    triggerMomentaryJoint(j);
+    fireTransportReactions(j);
+  } else if (isBipolarMomentary(j)) {
+    // Quick nudge tilt forward then spring back
+    tactileAudio.playSwitchClick(false);
+    jointValues[j.id] = j.range[1];
+    smoothJointTargets.set(j.id, { target: 0, snapSound: false });
+    applyKinematics();
+  } else if (j.kind === "spin" && Math.abs(j.range[1] - j.range[0]) >= 300) {
+    // Give wheel/rotor a fun tactile flick spin!
+    tactileAudio.playRatchetTick(1.0);
+    spinInertia.set(j.id, { velDegPerSec: 260 });
+    requestRender(6);
+  } else {
+    // Smooth tap-toggle between closed (range[0]) and open (range[1])!
+    const [lo, hi] = j.range;
+    const cur = jointValues[j.id] ?? lo;
+    const mid = (lo + hi) * 0.5;
+    const goOpen = Math.abs(cur - lo) <= Math.abs(cur - hi) || cur < mid;
+    const target = goOpen ? hi : lo;
+    tactileAudio.playDetentSnap(!goOpen);
+    smoothJointTargets.set(j.id, { target, snapSound: true });
+    requestRender(6);
+  }
+}
+
+function maybePlayStepTick(j: BlueprintJoint, val: number) {
+  const bucketSize = isAngularJoint(j) ? 22 : Math.max(Math.abs(j.range[1] - j.range[0]) / 10, 0.4);
+  const bucket = Math.floor(val / bucketSize);
+  const prev = lastTickBucket.get(j.id);
+  if (prev !== undefined && prev !== bucket) {
+    tactileAudio.playRatchetTick(j.kind === "screw" ? 0.75 : 1.0);
+  }
+  lastTickBucket.set(j.id, bucket);
+}
+
+function playSequence(seq: BlueprintSequence) {
+  if (playingDemo.value && activeSequenceId.value === seq.id) {
+    playingDemo.value = false;
+    return;
+  }
+  resetAllJoints();
+  activeSequenceId.value = seq.id;
+  demoClock = 0;
+  if (seq.camera) setCameraPreset(seq.camera);
+  playingDemo.value = true;
+  requestRender(6);
+}
+
+function togglePlayDemo() {
+  if (playingDemo.value) {
+    playingDemo.value = false;
+    return;
+  }
+  const seqs = availableSequences.value;
+  if (seqs.length > 0 && !activeSequenceId.value) {
+    playSequence(seqs[0]);
+    return;
+  }
+  demoClock = 0;
+  playingDemo.value = true;
+  requestRender(6);
+}
+
+function propagateDrivenJoints(changedDriverId: string) {
+  driveJoints(changedDriverId, joints.value, jointValues, prevDriverPressed, runningTriggers, requestRender);
+}
+
+function triggerMomentaryJoint(j: BlueprintJoint) {
+  playingDemo.value = false;
+  activePulses.set(j.id, {
+    startMs: performance.now(),
+    durationMs: Math.max(220, Math.min(450, (j.duration_s || 0.3) * 1000)),
+    lo: j.range[0] ?? 0,
+    hi: j.range[1] ?? 1,
+    firedEdge: false,
+  });
+  requestRender(6);
+}
+
+function onJointSlider(id: string, val: number) {
+  playingDemo.value = false;
+  jointValues[id] = val;
+  propagateDrivenJoints(id);
+  applyKinematics();
+}
+
+function togglePinMode() {
+  clearMeasure();
+  pinMode.value = !pinMode.value;
+  if (pinMode.value) {
+    showPins.value = true;
+    activeSheet.value = null;
+  } else {
+    pendingPin.value = null;
+  }
+}
+
+function submitPin() {
+  if (!pendingPin.value || !pendingNote.value.trim()) return;
+  emit("create-pin", {
+    part: pendingPin.value.part,
+    point: pendingPin.value.point,
+    normal: pendingPin.value.normal,
+    note: pendingNote.value.trim(),
+    severity: pendingSeverity.value,
+  });
+  pendingPin.value = null;
+  pendingNote.value = "";
+  pinMode.value = false;
+}
+
+function globMatches(pattern: string, text: string): boolean {
+  const escaped = pattern
+    .toLowerCase()
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*/g, ".*");
+  return new RegExp(`^${escaped}$`).test(text.toLowerCase());
+}
+
+function resolvePartForMesh(meshName: string, obj?: THREE.Object3D): { partId: string; role: string; explodeVec: THREE.Vector3 } {
+  const parts = props.blueprint?.parts || [];
+  const lower = meshName.toLowerCase();
+  const hasPrefix = lower.includes("__");
+  const prefix = hasPrefix ? lower.split("__")[0] : "";
+  const leafName = hasPrefix ? lower.split("__").pop() || lower : lower;
+
+  const exactInstance = parts.find(p=>p.instance_path?.split("/").join("__").toLowerCase()===lower);
+  const matchesPart = (p: (typeof parts)[number]) =>
+    p.id.toLowerCase() === lower ||
+    p.id.toLowerCase() === leafName ||
+    (p.mesh_patterns || []).some((pat) => globMatches(pat, lower) || globMatches(pat, leafName));
+
+  // 1. Prefer concrete leaf parts over expanded Russian-Doll container proxies
+  let matched = exactInstance || parts.find((p) => p.detail_level !== "expanded" && matchesPart(p));
+
+  // 2. Fallback: match Russian-Doll sub-assembly prefix (`mainboard_pcb__U1`, `cartridge_module__...`)
+  //    or ancestor node names (`sub_mainboard_pcb`, `mainboard_pcb__ecad_root`) for ECAD / multi-mesh sub-assemblies!
+  if (!matched) {
+    const ancestorTokens: string[] = [];
+    if (prefix) ancestorTokens.push(prefix);
+    let cur = obj?.parent || null;
+    while (cur) {
+      const n = (cur.name || "").toLowerCase();
+      if (n) {
+        ancestorTokens.push(n);
+        if (n.includes("__")) ancestorTokens.push(n.split("__")[0]);
+        if (n.startsWith("sub_")) ancestorTokens.push(n.slice(4));
+      }
+      cur = cur.parent;
+    }
+    for (const tok of ancestorTokens) {
+      matched = parts.find((p) => p.id.toLowerCase() === tok);
+      if (matched) break;
+    }
+  }
+
+  // 3. Last fallback: pattern match including expanded container parts
+  if (!matched) {
+    matched = parts.find((p) => matchesPart(p));
+  }
+
+  if (matched) {
+    const ev = matched.explode_vec || [0, 0, 0];
+    return {
+      partId: matched.id,
+      role: matched.role || "interior_component",
+      explodeVec: new THREE.Vector3(ev[0], ev[1], ev[2]),
+    };
+  }
+  return { partId: leafName, role: "interior_component", explodeVec: new THREE.Vector3(0, 0, 0) };
+}
+
+
+function updateBackdropBackground() {
+  if (!scene) return;
+  const stops: Record<StudioBackdrop, [string, string, string]> = {
+    midnight: ["#32363e", "#22262e", "#171a20"],
+    studio: ["#47505e", "#2b313c", "#1d2129"],
+    paper: ["#fafaf8", "#e9e8e6", "#d8d6d4"],
+    blueprint: ["#0f3470", "#08204a", "#04112b"],
+  };
+  const [c0, c1, c2] = stops[backdrop.value] || stops.midnight;
+  if (backdropBgTexture) {
+    backdropBgTexture.dispose();
+    backdropBgTexture = null;
+  }
+  const cnv = document.createElement("canvas");
+  cnv.width = 256;
+  cnv.height = 256;
+  const ctx = cnv.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createRadialGradient(128, 106, 8, 128, 128, 178);
+    grad.addColorStop(0, c0);
+    grad.addColorStop(0.62, c1);
+    grad.addColorStop(1, c2);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    if (backdrop.value === "blueprint") {
+      // Subtle cyanotype technical graph-paper texture in the studio backdrop
+      ctx.strokeStyle = "rgba(120, 195, 255, 0.09)";
+      ctx.lineWidth = 1;
+      for (let g = 0; g <= 256; g += 16) {
+        ctx.beginPath();
+        ctx.moveTo(g + 0.5, 0);
+        ctx.lineTo(g + 0.5, 256);
+        ctx.moveTo(0, g + 0.5);
+        ctx.lineTo(256, g + 0.5);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "rgba(145, 215, 255, 0.16)";
+      for (let g = 0; g <= 256; g += 64) {
+        ctx.beginPath();
+        ctx.moveTo(g + 0.5, 0);
+        ctx.lineTo(g + 0.5, 256);
+        ctx.moveTo(0, g + 0.5);
+        ctx.lineTo(256, g + 0.5);
+        ctx.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(cnv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    backdropBgTexture = tex;
+    scene.background = tex;
+  } else {
+    scene.background = new THREE.Color(c1);
+  }
+}
+
+function updateGridTheme() {
+  if (!scene) return;
+  updateBackdropBackground();
+  if (groundGrid) {
+    scene.remove(groundGrid);
+    groundGrid.geometry.dispose();
+    groundGrid = null;
+  }
+  const gridSize = Math.max(modelRadius * 5.0, 0.1);
+  const c1 =
+    backdrop.value === "blueprint"
+      ? 0x5bb2ff
+      : backdrop.value === "paper"
+        ? 0x94a3b8
+        : backdrop.value === "studio"
+          ? 0x525d6e
+          : 0x1e3a5f;
+  const c2 =
+    backdrop.value === "blueprint"
+      ? 0x1c4f94
+      : backdrop.value === "paper"
+        ? 0xcbd5e1
+        : backdrop.value === "studio"
+          ? 0x3b4350
+          : 0x102036;
+  groundGrid = new THREE.GridHelper(gridSize, backdrop.value === "blueprint" ? 28 : 20, c1, c2);
+  groundGrid.position.y = (modelBox.isEmpty() ? 0 : modelBox.min.y) - modelRadius * 0.004;
+  groundGrid.visible=backdrop.value==="blueprint" || backdrop.value==="studio";
+  scene.add(groundGrid);
+}
+
+function initThree() {
+  if (renderer || !canvasEl.value || !stageWrap.value) return;
+
+  renderer = new THREE.WebGLRenderer({
+    canvas: canvasEl.value,
+    antialias: true,
+    alpha: true,
+    powerPreference: "high-performance",
+    preserveDrawingBuffer: true,
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.localClippingEnabled = true;
+  renderer.toneMapping = THREE.AgXToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  renderer.shadowMap.enabled = false;
+
+  scene = new THREE.Scene();
+  updateBackdropBackground();
+
+  // 360° Seamless Procedural Softbox Light-Tent PMREM (zero black reflection holes!)
+  envTexture = createStudioLightTentEnv(renderer);
+  scene.environment = envTexture;
+  scene.environmentIntensity = 1.26;
+
+  const w = stageWrap.value.clientWidth || 800;
+  const h = stageWrap.value.clientHeight || 560;
+  camera = new THREE.PerspectiveCamera(36, w / h, 0.001, 50);
+  camera.position.set(0.08, 0.06, 0.11);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.addEventListener("change", () => {
+    syncStudioLighting();
+    if (opticalViewfinder && simEngine && mountedDisplays.length > 0 && !opticalViewfinder.galleryOpen) {
+      const env = simEngine.buildEnv(jointValues);
+      const runtime = buildDisplayRuntimeContext();
+      for (const d of mountedDisplays) {
+        if ((d.spec.widgets || []).some((w) => w.kind === "viewfinder_sim")) {
+          renderLiveDisplay(d, env, simEngine.clockSec, true, runtime);
+        }
+      }
+    }
+    requestRender(2);
+  });
+  controls.addEventListener("start", () => requestRender(6));
+  controls.addEventListener("end", () => requestRender(48));
+
+  studioLightRig = createStudioLightRig(scene);
+  syncStudioLighting();
+
+  modelContainer = new THREE.Group();
+  modelContainer.name = "bluedraft_model_container";
+  scene.add(modelContainer);
+
+  comGroup = new THREE.Group();
+  comGroup.name = "bluedraft_com_gizmo";
+  comGroup.visible = false;
+  scene.add(comGroup);
+
+  interactGizmoGroup = new THREE.Group();
+  interactGizmoGroup.name = "bluedraft_interact_gizmo";
+  interactGizmoGroup.visible = false;
+  scene.add(interactGizmoGroup);
+
+  explodeLeaderGroup = new THREE.Group();
+  explodeLeaderGroup.name = "bluedraft_explode_leaders";
+  explodeLeaderGroup.visible = false;
+  scene.add(explodeLeaderGroup);
+
+  const planeGeo = new THREE.PlaneGeometry(1, 1);
+  const planeMat = new THREE.MeshBasicMaterial({
+    color: 0xfbbf24,
+    transparent: true,
+    opacity: 0.12,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  sectionHelper = new THREE.Mesh(planeGeo, planeMat);
+  sectionHelper.visible = false;
+  scene.add(sectionHelper);
+
+  handleResize();
+  resizeObserver = new ResizeObserver(() => handleResize());
+  resizeObserver.observe(stageWrap.value);
+  requestRender(4);
+}
+
+function applyCompareViewOffset(w: number, h: number) {
+  if (!camera) return;
+  if (props.compareConcept && conceptRefUrl.value && !showPre3DBoard.value) {
+    if (w > 960) {
+      // Desktop: left 44% is Concept pane -> center 3D inside right 56%
+      camera.setViewOffset(w, h, -w * 0.22, 0, w, h);
+    } else {
+      // Mobile: top 42% is Concept pane -> center 3D inside bottom 58%
+      camera.setViewOffset(w, h, 0, -h * 0.21, w, h);
+    }
+  } else {
+    camera.clearViewOffset();
+  }
+}
+
+function handleResize() {
+  if (!renderer || !camera || !stageWrap.value) return;
+  const w = Math.max(stageWrap.value.clientWidth, 1);
+  const h = Math.max(stageWrap.value.clientHeight, 1);
+  if(w<=1 || h<=1)return;
+  const oldAspect=camera.aspect;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  applyCompareViewOffset(w, h);
+  camera.updateProjectionMatrix();
+  if(controls && meshCount.value && !focusedDisplayId.value && !props.compareConcept &&
+      Math.abs(Math.log(camera.aspect/oldAspect))>.18)frameVisibleParts();
+  requestRender(3);
+}
+
+
+function disposeScreenSubsystems() {
+  screenSubsystemToken++;
+  if (opticalViewfinder) {
+    opticalViewfinder.dispose();
+    opticalViewfinder = null;
+  }
+  if (liveAudioEngine) {
+    liveAudioEngine.dispose();
+    liveAudioEngine = null;
+  }
+  for (const fw of firmwareHosts.values()) fw.dispose();
+  firmwareHosts.clear();
+  activeHardwareKeys.clear();
+  prevGamepadButtons.clear();
+  mountedDisplayList.value = [];
+  focusedDisplayId.value = null;
+  webcamActive.value = false;
+  micActive.value = false;
+  micRecording.value = false;
+  audioPlaying.value = false;
+  audioOsPage.value = "tape";
+  audioPreset.value = "rhodes";
+  vfSceneId.value = "kyoto";
+  vfFilmSim.value = "STD";
+  vfPeaking.value = "red";
+  vfZebra.value = false;
+  photoCount.value = 0;
+  galleryOpen.value = false;
+}
+
+interface CachedParsedModel {
+  key: string;
+  root: THREE.Object3D;
+  managedMeshes: ManagedMesh[];
+  managedJoints: ManagedJoint[];
+  bpToWorld: number;
+  totalTris: number;
+  modelBox: THREE.Box3;
+  modelCenter: THREE.Vector3;
+  modelRadius: number;
+  explodeGuideIndices: number[];
+  explodedLayeredBox: THREE.Box3;
+  explodedRawBox: THREE.Box3;
+  mountedDisplays: MountedDisplay[];
+  mountedDisplayList: Array<{ id: string; label: string; hasViewfinder: boolean; hasAudio: boolean }>;
+  simEngine: MechatronicsSim | null;
+  opticalViewfinder: OpticalViewfinder | null;
+  liveAudioEngine: LiveAudioTapeEngine | null;
+  firmwareHosts: Map<string, FirmwareInstance>;
+  simContinuousTick: boolean;
+}
+const parsedModelCache = new Map<string, CachedParsedModel>();
+const MAX_PARSED_CACHE = 4;
+let activeCachedModelKey: string | null = null;
+
+function disposeCachedEntry(entry: CachedParsedModel) {
+  for (const d of entry.mountedDisplays) disposeMountedDisplay(d);
+  entry.mountedDisplays = [];
+  for (const fw of entry.firmwareHosts.values()) fw.dispose();
+  entry.firmwareHosts.clear();
+  if (entry.opticalViewfinder) {
+    entry.opticalViewfinder.dispose();
+    entry.opticalViewfinder = null;
+  }
+  if (entry.liveAudioEngine) {
+    entry.liveAudioEngine.dispose();
+    entry.liveAudioEngine = null;
+  }
+  const disposedTex = new Set<THREE.Texture>();
+  const disposedMats = new Set<THREE.Material>();
+  for (const mm of entry.managedMeshes) {
+    mm.mesh.geometry?.dispose();
+    for (const m of mm.clonedMaterials) {
+      if (!disposedMats.has(m)) {
+        disposedMats.add(m);
+        disposeMaterialAndTextures(m, disposedTex);
+      }
+    }
+    for (const m of mm.originalMaterials) {
+      if (!disposedMats.has(m)) {
+        disposedMats.add(m);
+        disposeMaterialAndTextures(m, disposedTex);
+      }
+    }
+  }
+}
+
+function disposeModel(preserveIfCached = true) {
+  tactileAudio.stopAllLoops();
+  simIndicatorMap.clear();
+  simVariantMap.clear();
+  activeHardwareKeys.clear();
+  prevGamepadButtons.clear();
+  clearExplodeLeaderLines();
+  simVarsRevision.value++;
+
+  const keepEntry =
+    preserveIfCached && activeCachedModelKey !== null
+      ? parsedModelCache.get(activeCachedModelKey) || null
+      : null;
+
+  if (keepEntry) {
+    // Park GPU-warm scene + live displays + OpticalViewfinder + WebAudio without destroying shaders or textures!
+    screenSubsystemToken++;
+    if (liveAudioEngine) {
+      liveAudioEngine.stopPlayback();
+      liveAudioEngine.stopMic();
+    }
+    if (opticalViewfinder) {
+      opticalViewfinder.stopWebcam();
+      opticalViewfinder.galleryOpen = false;
+    }
+    for (const fw of firmwareHosts.values()) fw.onPowerOff();
+    keepEntry.mountedDisplays = mountedDisplays;
+    keepEntry.mountedDisplayList = [...mountedDisplayList.value];
+    keepEntry.simEngine = simEngine;
+    keepEntry.opticalViewfinder = opticalViewfinder;
+    keepEntry.liveAudioEngine = liveAudioEngine;
+    keepEntry.firmwareHosts = firmwareHosts;
+    keepEntry.simContinuousTick = simContinuousTick;
+
+    mountedDisplays = [];
+    mountedDisplayList.value = [];
+    simEngine = null;
+    opticalViewfinder = null;
+    liveAudioEngine = null;
+    firmwareHosts = new Map();
+    simContinuousTick = false;
+    focusedDisplayId.value = null;
+    webcamActive.value = false;
+    micActive.value = false;
+    micRecording.value = false;
+    audioPlaying.value = false;
+    galleryOpen.value = false;
+
+    if (modelContainer) {
+      while (modelContainer.children.length > 0) {
+        modelContainer.remove(modelContainer.children[0]);
+      }
+    }
+    activeCachedModelKey = null;
+    managedMeshes = [];
+    managedJoints = [];
+    return;
+  }
+
+  for (const d of mountedDisplays) disposeMountedDisplay(d);
+  mountedDisplays = [];
+  simContinuousTick = false;
+  simEngine = null;
+  disposeScreenSubsystems();
+
+  activeCachedModelKey = null;
+  const disposedTex = new Set<THREE.Texture>();
+  const disposedMats = new Set<THREE.Material>();
+  for (const mm of managedMeshes) {
+    mm.mesh.geometry?.dispose();
+    for (const m of mm.clonedMaterials) {
+      if (!disposedMats.has(m)) {
+        disposedMats.add(m);
+        disposeMaterialAndTextures(m, disposedTex);
+      }
+    }
+    for (const m of mm.originalMaterials) {
+      if (!disposedMats.has(m)) {
+        disposedMats.add(m);
+        disposeMaterialAndTextures(m, disposedTex);
+      }
+    }
+  }
+  if (modelContainer) {
+    modelContainer.traverse((obj) => {
+      if ((obj as THREE.LineSegments).isLineSegments) {
+        (obj as THREE.LineSegments).geometry?.dispose();
+        const lm = (obj as THREE.LineSegments).material;
+        if (Array.isArray(lm)) lm.forEach((m) => m.dispose());
+        else lm?.dispose();
+      }
+    });
+    while (modelContainer.children.length > 0) {
+      modelContainer.remove(modelContainer.children[0]);
+    }
+  }
+  managedMeshes = [];
+  managedJoints = [];
+}
+
+function setupMechatronicsSim() {
+  for (const d of mountedDisplays) disposeMountedDisplay(d);
+  mountedDisplays = [];
+  simIndicatorMap.clear();
+  simContinuousTick = false;
+  simEngine = null;
+  disposeScreenSubsystems();
+
+  const simSpec = props.blueprint?.sim;
+  if (!simSpec) return;
+
+  simEngine = new MechatronicsSim(simSpec);
+  const myToken = screenSubsystemToken;
+
+  let needsViewfinder = false;
+  let needsAudio = false;
+  const list: Array<{ id: string; label: string; hasViewfinder: boolean; hasAudio: boolean }> = [];
+
+  for (const dispSpec of simSpec.displays || []) {
+    const tgtLower = dispSpec.target_part.toLowerCase();
+    const mm = managedMeshes.find(
+      (m) =>
+        m.partId.toLowerCase() === tgtLower ||
+        m.mesh.name.toLowerCase() === tgtLower ||
+        m.mesh.name.toLowerCase().endsWith("__" + tgtLower)
+    );
+    if (!mm) continue;
+    const mounted = mountLiveDisplay(dispSpec, mm.mesh, bpToWorld);
+    mountedDisplays.push(mounted);
+
+    const hasVf = (dispSpec.widgets || []).some((w) => w.kind === "viewfinder_sim" || w.kind === "photo_gallery");
+    const hasAu = (dispSpec.widgets || []).some(
+      (w) => w.kind === "waveform" || w.kind === "vu_meter" || w.kind === "spectrum_fft" || w.kind === "oscilloscope"
+    );
+    if (hasVf) needsViewfinder = true;
+    if (hasAu) needsAudio = true;
+    list.push({
+      id: dispSpec.id,
+      label: humanizeLabel(dispSpec.id),
+      hasViewfinder: hasVf,
+      hasAudio: hasAu,
+    });
+  }
+  mountedDisplayList.value = list;
+
+  // Lazy-load heavy optical viewfinder / live audio chunks ONLY when this asset uses them!
+  // Defer OpticalViewfinder instantiation by 1 paint frame so the 3D body renders immediately at 60fps!
+  if (needsViewfinder) {
+    import("@bluedraft/viewer/opticalViewfinder.ts").then(({ OpticalViewfinder }) => {
+      if (myToken !== screenSubsystemToken) return;
+      requestAnimationFrame(() => {
+        if (myToken !== screenSubsystemToken) return;
+        opticalViewfinder = new OpticalViewfinder();
+        stepMechatronicsSim(0, true);
+        requestRender(4);
+      });
+    });
+  }
+  if (needsAudio) {
+    import("@bluedraft/simulation/liveAudioEngine.ts").then(({ LiveAudioTapeEngine }) => {
+      if (myToken !== screenSubsystemToken) return;
+      liveAudioEngine = new LiveAudioTapeEngine();
+      liveAudioEngine.setMuted(!soundEnabled.value);
+      stepMechatronicsSim(0, true);
+      requestRender(4);
+    });
+  }
+
+  // Lazy-load project-local display firmware modules ONLY when declared via `display.firmware`!
+  const firmwareDisplays = (simSpec.displays || []).filter((d) => Boolean(d.firmware));
+  if (firmwareDisplays.length > 0 && props.projectId) {
+    const pid = props.projectId;
+    import("../utils/firmwareHost").then(({ FirmwareInstance }) => {
+      if (myToken !== screenSubsystemToken) return;
+      for (const dispSpec of firmwareDisplays) {
+        const inst = new FirmwareInstance(dispSpec);
+        firmwareHosts.set(dispSpec.id, inst);
+        inst.load(pid).then(() => {
+          if (myToken !== screenSubsystemToken) return;
+          stepMechatronicsSim(0, true);
+          requestRender(6);
+        });
+      }
+    });
+  }
+
+  stepMechatronicsSim(0, true);
+}
+
+function stepMechatronicsSim(dt: number, forceRedraw = false): boolean {
+  if (!simEngine) {
+    simContinuousTick = false;
+    return false;
+  }
+  const res = simEngine.step(dt, joints.value, jointValues, draggingJointId.value);
+  simContinuousTick = res.needsContinuousTick;
+
+  let kinChanged = false;
+  for (const drv of res.drivenJointDeltas) {
+    const j = joints.value.find((x) => x.id === drv.jointId);
+    if (!j) continue;
+    const [lo, hi] = j.range;
+    const span = hi - lo || 360;
+    const cur = jointValues[j.id] ?? lo;
+    const next =
+      j.motion_profile === "continuous"
+        ? lo + ((((cur - lo + drv.delta) % span) + span) % span)
+        : Math.max(lo, Math.min(hi, cur + drv.delta));
+    jointValues[j.id] = next;
+    propagateDrivenJoints(j.id);
+    kinChanged = true;
+  }
+
+  let shutterFired = false;
+  for (const ev of res.audioEvents) {
+    if (ev.kind === "shutter_curtain") {
+      tactileAudio.playShutterCurtain(ev.gain);
+      shutterFired = true;
+    } else if (ev.kind === "tape_scrub") tactileAudio.playTapeScrub(ev.speedRatio ?? 1.0, ev.gain);
+    else if (ev.kind === "beep") tactileAudio.playBeep(1760, ev.gain);
+    else if (ev.kind === "chime") tactileAudio.playChime(ev.closing !== true, ev.gain);
+    else if (ev.kind === "detent_snap") tactileAudio.playDetentSnap(ev.closing !== false);
+    else if (ev.kind === "heavy_key") tactileAudio.playSwitchClick(true);
+    else if (ev.kind === "detent_tick") tactileAudio.playRatchetTick(1.0);
+    else tactileAudio.playSwitchClick(false);
+  }
+
+  // Sync declarative continuous procedural WebAudio channels (`steam_hiss`, `pump_hum`)
+  for (const ch of ["steam_hiss", "pump_hum"] as const) {
+    const lvl = soundEnabled.value ? (res.continuousAudio[ch] ?? 0) : 0;
+    tactileAudio.setContinuousLoop(ch, lvl);
+  }
+
+  // Real photo snapshot capture whenever the physical camera shutter clicks!
+  if (shutterFired && opticalViewfinder) {
+    captureCurrentViewfinderFrame();
+  }
+
+  // Sync live audio loop & HP/SPK speaker EQ with any audio transport blueprint dynamically
+  if (liveAudioEngine) {
+    const env = simEngine.buildEnv(jointValues);
+    const outVar = resolveAudioOutputVar();
+    const hpConn = outVar && env[outVar] !== undefined ? Boolean(env[outVar]) : true;
+    liveAudioEngine.setSpeakerMode(hpConn ? "HP" : "SPK");
+    const trVar = resolveAudioTransportVar();
+    const tr = String(env[trVar] ?? "").toUpperCase();
+    const tc = Number(env.timecode_s ?? 0);
+    const powered = "power_on" in env ? Boolean(env.power_on) : true;
+    const activeTr = powered && (tr === "PLAY" || tr === "REC");
+    if (audioPlaying.value !== activeTr) audioPlaying.value = activeTr;
+    if (recordingActive.value !== (powered && tr === "REC")) recordingActive.value = powered && tr === "REC";
+    const curPreset = liveAudioEngine.getPreset();
+    if (audioPreset.value !== curPreset) audioPreset.value = curPreset;
+    if (soundEnabled.value && activeTr && !liveAudioEngine.isMicActive()) {
+      const rockVal = Number(jointValues.rock_ff_rew ?? 0);
+      const rate = Math.abs(rockVal) > 0.35 ? Math.max(0.4, 1 + rockVal * 0.35) : 1.0;
+      liveAudioEngine.setPlayback(true, rate, tc);
+    } else if (!activeDrag && spinInertia.size === 0) {
+      liveAudioEngine.stopPlayback();
+    }
+  }
+
+  // Update reactive emissive LED map (active-wins merge so multi-color RGB indicators on one LED work cleanly!)
+  const mergedIndicators = new Map<string, IndicatorEvalState>();
+  for (const ind of res.indicators) {
+    const key = ind.targetPart.toLowerCase();
+    const existing = mergedIndicators.get(key);
+    if (!existing || ind.active) {
+      mergedIndicators.set(key, ind);
+    }
+  }
+  let indChanged = false;
+  for (const [key, ind] of mergedIndicators.entries()) {
+    const prev = simIndicatorMap.get(key);
+    if (
+      !prev ||
+      prev.active !== ind.active ||
+      prev.color !== ind.color ||
+      Math.abs(prev.intensity - ind.intensity) > 0.04
+    ) {
+      indChanged = true;
+    }
+    simIndicatorMap.set(key, ind);
+  }
+  if (indChanged) {
+    applyMaterialState();
+  }
+
+  // Evaluate declarative part appearance variants (`[[sim.variants]]`)
+  const simSpec = simEngine.getSpec();
+  if (simSpec.variants && simSpec.variants.length > 0) {
+    const varEnv = simEngine.buildEnv(jointValues);
+    const nextVariants = new Map<string, SimVariantSpec>();
+    for (const v of simSpec.variants) {
+      if (evalSimBool(v.when, varEnv)) {
+        nextVariants.set(v.target_part.toLowerCase(), v);
+      }
+    }
+    let varChanged = nextVariants.size !== simVariantMap.size;
+    if (!varChanged) {
+      for (const [k, v] of nextVariants.entries()) {
+        const prev = simVariantMap.get(k);
+        if (!prev || prev.id !== v.id) {
+          varChanged = true;
+          break;
+        }
+      }
+    }
+    if (varChanged) {
+      simVariantMap = nextVariants;
+      applyMaterialState();
+    }
+  }
+
+  // Tick any loaded project-local display firmware modules (100% domain-agnostic!)
+  let anyFirmwareActive = false;
+  if (firmwareHosts.size > 0) {
+    const fwEnv = simEngine.buildEnv(jointValues);
+    const outVar = resolveAudioOutputVar();
+    const hpConn = outVar && fwEnv[outVar] !== undefined ? Boolean(fwEnv[outVar]) : false;
+    const eqMode: "speaker" | "headphones" = hpConn ? "headphones" : "speaker";
+    for (const fw of firmwareHosts.values()) {
+      const powered = fw.spec.power_var ? evalSimBool(fw.spec.power_var, fwEnv) : true;
+      const gainRaw =
+        fw.spec.audio_gain_var && typeof fwEnv[fw.spec.audio_gain_var] === "number"
+          ? Number(fwEnv[fw.spec.audio_gain_var])
+          : 0.7;
+      fw.setAudioState(soundEnabled.value && powered, powered ? gainRaw : 0, eqMode);
+      if (powered && fw.isLoaded()) {
+        fw.update(dt, fwEnv, (k, val) => {
+          if (simEngine) simEngine.vars[k] = val;
+        });
+        anyFirmwareActive = true;
+      } else if (!powered) {
+        fw.onPowerOff();
+      }
+    }
+  }
+  if (anyFirmwareActive) {
+    simContinuousTick = true;
+  }
+
+  if (res.dirty || forceRedraw || anyFirmwareActive) {
+    simVarsRevision.value++;
+  }
+
+  // Update live CanvasTexture displays (passing real 3D optical viewfinder + Web Audio + Firmware hosts!)
+  const nowMs = performance.now();
+  const displayFxActive = hasActiveDisplayFx(mountedDisplays, nowMs);
+  const needsLiveRedraw =
+    forceRedraw ||
+    res.dirty ||
+    simContinuousTick ||
+    anyFirmwareActive ||
+    displayFxActive ||
+    Boolean(opticalViewfinder?.webcamActive) ||
+    Boolean(liveAudioEngine?.isMicActive() || liveAudioEngine?.isPlaying()) ||
+    Boolean(opticalViewfinder && nowMs < opticalViewfinder.afPoint.pulseUntilMs);
+  if (mountedDisplays.length > 0 && needsLiveRedraw) {
+    const env = simEngine.buildEnv(jointValues);
+    const runtime = buildDisplayRuntimeContext();
+    for (const d of mountedDisplays) {
+      renderLiveDisplay(
+        d,
+        env,
+        simEngine.clockSec,
+        forceRedraw || res.dirty || displayFxActive || anyFirmwareActive,
+        runtime
+      );
+    }
+    mirrorDisplay();
+  }
+
+  return kinChanged;
+}
+
+function finalizeLoadedRoot(root: THREE.Object3D, preserveCamera: boolean, previewOnly = false) {
+  root.updateMatrixWorld(true);
+  modelBox = new THREE.Box3().setFromObject(root);
+  const size = modelBox.getSize(new THREE.Vector3());
+  modelCenter = modelBox.getCenter(new THREE.Vector3());
+  modelRadius = Math.max(size.length() * 0.5, 0.01);
+
+  if (!previewOnly) {
+    setupJoints(root);
+  }
+  updateGridTheme();
+
+  if (camera) {
+    camera.near = Math.max(modelRadius * 0.008, 0.0002);
+    camera.far = Math.max(modelRadius * 120, 10);
+    camera.updateProjectionMatrix();
+  }
+
+  for (const mm of managedMeshes) {
+    mm.baseLocalPos.copy(mm.mesh.position);
+  }
+
+  // Precompute orthogonal non-overlapping Layered Teardown offsets on assembled world boxes!
+  root.updateMatrixWorld(true);
+  const explodeInputs = managedMeshes.map((mm, idx) => ({
+    index: idx,
+    meshName: mm.mesh.name || mm.partId,
+    partId: mm.partId,
+    role: mm.role,
+    rawExplodeVec: mm.explodeVec,
+    worldBox: new THREE.Box3().setFromObject(mm.mesh),
+  }));
+  const computedExplode = computeLayeredExplodeVectors(explodeInputs, {
+    bpToWorld,
+    modelBox,
+    modelRadius,
+  });
+  const layeredBox = new THREE.Box3();
+  const rawBox = new THREE.Box3();
+  for (let i = 0; i < managedMeshes.length; i++) {
+    managedMeshes[i].layeredExplodeWorld = computedExplode.layeredWorldOffsets[i];
+    managedMeshes[i].rawExplodeWorld = computedExplode.rawWorldOffsets[i];
+    const baseB = explodeInputs[i].worldBox;
+    if (!baseB.isEmpty()) {
+      layeredBox.union(baseB.clone().translate(computedExplode.layeredWorldOffsets[i]));
+      rawBox.union(baseB.clone().translate(computedExplode.rawWorldOffsets[i]));
+    }
+  }
+  explodedLayeredBox = layeredBox.isEmpty() ? modelBox.clone() : layeredBox;
+  explodedRawBox = rawBox.isEmpty() ? modelBox.clone() : rawBox;
+  explodeGuideIndices = computedExplode.guideMeshIndices;
+
+  if (!previewOnly) {
+    setupMechatronicsSim();
+    rebuildComGizmo();
+    applyMaterialState();
+    applyKinematics();
+  }
+
+  if (!preserveCamera || !hasFramedOnce) {
+    setCameraPreset("hero");
+    hasFramedOnce = true;
+  }
+  requestRender(6);
+}
+
+function buildBlueprintBlockout(bp: SolvedBlueprint, preserveCamera: boolean, previewOnly = false) {
+  if (!scene || !modelContainer) return;
+  disposeModel(false);
+  for (const entry of parsedModelCache.values()) {
+    disposeCachedEntry(entry);
+  }
+  parsedModelCache.clear();
+  glbBufferCache.clear();
+  isBlockoutMode.value = true;
+  const { root, bpToWorld: scale, totalTris, meshes } = createBlockout(bp);
+  bpToWorld = scale;
+  for (const mesh of meshes) managedMeshes.push(mesh);
+  modelContainer.add(root);
+  meshCount.value = managedMeshes.length;
+  triCount.value = Math.round(totalTris);
+  finalizeLoadedRoot(root, preserveCamera, previewOnly);
+}
+
+const sharedGltfLoader = new GLTFLoader();
+const glbBufferCache = new Map<string, ArrayBuffer>();
+const MAX_GLB_CACHE = 8;
+let glbLoadSeq = 0;
+let glbFetchAbort: AbortController | null = null;
+let prefetchAbort: AbortController | null = null;
+
+function abortBackgroundPrefetch() {
+  if (prefetchAbort) {
+    prefetchAbort.abort();
+    prefetchAbort = null;
+  }
+}
+
+async function prefetchGlbUrls(urls: string[]) {
+  abortBackgroundPrefetch();
+  const ac = new AbortController();
+  prefetchAbort = ac;
+  for (const url of urls) {
+    if (ac.signal.aborted) break;
+    if (glbBufferCache.has(url) || loading.value) continue;
+    try {
+      const res = await fetch(url, { signal: ac.signal });
+      if (!res.ok || ac.signal.aborted) continue;
+      const buf = await res.arrayBuffer();
+      if (!ac.signal.aborted) putGlbCache(url, buf);
+    } catch {
+      if (ac.signal.aborted) break;
+    }
+  }
+  if (prefetchAbort === ac) prefetchAbort = null;
+}
+
+function putGlbCache(url: string, buf: ArrayBuffer) {
+  if (glbBufferCache.has(url)) glbBufferCache.delete(url);
+  glbBufferCache.set(url, buf);
+  while (glbBufferCache.size > MAX_GLB_CACHE) {
+    const oldest = glbBufferCache.keys().next().value;
+    if (oldest) glbBufferCache.delete(oldest);
+  }
+}
+
+function nextPaintFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
+async function fetchGlbWithProgress(url: string, signal: AbortSignal): Promise<ArrayBuffer> {
+  const cached = glbBufferCache.get(url);
+  if (cached) {
+    // Refresh LRU order
+    glbBufferCache.delete(url);
+    glbBufferCache.set(url, cached);
+    return cached;
+  }
+
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status} loading ${url}`);
+
+  const totalBytes = Number(res.headers.get("content-length") || 0);
+  if (!res.body) {
+    const buf = await res.arrayBuffer();
+    putGlbCache(url, buf);
+    return buf;
+  }
+
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let loaded = 0;
+  let lastUiUpdate = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      chunks.push(value);
+      loaded += value.byteLength;
+      const now = performance.now();
+      if (now - lastUiUpdate > 55) {
+        lastUiUpdate = now;
+        if (totalBytes > 0) {
+          const pct = Math.min(99, Math.round((loaded / totalBytes) * 100));
+          loadProgressPct.value = pct;
+          loadStatusText.value = `Streaming 3D · ${(loaded / 1048576).toFixed(2)} / ${(totalBytes / 1048576).toFixed(2)} MB`;
+        } else {
+          loadStatusText.value = `Streaming 3D · ${(loaded / 1048576).toFixed(2)} MB`;
+        }
+      }
+    }
+  }
+
+  const combined = new Uint8Array(loaded);
+  let offset = 0;
+  for (const ch of chunks) {
+    combined.set(ch, offset);
+    offset += ch.byteLength;
+  }
+  const buf = combined.buffer;
+  putGlbCache(url, buf);
+  return buf;
+}
+
+async function syncStageContent() {
+  const needs3D = Boolean(props.glbUrl) || Boolean(props.blueprint && props.blueprint.parts.length > 0);
+  if (!needs3D) {
+    if (glbFetchAbort) {
+      glbFetchAbort.abort();
+      glbFetchAbort = null;
+    }
+    glbLoadSeq++;
+    loading.value = false;
+    loadProgressPct.value = null;
+    loadStatusText.value = "";
+    if (modelContainer) disposeModel();
+    isBlockoutMode.value = false;
+    meshCount.value = 0;
+    triCount.value = 0;
+    requestRender(1);
+    return;
+  }
+
+  if (!renderer) initThree();
+  if (!scene || !modelContainer) return;
+
+  const sameProject = props.projectId === lastLoadedProjectId && lastLoadedProjectId !== "";
+  lastLoadedProjectId = props.projectId;
+
+  if (!sameProject) {
+    stopReplay();
+    for (const k of Object.keys(jointValues)) delete jointValues[k];
+    playingDemo.value = false;
+    activeSequenceId.value = null;
+    recordingActive.value = false;
+    hoveredJointId.value = null;
+    draggingJointId.value = null;
+    activeDrag = null;
+    activePulses.clear();
+    smoothJointTargets.clear();
+    spinInertia.clear();
+    runningTriggers.clear();
+    prevDriverPressed.clear();
+    if (interactGizmoGroup) clearGizmoGroup(interactGizmoGroup);
+    inspectingStageId.value = null;
+    forceBlockout.value = false;
+    activeCallout.value = null;
+    pipDismissed.value = false;
+    cancelExplodeTween();
+    explodePct.value = 0;
+    if (activeSheet.value === "explode") activeSheet.value = null;
+    lastExplodeCamScale = 1.0;
+    lastExplodeTargetOffset.set(0, 0, 0);
+  }
+
+  if (forceBlockout.value && props.blueprint && props.blueprint.parts.length > 0) {
+    if (glbFetchAbort) {
+      glbFetchAbort.abort();
+      glbFetchAbort = null;
+    }
+    glbLoadSeq++;
+    loading.value = false;
+    buildBlueprintBlockout(props.blueprint, sameProject);
+  } else if (props.glbUrl) {
+    await loadGlb(props.glbUrl, sameProject);
+  } else if (props.blueprint && props.blueprint.parts.length > 0) {
+    buildBlueprintBlockout(props.blueprint, sameProject);
+  }
+}
+
+async function loadGlb(url: string, preserveCamera: boolean) {
+  if (!scene || !modelContainer) return;
+  abortBackgroundPrefetch();
+  const seq = ++glbLoadSeq;
+  if (glbFetchAbort) {
+    glbFetchAbort.abort();
+    glbFetchAbort = null;
+  }
+
+  const parsedKey = `${url}|${props.blueprint?.spec_hash || ""}|${props.blueprint?.joints?.length || 0}`;
+  const warmHit = parsedModelCache.get(parsedKey);
+  if (warmHit) {
+    // Refresh LRU order and mount GPU-warm scene + displays + viewfinder in <15ms (ZERO parse/compile/upload!)
+    parsedModelCache.delete(parsedKey);
+    parsedModelCache.set(parsedKey, warmHit);
+    disposeModel(true);
+    isBlockoutMode.value = false;
+    activeCachedModelKey = parsedKey;
+    bpToWorld = warmHit.bpToWorld;
+    managedMeshes = warmHit.managedMeshes;
+    managedJoints = warmHit.managedJoints;
+    for (const mj of managedJoints) {
+      if (jointValues[mj.def.id] === undefined) {
+        jointValues[mj.def.id] = defaultJointRestValue(mj.def);
+      }
+    }
+    for (const mj of managedJoints) {
+      if (!mj.def.driven_by) propagateDrivenJoints(mj.def.id);
+    }
+    modelContainer.add(warmHit.root);
+    meshCount.value = managedMeshes.length;
+    triCount.value = Math.round(warmHit.totalTris);
+
+    // Reuse cached bounds (skip 50k-vertex Box3.setFromObject CPU scan!)
+    modelBox = warmHit.modelBox.clone();
+    modelCenter = warmHit.modelCenter.clone();
+    modelRadius = warmHit.modelRadius;
+    explodeGuideIndices = warmHit.explodeGuideIndices || [];
+    explodedLayeredBox = warmHit.explodedLayeredBox ? warmHit.explodedLayeredBox.clone() : modelBox.clone();
+    explodedRawBox = warmHit.explodedRawBox ? warmHit.explodedRawBox.clone() : modelBox.clone();
+    updateGridTheme();
+    if (camera) {
+      camera.near = Math.max(modelRadius * 0.008, 0.0002);
+      camera.far = Math.max(modelRadius * 120, 10);
+      camera.updateProjectionMatrix();
+    }
+
+    if (warmHit.simEngine || warmHit.mountedDisplays.length > 0) {
+      mountedDisplays = warmHit.mountedDisplays;
+      mountedDisplayList.value = warmHit.mountedDisplayList;
+      simEngine = warmHit.simEngine;
+      opticalViewfinder = warmHit.opticalViewfinder;
+      liveAudioEngine = warmHit.liveAudioEngine;
+      firmwareHosts = warmHit.firmwareHosts || new Map();
+      simContinuousTick = warmHit.simContinuousTick;
+      photoCount.value = opticalViewfinder?.photos.length || 0;
+      if (opticalViewfinder) {
+        vfSceneId.value = opticalViewfinder.sceneId;
+        vfFilmSim.value = opticalViewfinder.filmSim;
+        vfPeaking.value = opticalViewfinder.peakingMode;
+        vfZebra.value = opticalViewfinder.zebraEnabled;
+      }
+      if (liveAudioEngine) {
+        liveAudioEngine.setMuted(!soundEnabled.value);
+        audioPreset.value = liveAudioEngine.getPreset();
+      }
+      stepMechatronicsSim(0, true);
+    } else if (props.blueprint?.sim) {
+      setupMechatronicsSim();
+    }
+
+    rebuildComGizmo();
+    applyMaterialState();
+    applyKinematics();
+    if (!preserveCamera || !hasFramedOnce) {
+      setCameraPreset("hero");
+      hasFramedOnce = true;
+    }
+    loading.value = false;
+    loadProgressPct.value = null;
+    loadStatusText.value = "";
+    requestRender(4);
+    return;
+  }
+
+  const isCached = glbBufferCache.has(url);
+  loading.value = true;
+  loadProgressPct.value = isCached ? 90 : 0;
+  loadStatusText.value = isCached ? "Switching 3D…" : "Streaming 3D…";
+
+  // Instant <15ms 3D CAD blockout silhouette while uncached PBR GLB streams over mobile/Tailscale!
+  let showedPreviewBlockout = false;
+  if (!isCached && !preserveCamera && props.blueprint && props.blueprint.parts.length > 0) {
+    buildBlueprintBlockout(props.blueprint, false, true);
+    showedPreviewBlockout = true;
+  }
+
+  const ac = new AbortController();
+  glbFetchAbort = ac;
+  try {
+    const rawBuf = await fetchGlbWithProgress(url, ac.signal);
+    if (seq !== glbLoadSeq) return;
+
+    loadProgressPct.value = 100;
+    loadStatusText.value = "Preparing 3D…";
+    // Yield one paint frame so the loading bar & drawer close animate smoothly before parsing!
+    await nextPaintFrame();
+    if (seq !== glbLoadSeq) return;
+
+    const gltf = await sharedGltfLoader.parseAsync(rawBuf.slice(0), "");
+    if (seq !== glbLoadSeq) return;
+
+    disposeModel(true);
+    isBlockoutMode.value = false;
+    const root = gltf.scene;
+    modelContainer.add(root);
+    root.updateMatrixWorld(true);
+
+    const tmpBox = new THREE.Box3().setFromObject(root);
+    const size = tmpBox.getSize(new THREE.Vector3());
+    const bpEnvW = props.blueprint?.envelope?.width || 0;
+    if (bpEnvW > 0 && size.x > 0) {
+      const ratio = size.x / bpEnvW;
+      if (ratio < 0.004) bpToWorld = 0.001;
+      else if (ratio < 0.04) bpToWorld = 0.01;
+      else bpToWorld = 1.0;
+    } else {
+      bpToWorld = units.value === "mm" ? 0.001 : units.value === "cm" ? 0.01 : 1.0;
+    }
+
+    const densityMap = new Map<string, number>();
+    for (const m of props.texReport?.mesh_metrics || []) {
+      densityMap.set(m.mesh_name.toLowerCase(), m.texel_density_px_per_unit);
+      if (m.blueprint_part) densityMap.set(m.blueprint_part.toLowerCase(), m.texel_density_px_per_unit);
+    }
+
+    let totalTris = 0;
+    const allMeshes: THREE.Mesh[] = [];
+    root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) allMeshes.push(obj as THREE.Mesh);
+    });
+
+    const maxAniso = renderer ? Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1) : 1;
+    const configuredTextures = new Set<THREE.Texture>();
+    for (const mesh of allMeshes) {
+      const geom = mesh.geometry;
+      if (geom.index) totalTris += geom.index.count / 3;
+      else if (geom.attributes.position) totalTris += geom.attributes.position.count / 3;
+
+      const resolved = resolvePartForMesh(mesh.name || mesh.parent?.name || "mesh", mesh);
+      const origMats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      // Enable maximum GPU anisotropic filtering (up to 16x) so oblique macro close-ups stay razor-sharp!
+      if (maxAniso > 1) {
+        for (const m of origMats) {
+          const sm = m as THREE.MeshStandardMaterial;
+          if (!sm) continue;
+          for (const tex of [sm.map, sm.normalMap, sm.roughnessMap, sm.metalnessMap, sm.aoMap, sm.emissiveMap]) {
+            if (tex && !configuredTextures.has(tex)) {
+              tex.anisotropy = maxAniso;
+              tex.needsUpdate = true;
+              configuredTextures.add(tex);
+            }
+          }
+        }
+      }
+      // Share GLB materials initially (cuts 45 -> 1 shader compile!); lazy-clone per mesh ONLY when highlighted/clipped!
+      managedMeshes.push({
+        mesh,
+        partId: resolved.partId,
+        role: resolved.role,
+        originalMaterials: origMats,
+        clonedMaterials: origMats,
+        hasCustomClone: false,
+        baseLocalPos: mesh.position.clone(),
+        explodeVec: resolved.explodeVec,
+        texelDensity:
+          densityMap.get(mesh.name.toLowerCase()) ??
+          densityMap.get(resolved.partId.toLowerCase()) ??
+          null,
+      });
+    }
+
+    meshCount.value = managedMeshes.length;
+    triCount.value = Math.round(totalTris);
+    finalizeLoadedRoot(root, preserveCamera || showedPreviewBlockout);
+
+    // Store GPU-warm scene graph + subsystems in bounded LRU cache (last 4 models) for instant repeat switching!
+    const cacheEntry: CachedParsedModel = {
+      key: parsedKey,
+      root,
+      managedMeshes,
+      managedJoints,
+      bpToWorld,
+      totalTris,
+      modelBox: modelBox.clone(),
+      modelCenter: modelCenter.clone(),
+      modelRadius,
+      explodeGuideIndices: [...explodeGuideIndices],
+      explodedLayeredBox: explodedLayeredBox.clone(),
+      explodedRawBox: explodedRawBox.clone(),
+      mountedDisplays,
+      mountedDisplayList: [...mountedDisplayList.value],
+      simEngine,
+      opticalViewfinder,
+      liveAudioEngine,
+      firmwareHosts,
+      simContinuousTick,
+    };
+    parsedModelCache.set(parsedKey, cacheEntry);
+    activeCachedModelKey = parsedKey;
+    while (parsedModelCache.size > MAX_PARSED_CACHE) {
+      const oldestKey = parsedModelCache.keys().next().value;
+      if (!oldestKey || oldestKey === activeCachedModelKey) break;
+      const evicted = parsedModelCache.get(oldestKey);
+      parsedModelCache.delete(oldestKey);
+      if (evicted) disposeCachedEntry(evicted);
+    }
+  } catch (err) {
+    if ((err as Error)?.name === "AbortError") return;
+    console.error("[Stage3D] Failed to load GLB:", err);
+  } finally {
+    if (glbFetchAbort === ac) glbFetchAbort = null;
+    if (seq === glbLoadSeq) {
+      loading.value = false;
+      loadProgressPct.value = null;
+      loadStatusText.value = "";
+    }
+  }
+}
+
+function setupJoints(root: THREE.Object3D) {
+  managedJoints = [];
+  const byId = new Map<string, ManagedJoint>();
+
+  // Topological sort so parent_joint pivots exist before child joints attach (multi-DOF support!)
+  const ordered: BlueprintJoint[] = [];
+  const visited = new Set<string>();
+  const visit = (j: BlueprintJoint) => {
+    if (visited.has(j.id)) return;
+    visited.add(j.id);
+    if (j.parent_joint) {
+      const parentDef = joints.value.find((x) => x.id === j.parent_joint);
+      if (parentDef) visit(parentDef);
+    }
+    ordered.push(j);
+  };
+  for (const j of joints.value) visit(j);
+
+  for (const j of ordered) {
+    if (jointValues[j.id] === undefined) {
+      jointValues[j.id] = defaultJointRestValue(j);
+    }
+
+    let pivotObj = root.getObjectByName("pivot_" + j.id);
+
+    if (!pivotObj) {
+      const grp = new THREE.Group();
+      grp.name = `pivot_${j.id}`;
+      grp.position.set(j.pivot[0] * bpToWorld, j.pivot[1] * bpToWorld, j.pivot[2] * bpToWorld);
+      const parentMj = j.parent_joint ? byId.get(j.parent_joint) : null;
+      if (parentMj) {
+        parentMj.pivotGroup.add(grp);
+        // Convert world pivot into parent pivot local space
+        grp.position.sub(parentMj.basePos);
+      } else {
+        root.add(grp);
+      }
+      root.updateMatrixWorld(true);
+
+      const partIdSet = new Set(j.part_ids.map((s) => s.toLowerCase()));
+      for (const mm of managedMeshes) {
+        const mLower = mm.mesh.name.toLowerCase();
+        const mLeaf = mLower.includes("__") ? mLower.split("__").pop() || mLower : mLower;
+        if (
+          partIdSet.has(mm.partId.toLowerCase()) ||
+          partIdSet.has(mLower) ||
+          partIdSet.has(mLeaf)
+        ) {
+          grp.attach(mm.mesh);
+          mm.baseLocalPos.copy(mm.mesh.position);
+        }
+      }
+      pivotObj = grp;
+    } else if (j.parent_joint) {
+      const parentMj = byId.get(j.parent_joint);
+      if (parentMj && pivotObj.parent !== parentMj.pivotGroup) {
+        parentMj.pivotGroup.attach(pivotObj);
+      }
+    }
+
+    const axisVec = new THREE.Vector3(j.axis[0], j.axis[1], j.axis[2]);
+    if (axisVec.lengthSq() < 1e-6) axisVec.set(1, 0, 0);
+    axisVec.normalize();
+
+    const mj: ManagedJoint = {
+      def: j,
+      pivotGroup: pivotObj,
+      basePos: pivotObj.position.clone(),
+      baseQuat: pivotObj.quaternion.clone(),
+      axis: axisVec,
+    };
+    managedJoints.push(mj);
+    byId.set(j.id, mj);
+  }
+  for (const j of ordered) {
+    if (!j.driven_by) propagateDrivenJoints(j.id);
+  }
+}
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-6, edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function applyKinematics() {
+  for (const mj of managedJoints) {
+    const d = mj.def;
+    const lo = d.range[0] ?? 0;
+    const hi = d.range[1] ?? 0;
+    const val = jointValues[d.id] ?? lo;
+    const span = hi - lo || 1;
+    const u = Math.max(0, Math.min(1, (val - lo) / span));
+    const kind = (d.kind || "hinge").toLowerCase();
+
+    if (kind === "hinge" || kind === "spin" || kind === "oscillate") {
+      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(val));
+      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
+      mj.pivotGroup.position.copy(mj.basePos);
+    } else if (kind === "pop_pivot") {
+      const liftAmt = (d.lift ?? 0) * smoothstep(0, 0.25, u) * bpToWorld;
+      const rotU = d.lift ? smoothstep(0.2, 1.0, u) : u;
+      const deg = lo + (hi - lo) * rotU;
+      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(deg));
+      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
+      mj.pivotGroup.position.copy(mj.basePos);
+      mj.pivotGroup.position.y += liftAmt;
+    } else if (kind === "screw") {
+      // Coupled helical rotation + axial pitch translation
+      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(val));
+      const travelBp =
+        d.pitch_per_rev != null
+          ? ((val - lo) / 360) * d.pitch_per_rev
+          : d.lift
+            ? u * d.lift
+            : 0;
+      const delta = mj.axis.clone().multiplyScalar(travelBp * bpToWorld);
+      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
+      mj.pivotGroup.position.copy(mj.basePos).add(delta);
+    } else if (kind === "bayonet") {
+      // Axial insert first (0..30%), then twist-lock (30%..100%)
+      const insertAmt = (d.lift ?? 0) * smoothstep(0, 0.3, u) * bpToWorld;
+      const twistDeg = lo + (hi - lo) * smoothstep(0.3, 1.0, u);
+      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(twistDeg));
+      const delta = mj.axis.clone().multiplyScalar(insertAmt);
+      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
+      mj.pivotGroup.position.copy(mj.basePos).add(delta);
+    } else {
+      // Pure linear slide
+      const delta = mj.axis.clone().multiplyScalar(val * bpToWorld);
+      mj.pivotGroup.position.copy(mj.basePos).add(delta);
+      mj.pivotGroup.quaternion.copy(mj.baseQuat);
+    }
+  }
+
+  const ex = explodePct.value / 100;
+  const useLayered = explodeMode.value === "layered";
+  for (const mm of managedMeshes) {
+    const baseWorldVec = useLayered
+      ? mm.layeredExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld)
+      : mm.rawExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld);
+    const offset = baseWorldVec.clone().multiplyScalar(ex);
+    if (mm.mesh.parent) {
+      const parentQuat = new THREE.Quaternion();
+      mm.mesh.parent.getWorldQuaternion(parentQuat);
+      offset.applyQuaternion(parentQuat.invert());
+    }
+    mm.mesh.position.copy(mm.baseLocalPos).add(offset);
+  }
+
+  // Sync adaptive studio lighting (tracks camera orbit + lifts internal fill during explode)
+  syncStudioLighting();
+
+  // Exact exploded bounding-box camera framing so the full assembly stays inside the HUD-free canvas band
+  if (camera && controls && hasFramedOnce) {
+    camera.updateMatrixWorld();
+    const offsetFromTarget = camera.position.clone().sub(controls.target);
+    const curDist = offsetFromTarget.length();
+    if (curDist > 1e-5) {
+      const dir = offsetFromTarget.clone().divideScalar(curDist);
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+      const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+      const hudBase = computeHudSafeBand(false);
+      const hudActive = computeHudSafeBand(ex > 1e-4);
+      const { baseBox, curBox } = getVisibleBoundsPair(ex);
+      const baseFrame = computeBoxFraming(baseBox, dir, right, camUp, hudBase);
+      const curFrame = ex > 1e-4 ? computeBoxFraming(curBox, dir, right, camUp, hudActive) : baseFrame;
+
+      const targetScale = ex > 1e-4 ? Math.max(1.0, Math.min(3.4, curFrame.dist / Math.max(baseFrame.dist, 1e-4))) : 1.0;
+      const targetOffset = ex > 1e-4 ? curFrame.target.clone().sub(baseFrame.target) : new THREE.Vector3();
+
+      const scaleRatio = targetScale / Math.max(lastExplodeCamScale, 1e-4);
+      const deltaTarget = targetOffset.clone().sub(lastExplodeTargetOffset);
+
+      if (Math.abs(scaleRatio - 1) > 1e-4 || deltaTarget.lengthSq() > 1e-10) {
+        offsetFromTarget.multiplyScalar(scaleRatio);
+        controls.target.add(deltaTarget);
+        camera.position.copy(controls.target).add(offsetFromTarget);
+        controls.update();
+        lastExplodeCamScale = targetScale;
+        lastExplodeTargetOffset.copy(targetOffset);
+      }
+    }
+  }
+
+  updateExplodeLeaderLines();
+  updateDynamicComMarker();
+  requestRender(3);
+}
+
+function clearExplodeLeaderLines() {
+  if (!explodeLeaderGroup) return;
+  while (explodeLeaderGroup.children.length > 0) {
+    const ch = explodeLeaderGroup.children[0] as THREE.Line;
+    explodeLeaderGroup.remove(ch);
+    ch.geometry?.dispose();
+    const m = ch.material;
+    if (Array.isArray(m)) m.forEach((x) => x.dispose());
+    else m?.dispose();
+  }
+  explodeLeaderGroup.visible = false;
+}
+
+/**
+ * Render crisp, understated architectural projection guide threads along each exploded layer's
+ * exact insertion vector across ALL studio modes (toggleable via Guides button).
+ */
+function updateExplodeLeaderLines() {
+  if (!explodeLeaderGroup) return;
+  const ex = explodePct.value / 100;
+  const guidesVisible = backdrop.value === "blueprint" || showExplodeGuides.value;
+  if (!guidesVisible || ex <= 0.02 || managedMeshes.length === 0) {
+    clearExplodeLeaderLines();
+    return;
+  }
+  clearExplodeLeaderLines();
+
+  const isBp = backdrop.value === "blueprint";
+  const isPaper = backdrop.value === "paper";
+  const lineColor = isBp ? 0xa5ddff : isPaper ? 0x0284c7 : 0x7dd3fc;
+  const lineOpacity = isBp ? 0.72 : isPaper ? 0.44 : 0.34;
+  const dotColor = isBp ? 0x7dd3fc : isPaper ? 0x0369a1 : 0x38bdf8;
+  const dotOpacity = isBp ? 0.9 : 0.62;
+
+  const dashMat = new THREE.LineDashedMaterial({
+    color: lineColor,
+    transparent: true,
+    opacity: lineOpacity,
+    dashSize: Math.max(modelRadius * 0.036, 0.0016),
+    gapSize: Math.max(modelRadius * 0.026, 0.0012),
+    depthWrite: false,
+  });
+  const endMat = new THREE.MeshBasicMaterial({
+    color: dotColor,
+    transparent: true,
+    opacity: dotOpacity,
+    depthWrite: false,
+  });
+  const dotGeo = new THREE.SphereGeometry(Math.max(modelRadius * 0.0072, 0.0004), 8, 8);
+
+  const useLayered = explodeMode.value === "layered";
+  const candidateIndices =
+    useLayered && explodeGuideIndices.length > 0
+      ? explodeGuideIndices
+      : managedMeshes.map((_, idx) => idx);
+  const seenParts = new Set<string>();
+
+  modelContainer?.updateMatrixWorld(true);
+  for (const idx of candidateIndices) {
+    const mm = managedMeshes[idx];
+    if (!mm || !mm.mesh.visible) continue;
+    const baseWorldVec = useLayered
+      ? mm.layeredExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld)
+      : mm.rawExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld);
+    if (baseWorldVec.lengthSq() < 1e-8) continue;
+    if (seenParts.has(mm.partId)) continue;
+    seenParts.add(mm.partId);
+
+    if (!mm.mesh.geometry.boundingBox) mm.mesh.geometry.computeBoundingBox();
+    const localCenter = new THREE.Vector3();
+    mm.mesh.geometry.boundingBox?.getCenter(localCenter);
+    const curWorld = localCenter.clone().applyMatrix4(mm.mesh.matrixWorld);
+    const deltaW = baseWorldVec.clone().multiplyScalar(ex);
+    const restWorld = curWorld.clone().sub(deltaW);
+    if (restWorld.distanceTo(curWorld) < modelRadius * 0.05) continue;
+
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([restWorld, curWorld]);
+    const line = new THREE.Line(lineGeo, dashMat.clone());
+    line.computeLineDistances();
+    explodeLeaderGroup.add(line);
+
+    const anchorDot = new THREE.Mesh(dotGeo.clone(), endMat.clone());
+    anchorDot.position.copy(restWorld);
+    explodeLeaderGroup.add(anchorDot);
+  }
+  dashMat.dispose();
+  endMat.dispose();
+  dotGeo.dispose();
+  explodeLeaderGroup.visible = explodeLeaderGroup.children.length > 0;
+}
+
+function applySectionPlane() {
+  const active = sectionAxis.value !== "off";
+  if (sectionHelper) sectionHelper.visible = active;
+  if (!active) return;
+
+  const axisIdx = sectionAxis.value === "x" ? 0 : sectionAxis.value === "y" ? 1 : 2;
+  const minW = modelBox.isEmpty() ? -0.03 : modelBox.min.getComponent(axisIdx);
+  const maxW = modelBox.isEmpty() ? 0.03 : modelBox.max.getComponent(axisIdx);
+  const t = (sectionPos.value + 100) / 200;
+  const worldCoord = minW + t * (maxW - minW);
+
+  const normal = new THREE.Vector3(
+    sectionAxis.value === "x" ? -1 : 0,
+    sectionAxis.value === "y" ? -1 : 0,
+    sectionAxis.value === "z" ? -1 : 0
+  );
+  if (sectionFlip.value) normal.negate();
+
+  const planePoint = modelCenter.clone();
+  planePoint.setComponent(axisIdx, worldCoord);
+  clipPlane.setFromNormalAndCoplanarPoint(normal, planePoint);
+
+  if (sectionHelper) {
+    const span = Math.max(modelRadius * 2.4, 0.05);
+    sectionHelper.scale.set(span, span, 1);
+    sectionHelper.position.copy(planePoint);
+    sectionHelper.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+  }
+}
+
+function applyMaterialState() {
+  applySectionPlane();
+
+  const activeClip = sectionAxis.value !== "off";
+  const densities = managedMeshes.map((m) => m.texelDensity).filter((v): v is number => v !== null);
+  const medianTd = densities.length
+    ? [...densities].sort((a, b) => a - b)[Math.floor(densities.length / 2)]
+    : 6.5;
+
+  for (const mm of managedMeshes) {
+    const isHidden = props.hiddenParts.has(mm.partId) || props.hiddenParts.has(mm.mesh.name);
+    mm.mesh.visible = !isHidden;
+
+    const shellLike = isShellLike(mm.role, mm.partId);
+    const shouldClip = activeClip && (sectionScope.value === "all" || shellLike);
+    const isSelected = props.selectedPartId === mm.partId;
+    const activeInteractId = draggingJointId.value || hoveredJointId.value;
+    const isInteractHighlighted = Boolean(
+      activeInteractId &&
+        managedJoints.some(
+          (mj) =>
+            mj.def.id === activeInteractId &&
+            (mj.def.part_ids.some((pid) => pid.toLowerCase() === mm.partId.toLowerCase()) ||
+              mm.mesh.parent === mj.pivotGroup)
+        )
+    );
+    const isRecLed = /rec_led|record_led/i.test(mm.partId) || /rec_led|record_led/i.test(mm.mesh.name);
+
+    const isBlueprint = backdrop.value === "blueprint";
+    const simInd =
+      simIndicatorMap.get(mm.partId.toLowerCase()) ||
+      simIndicatorMap.get(mm.mesh.name.toLowerCase());
+    const simVar =
+      simVariantMap.get(mm.partId.toLowerCase()) ||
+      simVariantMap.get(mm.mesh.name.toLowerCase());
+    const needsOverride =
+      isBlueprint ||
+      wireframe.value ||
+      shouldClip ||
+      (xrayShell.value && shellLike) ||
+      (densityHeatmap.value && mm.texelDensity !== null) ||
+      Boolean(simInd) ||
+      Boolean(simVar) ||
+      (!simEngine && isRecLed && recordingActive.value) ||
+      isInteractHighlighted ||
+      isSelected;
+
+    // Toggle crisp hard-edge CAD technical outline segments for Blueprint Mode (zero triangle wireframe clutter!)
+    if (isBlueprint) {
+      if (!mm.blueprintEdges && mm.mesh.geometry) {
+        const edgeGeo = new THREE.EdgesGeometry(mm.mesh.geometry, 22);
+        const edgeMat = new THREE.LineBasicMaterial({
+          color: shellLike ? 0xc8ebff : 0x67d4ff,
+          transparent: true,
+          opacity: shellLike ? 0.78 : 0.62,
+          depthWrite: false,
+        });
+        const segs = new THREE.LineSegments(edgeGeo, edgeMat);
+        segs.name = `bd_bp_edges_${mm.partId}`;
+        segs.raycast = () => {};
+        segs.renderOrder = 2;
+        mm.mesh.add(segs);
+        mm.blueprintEdges = segs;
+      }
+      if (mm.blueprintEdges) {
+        mm.blueprintEdges.visible = !isHidden;
+        const em = mm.blueprintEdges.material as THREE.LineBasicMaterial;
+        em.clippingPlanes = shouldClip ? [clipPlane] : [];
+      }
+    } else if (mm.blueprintEdges) {
+      mm.blueprintEdges.visible = false;
+    }
+
+    // Fast path: untouched mesh shares its original GLB material with ZERO shader recompile!
+    if (!needsOverride && !mm.hasCustomClone) continue;
+
+    if (needsOverride && !mm.hasCustomClone) {
+      const freshClones = mm.originalMaterials.map((m) => m.clone());
+      mm.clonedMaterials = freshClones;
+      mm.mesh.material = Array.isArray(mm.mesh.material) ? freshClones : freshClones[0];
+      mm.hasCustomClone = true;
+    }
+
+    for (let i = 0; i < mm.clonedMaterials.length; i++) {
+      const mat = mm.clonedMaterials[i] as THREE.MeshStandardMaterial;
+      const orig = mm.originalMaterials[i] as THREE.MeshStandardMaterial;
+      if (!mat) continue;
+
+      const prevWire = mat.wireframe;
+      const prevClipLen = mat.clippingPlanes?.length || 0;
+      const prevSide = mat.side;
+      const prevTrans = mat.transparent;
+      const prevHasMap = Boolean(mat.map);
+
+      mat.wireframe = wireframe.value;
+      mat.clippingPlanes = shouldClip ? [clipPlane] : [];
+      mat.clipShadows = shouldClip;
+      mat.side = shouldClip ? THREE.DoubleSide : orig.side;
+
+      if (isBlueprint) {
+        mat.transparent = true;
+        mat.opacity = simInd?.active ? 0.96 : shellLike ? 0.2 : 0.42;
+        mat.depthWrite = Boolean(simInd?.active);
+      } else if (xrayShell.value && shellLike) {
+        mat.transparent = true;
+        mat.opacity = 0.24;
+        mat.depthWrite = false;
+      } else if (simVar?.opacity !== undefined) {
+        mat.transparent = simVar.opacity < 0.99;
+        mat.opacity = simVar.opacity;
+        mat.depthWrite = simVar.opacity >= 0.99;
+      } else {
+        mat.transparent = orig.transparent;
+        mat.opacity = orig.opacity;
+        mat.depthWrite = orig.depthWrite;
+      }
+
+      if (densityHeatmap.value && mm.texelDensity !== null) {
+        const ratio = mm.texelDensity / Math.max(medianTd, 0.01);
+        let hex = 0x34d399;
+        if (ratio < 0.6 || ratio > 1.75) hex = 0xfb7185;
+        else if (ratio < 0.8 || ratio > 1.35) hex = 0xfbbf24;
+        mat.map = null;
+        mat.color.setHex(hex);
+        mat.emissive.setHex(isSelected ? 0x0ea5e9 : 0x000000);
+        mat.emissiveIntensity = isSelected ? 0.45 : 0;
+      } else if (isBlueprint) {
+        mat.map = null;
+        if (simInd && simInd.active && simInd.intensity > 0.01) {
+          mat.color.set(simInd.color);
+          mat.emissive.set(simInd.color);
+          mat.emissiveIntensity = simInd.intensity;
+        } else {
+          mat.color.setHex(shellLike ? 0x16519e : 0x2a7ee0);
+          mat.emissive.setHex(isInteractHighlighted ? 0x38bdf8 : isSelected ? 0x60a5fa : shellLike ? 0x0a2b61 : 0x10438a);
+          mat.emissiveIntensity = isInteractHighlighted ? 0.85 : isSelected ? 0.75 : 0.52;
+        }
+      } else {
+        mat.map = orig.map;
+        mat.color.copy(orig.color);
+        if (orig.emissive) mat.emissive.copy(orig.emissive);
+        mat.emissiveIntensity = orig.emissiveIntensity ?? 1;
+        if (simVar) {
+          if (simVar.color) mat.color.set(simVar.color);
+          if (simVar.emissive) {
+            mat.emissive.set(simVar.emissive);
+            mat.emissiveIntensity = simVar.emissive_intensity ?? 0.6;
+          }
+        }
+        if (simInd) {
+          if (simInd.active && simInd.intensity > 0.01) {
+            mat.color.set(simInd.color);
+            mat.emissive.set(simInd.color);
+            mat.emissiveIntensity = simInd.intensity;
+          } else {
+            mat.color.set(simInd.offColor || "#3a1e1c");
+            mat.emissive.set("#000000");
+            mat.emissiveIntensity = 0.0;
+          }
+        } else if (!simEngine && isRecLed && recordingActive.value) {
+          mat.emissive.setHex(0xff3b30);
+          mat.emissiveIntensity = 2.6;
+        } else if (isInteractHighlighted) {
+          mat.emissive.setHex(draggingJointId.value ? 0xfbbf24 : 0x38bdf8);
+          mat.emissiveIntensity = draggingJointId.value ? 0.34 : 0.2;
+        } else if (isSelected) {
+          mat.emissive.setHex(0x38bdf8);
+          mat.emissiveIntensity = 0.35;
+        }
+      }
+      // Only trigger WebGL shader recompile when a program-defining flag actually changed!
+      if (
+        prevWire !== mat.wireframe ||
+        prevClipLen !== (mat.clippingPlanes?.length || 0) ||
+        prevSide !== mat.side ||
+        prevTrans !== mat.transparent ||
+        prevHasMap !== Boolean(mat.map)
+      ) {
+        mat.needsUpdate = true;
+      }
+    }
+  }
+  // Sync section clip planes & heatmap visibility onto mounted live CanvasTexture displays
+  for (const d of mountedDisplays) {
+    d.mesh.visible = !densityHeatmap.value;
+    const prevWire = d.material.wireframe;
+    const prevClipLen = d.material.clippingPlanes?.length || 0;
+    d.material.wireframe = wireframe.value;
+    d.material.clippingPlanes = activeClip ? [clipPlane] : [];
+    if (prevWire !== d.material.wireframe || prevClipLen !== (d.material.clippingPlanes?.length || 0)) {
+      d.material.needsUpdate = true;
+    }
+  }
+  requestRender(3);
+}
+
+function rebuildComGizmo() {
+  if (!comGroup) return;
+  while (comGroup.children.length > 0) comGroup.remove(comGroup.children[0]);
+  comGroup.visible = showComGizmo.value;
+  const mb = props.blueprint?.mass_balance;
+  if (!mb) return;
+
+  const [x0, x1, z0, z1] = mb.support_xz_bounds;
+  const yFloor = (modelBox.isEmpty() ? 0 : modelBox.min.y) + modelRadius * 0.005;
+
+  const pts = [
+    new THREE.Vector3(x0 * bpToWorld, yFloor, z0 * bpToWorld),
+    new THREE.Vector3(x1 * bpToWorld, yFloor, z0 * bpToWorld),
+    new THREE.Vector3(x1 * bpToWorld, yFloor, z1 * bpToWorld),
+    new THREE.Vector3(x0 * bpToWorld, yFloor, z1 * bpToWorld),
+    new THREE.Vector3(x0 * bpToWorld, yFloor, z0 * bpToWorld),
+  ];
+  comGroup.add(
+    new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(pts),
+      new THREE.LineBasicMaterial({ color: mb.stable ? 0x34d399 : 0xfb7185 })
+    )
+  );
+
+  const comSphere = new THREE.Mesh(
+    new THREE.SphereGeometry(modelRadius * 0.055, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, depthTest: false })
+  );
+  comSphere.name = "com_sphere";
+  comSphere.renderOrder = 20;
+  comGroup.add(comSphere);
+
+  const plumbLine = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+    new THREE.LineBasicMaterial({ color: 0xfbbf24, depthTest: false })
+  );
+  plumbLine.name = "com_plumb";
+  plumbLine.renderOrder = 19;
+  comGroup.add(plumbLine);
+
+  updateDynamicComMarker();
+}
+
+function updateDynamicComMarker() {
+  if (!comGroup || !props.blueprint?.mass_balance) return;
+  const sphere = comGroup.getObjectByName("com_sphere");
+  const plumb = comGroup.getObjectByName("com_plumb") as THREE.Line | undefined;
+  if (!sphere || !plumb) return;
+
+  const mb = props.blueprint.mass_balance;
+  let cx = mb.com_closed[0];
+  let cy = mb.com_closed[1];
+  let cz = mb.com_closed[2];
+
+  if (mb.worst_open_com && joints.value.length > 0) {
+    const j0 = joints.value[0];
+    const span = j0.range[1] - j0.range[0] || 1;
+    const t = Math.max(0, Math.min(1, ((jointValues[j0.id] ?? j0.range[0]) - j0.range[0]) / span));
+    cx = cx + (mb.worst_open_com[0] - cx) * t;
+    cy = cy + (mb.worst_open_com[1] - cy) * t;
+    cz = cz + (mb.worst_open_com[2] - cz) * t;
+  }
+
+  const yFloor = modelBox.isEmpty() ? 0 : modelBox.min.y;
+  sphere.position.set(cx * bpToWorld, cy * bpToWorld, cz * bpToWorld);
+  const posAttr = plumb.geometry.getAttribute("position") as THREE.BufferAttribute;
+  posAttr.setXYZ(0, cx * bpToWorld, cy * bpToWorld, cz * bpToWorld);
+  posAttr.setXYZ(1, cx * bpToWorld, yFloor, cz * bpToWorld);
+  posAttr.needsUpdate = true;
+}
+
+function updateProjectedCallouts() {
+  if (!showPins.value || !camera || !stageWrap.value || allCallouts.value.length === 0) {
+    if (projectedCallouts.value.length) projectedCallouts.value = [];
+    return;
+  }
+  const w = stageWrap.value.clientWidth;
+  const h = stageWrap.value.clientHeight;
+  const out: ProjectedCallout[] = [];
+  const v = new THREE.Vector3();
+  for (const c of allCallouts.value) {
+    v.set(c.point[0] * bpToWorld, c.point[1] * bpToWorld, c.point[2] * bpToWorld);
+    v.project(camera);
+    if (v.z > 1) continue;
+    const x = Math.round((v.x * 0.5 + 0.5) * w);
+    const y = Math.round((-v.y * 0.5 + 0.5) * h);
+    if (x >= 10 && x <= w - 10 && y >= 10 && y <= h - 10) {
+      out.push({ ...c, x, y });
+    }
+  }
+  projectedCallouts.value = out;
+}
+
+function updateProjectedHotspots() {
+  if (!showHotspots.value || !camera || !stageWrap.value || managedJoints.length === 0) {
+    if (projectedHotspots.value.length) projectedHotspots.value = [];
+    return;
+  }
+  const w = stageWrap.value.clientWidth;
+  const h = stageWrap.value.clientHeight;
+  const out: ProjectedHotspot[] = [];
+  const usedIds = new Set<string>();
+  const visibleMeshes = managedMeshes.filter((m) => m.mesh.visible).map((m) => m.mesh);
+  const raycaster = new THREE.Raycaster();
+  const rayDir = new THREE.Vector3();
+  for (const mj of managedJoints) {
+    // Skip child joints stacked onto a parent (parent hotspot handles both!) or purely gear-driven internal rotors
+    if (mj.def.parent_joint) continue;
+    if (mj.def.driven_by?.mode === "gear" && /motor|hour/i.test(mj.def.id)) continue;
+    if (usedIds.has(mj.def.id)) continue;
+    usedIds.add(mj.def.id);
+
+    const bounds = getJointWorldBounds(mj);
+    // Exact raycast occlusion check so rear-side parts (e.g. back cover / caseback) never bleed through solid chassis
+    if (!xrayShell.value) {
+      rayDir.copy(bounds.center).sub(camera.position);
+      const distToJoint = rayDir.length();
+      if (distToJoint > 1e-5) {
+        raycaster.set(camera.position, rayDir.divideScalar(distToJoint));
+        const hits = raycaster.intersectObjects(visibleMeshes, false);
+        if (hits.length > 0) {
+          const hitJoints = findJointsForObject(hits[0].object);
+          const hitSelf = hitJoints.some((hj) => hj.def.id === mj.def.id || hj.def.parent_joint === mj.def.id);
+          if (!hitSelf && hits[0].distance < distToJoint - bounds.radius * 0.35) continue;
+        }
+      }
+    }
+
+    const v = bounds.center.clone().project(camera);
+    if (v.z > 1 || v.z < -1) continue;
+    const x = Math.round((v.x * 0.5 + 0.5) * w);
+    const y = Math.round((-v.y * 0.5 + 0.5) * h);
+    if (x >= 18 && x <= w - 18 && y >= 58 && y <= h - 68) {
+      const child = joints.value.find((c) => c.parent_joint === mj.def.id) || null;
+      const isFulcrum = Boolean(child && isDualBipolarFulcrum(mj.def, child));
+      const cleanFulcrum = mj.def.id.replace(/^tilt_/i, "").replace(/[_-][xy]$/i, "");
+      out.push({
+        jointId: mj.def.id,
+        title: isFulcrum ? (/^dpad$/i.test(cleanFulcrum) ? "D-Pad" : humanizeLabel(cleanFulcrum)) : humanizeLabel(mj.def.id),
+        verb: describeJointVerb(mj.def, child),
+        x,
+        y,
+        isPassthrough: isFulcrum,
+      });
+    }
+  }
+  projectedHotspots.value = out;
+}
+
+function computeHudSafeBand(forExplode = activeSheet.value === "explode"): {
+  safeV: number;
+  safeH: number;
+  ndcCenterShiftUp: number;
+} {
+  const el = canvasEl.value;
+  const cw = Math.max(el?.clientWidth || window.innerWidth || 1200, 320);
+  const ch = Math.max(el?.clientHeight || window.innerHeight || 720, 320);
+  const aspect = cw / ch;
+  const topHudPx = props.pipeline?.active ? 68 : 14;
+  const isInlineExplode = forExplode && cw >= 760;
+  const bottomHudPx = forExplode
+    ? isInlineExplode
+      ? 84
+      : 132
+    : activeSheet.value && activeSheet.value !== "explode"
+      ? 152
+      : 80;
+  const usableH = Math.max(ch * 0.44, ch - topHudPx - bottomHudPx);
+  const safeV = (usableH / ch) * (aspect < 0.85 ? 0.9 : 0.97);
+  const safeH = props.compareConcept ? 0.64 : aspect < 0.85 ? 0.9 : 0.88;
+  const ndcCenterShiftUp = Math.max(0, (bottomHudPx - topHudPx) / ch);
+  return { safeV, safeH, ndcCenterShiftUp };
+}
+
+function getActiveExplodedBox(ex: number): THREE.Box3 {
+  if (ex <= 1e-4 || modelBox.isEmpty()) return modelBox.clone();
+  const fullBox = explodeMode.value === "layered" ? explodedLayeredBox : explodedRawBox;
+  if (fullBox.isEmpty()) return modelBox.clone();
+  return new THREE.Box3(
+    modelBox.min.clone().lerp(fullBox.min, ex),
+    modelBox.max.clone().lerp(fullBox.max, ex)
+  );
+}
+
+/**
+ * Returns assembled & live-exploded world bounding boxes scoped to ONLY currently visible meshes
+ * when the user has isolated a part or Russian-Doll sub-assembly (zero overhead on full assembly!).
+ */
+function getVisibleBoundsPair(ex: number): { baseBox: THREE.Box3; curBox: THREE.Box3 } {
+  if (props.hiddenParts.size === 0 || managedMeshes.length === 0) {
+    return { baseBox: modelBox.clone(), curBox: getActiveExplodedBox(ex) };
+  }
+  const curBox = new THREE.Box3();
+  const baseBox = new THREE.Box3();
+  const useLayered = explodeMode.value === "layered";
+  for (const mm of managedMeshes) {
+    if (!mm.mesh.visible) continue;
+    mm.mesh.updateWorldMatrix(true, false);
+    const liveB = new THREE.Box3().setFromObject(mm.mesh);
+    if (liveB.isEmpty()) continue;
+    curBox.union(liveB);
+    if (ex > 1e-4) {
+      const worldOff = (
+        useLayered
+          ? mm.layeredExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld)
+          : mm.rawExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld)
+      )
+        .clone()
+        .multiplyScalar(-ex);
+      baseBox.union(liveB.clone().translate(worldOff));
+    } else {
+      baseBox.union(liveB);
+    }
+  }
+  if (curBox.isEmpty()) return { baseBox: modelBox.clone(), curBox: getActiveExplodedBox(ex) };
+  return { baseBox: baseBox.isEmpty() ? curBox.clone() : baseBox, curBox };
+}
+
+function computeBoxFraming(
+  box: THREE.Box3,
+  dir: THREE.Vector3,
+  right: THREE.Vector3,
+  camUp: THREE.Vector3,
+  hud: { safeV: number; safeH: number; ndcCenterShiftUp: number }
+): { dist: number; target: THREE.Vector3 } {
+  const aspect = Math.max(camera?.aspect || 1, 0.35);
+  const tanHalfFov = Math.tan(THREE.MathUtils.degToRad((camera?.fov || 38) * 0.5));
+  const center = !box.isEmpty() ? box.getCenter(new THREE.Vector3()) : modelCenter.clone();
+  const size = new THREE.Vector3();
+  if (!box.isEmpty()) box.getSize(size);
+  else size.setScalar(Math.max(modelRadius * 2, 0.04));
+  const boxRadius = Math.max(size.length() * 0.5, 0.002);
+  const half = size.multiplyScalar(0.5);
+  // Fit the actual projected corners. The highest point and nearest point
+  // rarely coincide, especially for a wide assembly in three-quarter view.
+  let dist=0;
+  for(const x of [-half.x,half.x]) for(const y of [-half.y,half.y]) for(const z of [-half.z,half.z]){
+    const corner=new THREE.Vector3(x,y,z);
+    const depth=corner.dot(dir);
+    dist=Math.max(dist,depth+Math.abs(corner.dot(right))/(tanHalfFov*aspect*hud.safeH),
+      depth+Math.abs(corner.dot(camUp))/(tanHalfFov*hud.safeV));
+  }
+  dist=Math.max(dist,boxRadius*1.2,0.008);
+  // Shifting controls.target DOWN along camUp centers the 3D bounding box inside the HUD-free vertical band
+  const worldShiftDown = dist * tanHalfFov * hud.ndcCenterShiftUp;
+  const target = center.clone().addScaledVector(camUp, -worldShiftDown);
+  return { dist, target };
+}
+
+function frameWorldBoxPreservingAngle(box: THREE.Box3) {
+  if (!camera || !controls || box.isEmpty()) return;
+  camera.updateMatrixWorld();
+  const offset = camera.position.clone().sub(controls.target);
+  const dir = offset.lengthSq() > 1e-8 ? offset.normalize() : new THREE.Vector3(0.72, 0.42, 0.86).normalize();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  const ex = explodePct.value / 100;
+  const hud = computeHudSafeBand(ex > 1e-4);
+  const size = box.getSize(new THREE.Vector3());
+  const boxRadius = Math.max(size.length() * 0.5, 0.002);
+  camera.near = Math.max(boxRadius * 0.006, 0.0001);
+  camera.far = Math.max(Math.max(modelRadius, boxRadius) * 140, 10);
+  camera.updateProjectionMatrix();
+
+  const framed = computeBoxFraming(box, dir, right, camUp, hud);
+  camera.position.copy(framed.target).addScaledVector(dir, framed.dist);
+  controls.target.copy(framed.target);
+  controls.update();
+  syncStudioLighting();
+  requestRender(6);
+}
+
+/**
+ * Center & tightly frame all currently visible parts (e.g. an isolated Cartridge Module, Mainboard PCB,
+ * single leaf part, or full product when exiting isolation).
+ */
+function frameVisibleParts() {
+  if (!camera || !controls) return;
+  applyMaterialState();
+  const ex = explodePct.value / 100;
+  const { baseBox, curBox } = getVisibleBoundsPair(ex);
+  if (curBox.isEmpty()) return;
+  camera.updateMatrixWorld();
+  const offset = camera.position.clone().sub(controls.target);
+  const dir = offset.lengthSq() > 1e-8 ? offset.normalize() : new THREE.Vector3(0.72, 0.42, 0.86).normalize();
+  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
+  const camUp = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  const hudBase = computeHudSafeBand(false);
+  const hudActive = computeHudSafeBand(ex > 1e-4);
+  const baseFrame = computeBoxFraming(baseBox, dir, right, camUp, hudBase);
+  const curFrame = ex > 1e-4 ? computeBoxFraming(curBox, dir, right, camUp, hudActive) : baseFrame;
+  lastExplodeCamScale = ex > 1e-4 ? Math.max(1.0, Math.min(3.4, curFrame.dist / Math.max(baseFrame.dist, 1e-4))) : 1.0;
+  lastExplodeTargetOffset.copy(ex > 1e-4 ? curFrame.target.clone().sub(baseFrame.target) : new THREE.Vector3());
+  frameWorldBoxPreservingAngle(curBox);
+}
+
+/**
+ * Smoothly center & zoom onto a single part or sub-assembly while keeping surrounding context visible.
+ */
+function focusPart(partId: string) {
+  if (!camera || !controls || !partId) return;
+  const box = new THREE.Box3();
+  const resolved = resolveSoloKeepIds(props.blueprint?.parts || [], partId);
+  const keepLower = new Set(Array.from(resolved.keepIds).map((s) => s.toLowerCase()));
+  keepLower.add(partId.toLowerCase());
+  for (const mm of managedMeshes) {
+    if (!mm.mesh.visible) continue;
+    if (keepLower.has(mm.partId.toLowerCase()) || keepLower.has(mm.mesh.name.toLowerCase())) {
+      mm.mesh.updateWorldMatrix(true, false);
+      box.union(new THREE.Box3().setFromObject(mm.mesh));
+    }
+  }
+  if (box.isEmpty()) {
+    const bp = (props.blueprint?.parts || []).find((p) => keepLower.has(p.id.toLowerCase()));
+    if (bp?.aabb) {
+      box.set(
+        new THREE.Vector3(bp.aabb.min[0] * bpToWorld, bp.aabb.min[1] * bpToWorld, bp.aabb.min[2] * bpToWorld),
+        new THREE.Vector3(bp.aabb.max[0] * bpToWorld, bp.aabb.max[1] * bpToWorld, bp.aabb.max[2] * bpToWorld)
+      );
+    }
+  }
+  if (!box.isEmpty()) {
+    frameWorldBoxPreservingAngle(box);
+  }
+}
+
+/**
+ * Aspect-aware smart camera framing: ensures tall watches, boxy appliances, isolated sub-assemblies
+ * & exploded views sit cleanly centered between top capsule and bottom bar on desktop and mobile!
+ */
+function setCameraPreset(preset: CameraPreset) {
+  if (!camera || !controls) return;
+  activePreset.value = preset;
+  const dir = new THREE.Vector3();
+  const upHint = new THREE.Vector3(0, 1, 0);
+  switch (preset) {
+    case "front":
+      dir.set(0, 0, 1);
+      break;
+    case "back":
+      dir.set(0, 0, -1);
+      break;
+    case "side":
+      dir.set(1, 0, 0);
+      break;
+    case "top":
+      dir.set(0, 1, 0.01).normalize();
+      upHint.set(0, 0, -1);
+      break;
+    case "bottom":
+      dir.set(0, -1, 0.01).normalize();
+      upHint.set(0, 0, 1);
+      break;
+    case "hero":
+    default:
+      dir.set(0.72, 0.42, 0.86).normalize();
+      break;
+  }
+
+  const right = new THREE.Vector3().crossVectors(upHint, dir).normalize();
+  const camUp = new THREE.Vector3().crossVectors(dir, right).normalize();
+  const ex = explodePct.value / 100;
+  const hudBase = computeHudSafeBand(false);
+  const hudActive = computeHudSafeBand(ex > 1e-4);
+  const { baseBox, curBox } = getVisibleBoundsPair(ex);
+  const baseFrame = computeBoxFraming(baseBox, dir, right, camUp, hudBase);
+  const curFrame = ex > 1e-4 ? computeBoxFraming(curBox, dir, right, camUp, hudActive) : baseFrame;
+
+  const activeSize = curBox.isEmpty() ? new THREE.Vector3(modelRadius * 2, modelRadius * 2, modelRadius * 2) : curBox.getSize(new THREE.Vector3());
+  const activeRadius = Math.max(activeSize.length() * 0.5, 0.002);
+  camera.near = Math.max(activeRadius * 0.006, 0.0001);
+  camera.far = Math.max(Math.max(modelRadius, activeRadius) * 140, 10);
+  camera.updateProjectionMatrix();
+
+  lastExplodeCamScale = ex > 1e-4 ? Math.max(1.0, Math.min(3.4, curFrame.dist / Math.max(baseFrame.dist, 1e-4))) : 1.0;
+  lastExplodeTargetOffset.copy(ex > 1e-4 ? curFrame.target.clone().sub(baseFrame.target) : new THREE.Vector3());
+
+  camera.position.copy(curFrame.target).addScaledVector(dir, curFrame.dist);
+  controls.target.copy(curFrame.target);
+  controls.update();
+  syncStudioLighting();
+  requestRender(6);
+}
+
+function syncStudioLighting() {
+  if (!studioLightRig || !camera || !controls || !renderer || !scene) return;
+  const { exposure, envIntensity } = studioLightRig.updateForCamera(
+    camera,
+    controls.target,
+    lightingMode.value,
+    explodePct.value / 100,
+    backdrop.value === "paper"
+  );
+  renderer.toneMappingExposure = exposure;
+  scene.environmentIntensity = envIntensity;
+}
+
+function focusPoint(ptBp: [number, number, number]) {
+  if (!camera || !controls) return;
+  const target = new THREE.Vector3(ptBp[0] * bpToWorld, ptBp[1] * bpToWorld, ptBp[2] * bpToWorld);
+  const dir = camera.position.clone().sub(controls.target).normalize();
+  const dist = Math.max(modelRadius * 1.75, 0.04);
+  controls.target.copy(target);
+  camera.position.copy(target).add(dir.multiplyScalar(dist));
+  controls.update();
+  requestRender(6);
+}
+
+function projectWorldToScreen(pt: THREE.Vector3): THREE.Vector2 {
+  if (!camera || !canvasEl.value) return new THREE.Vector2(0, 0);
+  const rect = canvasEl.value.getBoundingClientRect();
+  const v = pt.clone().project(camera);
+  return new THREE.Vector2(((v.x + 1) * 0.5) * rect.width, ((-v.y + 1) * 0.5) * rect.height);
+}
+
+function raycastVisibleMeshes(clientX: number, clientY: number) {
+  if (!canvasEl.value || !camera) return [];
+  const rect = canvasEl.value.getBoundingClientRect();
+  const ndc = new THREE.Vector2(
+    ((clientX - rect.left) / rect.width) * 2 - 1,
+    -((clientY - rect.top) / rect.height) * 2 + 1
+  );
+  const raycaster = new THREE.Raycaster();
+  raycaster.setFromCamera(ndc, camera);
+  const visibleMeshes = managedMeshes.filter((m) => m.mesh.visible).map((m) => m.mesh);
+  return raycaster.intersectObjects(visibleMeshes, false);
+}
+
+function onPointerDown(e: PointerEvent) {
+  pointerDownPos.x = e.clientX;
+  pointerDownPos.y = e.clientY;
+  if (e.button !== 0 || measuring.value || pinMode.value || Boolean(props.isolatedLabel) || !canvasEl.value || !camera) return;
+
+  const hits = raycastVisibleMeshes(e.clientX, e.clientY);
+  if (hits.length === 0) return;
+
+  const hit = hits[0];
+  let matched = findJointsForObject(hit.object);
+  // Generous circular well hit-catch for narrow cross D-pads / 2-axis fulcrums so clicking slightly
+  // in the diagonal corner or arm edge never slips onto the housing and spins the camera!
+  if (matched.length === 0) {
+    for (const mj of managedJoints) {
+      if (mj.def.parent_joint) continue;
+      const child = managedJoints.find((c) => c.def.parent_joint === mj.def.id) || null;
+      if (!child || !isDualBipolarFulcrum(mj.def, child.def)) continue;
+      const fg = computeDualFulcrumGeometry(mj, child);
+      const delta = hit.point.clone().sub(fg.bounds.pivot);
+      const normalDist = Math.abs(delta.dot(fg.pressNormal));
+      const p1 = delta.dot(fg.pressDir1);
+      const p2 = delta.dot(fg.pressDir2);
+      const planarDist = Math.hypot(p1, p2);
+      const catchRadius = Math.max(fg.armR1, fg.armR2) * 1.95;
+      if (planarDist <= catchRadius && normalDist <= catchRadius * 0.7) {
+        matched = [mj, child];
+        break;
+      }
+    }
+  }
+  if (matched.length === 0) return;
+
+  const primary = matched[0];
+  const stackedChild =
+    matched.length > 1
+      ? matched[1]
+      : managedJoints.find((m) => m.def.parent_joint === primary.def.id) || null;
+
+  const rect = canvasEl.value.getBoundingClientRect();
+  const localX = e.clientX - rect.left;
+  const localY = e.clientY - rect.top;
+
+  const bounds = getJointWorldBounds(primary);
+  const pivotScreen = projectWorldToScreen(bounds.pivot);
+  const centerScreen = projectWorldToScreen(bounds.center);
+  const axisTipScreen = projectWorldToScreen(bounds.center.clone().addScaledVector(bounds.axis, bounds.radius * 0.6));
+  const slideAxisScreen = axisTipScreen.clone().sub(centerScreen);
+  if (slideAxisScreen.lengthSq() < 1e-4) slideAxisScreen.set(1, 0);
+  else slideAxisScreen.normalize();
+
+  // Compute screen tangent vector for hinges/rockers/pop-pivots
+  const rVec = bounds.center.clone().sub(bounds.pivot);
+  const worldTangent = new THREE.Vector3().crossVectors(bounds.axis, rVec);
+  if (worldTangent.lengthSq() < 1e-8) {
+    const up = Math.abs(bounds.axis.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+    worldTangent.crossVectors(bounds.axis, up);
+  }
+  worldTangent.normalize();
+  const tangTipScreen = projectWorldToScreen(bounds.center.clone().addScaledVector(worldTangent, bounds.radius * 0.6));
+  const tangentScreen = tangTipScreen.clone().sub(centerScreen);
+  if (tangentScreen.lengthSq() < 1e-4) tangentScreen.set(0, -1);
+  else tangentScreen.normalize();
+
+  const camToPivot = bounds.pivot.clone().sub(camera.position).normalize();
+  const axisFacingCam = bounds.axis.dot(camToPivot);
+  const useCircularAngle = Math.abs(axisFacingCam) > 0.42;
+  const spinSign = axisFacingCam >= 0 ? 1 : -1;
+
+  playingDemo.value = false;
+  smoothJointTargets.delete(primary.def.id);
+  spinInertia.delete(primary.def.id);
+  if (stackedChild) {
+    smoothJointTargets.delete(stackedChild.def.id);
+    spinInertia.delete(stackedChild.def.id);
+  }
+
+  const isFulcrum = Boolean(stackedChild && isDualBipolarFulcrum(primary.def, stackedChild.def));
+  const isMomentaryPush = Boolean(!stackedChild && isMomentaryJoint(primary.def) && !isBipolarMomentary(primary.def));
+  let dualFulcrum: DualFulcrumDrag | undefined;
+  let initialHitU1 = 0;
+  let initialHitU2 = 0;
+
+  if (isFulcrum && stackedChild) {
+    const fg = computeDualFulcrumGeometry(primary, stackedChild);
+    const screenArm1 = projectWorldToScreen(fg.bounds.pivot.clone().addScaledVector(fg.pressDir1, fg.armR1)).sub(pivotScreen);
+    const screenArm2 = projectWorldToScreen(fg.bounds.pivot.clone().addScaledVector(fg.pressDir2, fg.armR2)).sub(pivotScreen);
+    dualFulcrum = {
+      pressDir1: fg.pressDir1,
+      pressDir2: fg.pressDir2,
+      armR1: fg.armR1,
+      armR2: fg.armR2,
+      screenArm1,
+      screenArm2,
+      lastDirKey: "0,0",
+    };
+    const hitArm = hit.point.clone().sub(fg.bounds.pivot);
+    initialHitU1 = hitArm.dot(fg.pressDir1) / fg.armR1;
+    initialHitU2 = hitArm.dot(fg.pressDir2) / fg.armR2;
+  }
+
+  activeDrag = {
+    pointerId: e.pointerId,
+    primary,
+    stackedChild,
+    active: primary,
+    disambiguated: !stackedChild || isFulcrum,
+    dualFulcrum,
+    momentaryPressDownMs: isMomentaryPush ? performance.now() : undefined,
+    startX: localX,
+    startY: localY,
+    lastX: localX,
+    lastY: localY,
+    movedPx: 0,
+    startVal: jointValues[primary.def.id] ?? primary.def.range[0] ?? 0,
+    pivotScreen,
+    slideAxisScreen,
+    tangentScreen,
+    lastAngleRad: Math.atan2(localY - pivotScreen.y, localX - pivotScreen.x),
+    useCircularAngle,
+    spinSign,
+    lastMoveMs: performance.now(),
+    recentVelDegPerSec: 0,
+  };
+
+  // Lock OrbitControls during interactive part drag so camera doesn't fight the mechanism!
+  if (controls) controls.enabled = false;
+  try {
+    canvasEl.value.setPointerCapture(e.pointerId);
+  } catch {}
+  draggingJointId.value = primary.def.id;
+  hoveredJointId.value = primary.def.id;
+  if (dualFulcrum) {
+    // Engage the clicked D-pad arm immediately on press (Left / Right / Up / Down / Diagonal)!
+    applyDualFulcrumRaw(activeDrag, initialHitU1, initialHitU2);
+  } else if (isMomentaryPush) {
+    // Depress tactile push-buttons immediately on pointerdown so BOTH quick taps AND press-and-hold work!
+    activePulses.delete(primary.def.id);
+    jointValues[primary.def.id] = primary.def.range[1];
+    propagateDrivenJoints(primary.def.id);
+    tactileAudio.playSwitchClick(/key|rec|play|stop|press_[ab]/i.test(primary.def.id));
+    fireTransportReactions(primary.def);
+    applyKinematics();
+    if (simEngine) stepMechatronicsSim(0.016, true);
+    requestRender(6);
+  }
+  refreshInteractGizmo();
+  applyMaterialState();
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!canvasEl.value || !camera) return;
+  const rect = canvasEl.value.getBoundingClientRect();
+  const localX = e.clientX - rect.left;
+  const localY = e.clientY - rect.top;
+
+  // 1. Active direct manipulation drag
+  if (activeDrag && e.pointerId === activeDrag.pointerId) {
+    const dx = localX - activeDrag.lastX;
+    const dy = localY - activeDrag.lastY;
+    activeDrag.lastX = localX;
+    activeDrag.lastY = localY;
+    activeDrag.movedPx = Math.hypot(localX - activeDrag.startX, localY - activeDrag.startY);
+
+    // 1a. Momentary tactile push-button stays solidly depressed while held (ignore tiny pointer jitter!)
+    if (activeDrag.momentaryPressDownMs != null) {
+      return;
+    }
+
+    // 1a. Continuous 2D rolling/sliding across a 2-axis bipolar fulcrum (D-pad / thumbstick)!
+    if (activeDrag.dualFulcrum && activeDrag.stackedChild) {
+      if (activeDrag.movedPx < 5) return;
+      const df = activeDrag.dualFulcrum;
+      const px = localX - activeDrag.pivotScreen.x;
+      const py = localY - activeDrag.pivotScreen.y;
+      const v1 = df.screenArm1;
+      const v2 = df.screenArm2;
+      const det = v1.x * v2.y - v1.y * v2.x;
+      let u1 = 0;
+      let u2 = 0;
+      if (Math.abs(det) > 2.0) {
+        u1 = (px * v2.y - py * v2.x) / det;
+        u2 = (v1.x * py - v1.y * px) / det;
+      } else {
+        const l1 = Math.max(v1.length(), 14);
+        const l2 = Math.max(v2.length(), 14);
+        u1 = (px * v1.x + py * v1.y) / (l1 * l1);
+        u2 = (px * v2.x + py * v2.y) / (l2 * l2);
+      }
+      applyDualFulcrumRaw(activeDrag, u1, u2);
+      return;
+    }
+
+    if (activeDrag.movedPx < 4) return;
+
+    // Multi-DOF auto-disambiguation (e.g. Watch Crown: pull along stem vs twist perpendicular!)
+    if (!activeDrag.disambiguated && activeDrag.stackedChild && activeDrag.movedPx >= 7) {
+      const dragDir = new THREE.Vector2(localX - activeDrag.startX, localY - activeDrag.startY).normalize();
+      const alongSlide = Math.abs(dragDir.dot(activeDrag.slideAxisScreen));
+      if (alongSlide < 0.58) {
+        activeDrag.active = activeDrag.stackedChild;
+        activeDrag.startVal = jointValues[activeDrag.stackedChild.def.id] ?? activeDrag.stackedChild.def.range[0] ?? 0;
+        // Recompute screen tangent for the newly activated child joint
+        const cBounds = getJointWorldBounds(activeDrag.stackedChild);
+        const cCenterScr = projectWorldToScreen(cBounds.center);
+        const cRVec = cBounds.center.clone().sub(cBounds.pivot);
+        const cTangW = new THREE.Vector3().crossVectors(cBounds.axis, cRVec);
+        if (cTangW.lengthSq() < 1e-8) {
+          const up = Math.abs(cBounds.axis.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+          cTangW.crossVectors(cBounds.axis, up);
+        }
+        cTangW.normalize();
+        const cTangTip = projectWorldToScreen(cBounds.center.clone().addScaledVector(cTangW, cBounds.radius * 0.6));
+        const cTangScr = cTangTip.sub(cCenterScr);
+        if (cTangScr.lengthSq() >= 1e-4) activeDrag.tangentScreen.copy(cTangScr.normalize());
+        draggingJointId.value = activeDrag.stackedChild.def.id;
+        hoveredJointId.value = activeDrag.stackedChild.def.id;
+        refreshInteractGizmo();
+        applyMaterialState();
+      }
+      activeDrag.disambiguated = true;
+    }
+
+    const mj = activeDrag.active;
+    const j = mj.def;
+    const [lo, hi] = j.range;
+    const minV = Math.min(lo, hi);
+    const maxV = Math.max(lo, hi);
+    const span = hi - lo || 1;
+    const kind = (j.kind || "hinge").toLowerCase();
+    const curVal = jointValues[j.id] ?? lo;
+    const nowMs = performance.now();
+    const dtSec = Math.max(0.004, (nowMs - activeDrag.lastMoveMs) / 1000);
+    activeDrag.lastMoveMs = nowMs;
+
+    let nextVal = curVal;
+    if (kind === "slide") {
+      const proj = dx * activeDrag.slideAxisScreen.x + dy * activeDrag.slideAxisScreen.y;
+      const dragRangePx = Math.max(70, Math.min(200, Math.abs(span) * 8));
+      nextVal = Math.max(minV, Math.min(maxV, curVal + (proj / dragRangePx) * span));
+    } else if (kind === "hinge" || kind === "pop_pivot" || kind === "bayonet") {
+      const proj = dx * activeDrag.tangentScreen.x + dy * activeDrag.tangentScreen.y;
+      const dragRangePx = isBipolarMomentary(j) ? 55 : 140;
+      nextVal = Math.max(minV, Math.min(maxV, curVal + (proj / dragRangePx) * Math.abs(span)));
+    } else {
+      // spin / screw / oscillate
+      let deltaDeg = 0;
+      if (activeDrag.useCircularAngle && !activeDrag.stackedChild) {
+        const angle = Math.atan2(localY - activeDrag.pivotScreen.y, localX - activeDrag.pivotScreen.x);
+        let dRad = angle - activeDrag.lastAngleRad;
+        if (dRad > Math.PI) dRad -= Math.PI * 2;
+        if (dRad < -Math.PI) dRad += Math.PI * 2;
+        activeDrag.lastAngleRad = angle;
+        deltaDeg = THREE.MathUtils.radToDeg(dRad) * activeDrag.spinSign;
+      } else {
+        // Sideways axis (e.g. Watch Crown): roll perpendicular to stem!
+        const perpX = -activeDrag.slideAxisScreen.y;
+        const perpY = activeDrag.slideAxisScreen.x;
+        const proj = dx * perpX + dy * perpY;
+        deltaDeg = proj * 2.2;
+      }
+      activeDrag.recentVelDegPerSec = activeDrag.recentVelDegPerSec * 0.4 + (deltaDeg / dtSec) * 0.6;
+      if (kind === "spin" && Math.abs(span) >= 359) {
+        nextVal = (((curVal + deltaDeg) % 360) + 360) % 360;
+      } else {
+        nextVal = Math.max(minV, Math.min(maxV, curVal + deltaDeg));
+      }
+    }
+
+      if (nextVal !== curVal) {
+      jointValues[j.id] = nextVal;
+      propagateDrivenJoints(j.id);
+      maybePlayStepTick(j, nextVal);
+      if (liveAudioEngine && soundEnabled.value && /tape_reel|reel/i.test(j.id)) {
+        liveAudioEngine.scrubPulse(activeDrag.recentVelDegPerSec, Number(simEngine?.vars?.timecode_s ?? 0));
+      }
+      applyKinematics();
+      refreshInteractGizmo();
+    }
+    return;
+  }
+
+  // 2. Hover affordance detection (desktop mouse only, throttled to ~30Hz)
+  if (e.pointerType === "touch" || measuring.value || pinMode.value || !modelContainer) return;
+  if (props.isolatedLabel) {
+    hoverJointById(null);
+    return;
+  }
+  const now = performance.now();
+  if (now - lastHoverCheckMs < 32) return;
+  lastHoverCheckMs = now;
+
+  const hits = raycastVisibleMeshes(e.clientX, e.clientY);
+  if (hits.length > 0) {
+    let matched = findJointsForObject(hits[0].object);
+    if (matched.length === 0) {
+      for (const mj of managedJoints) {
+        if (mj.def.parent_joint) continue;
+        const child = managedJoints.find((c) => c.def.parent_joint === mj.def.id) || null;
+        if (!child || !isDualBipolarFulcrum(mj.def, child.def)) continue;
+        const fg = computeDualFulcrumGeometry(mj, child);
+        const delta = hits[0].point.clone().sub(fg.bounds.pivot);
+        const normalDist = Math.abs(delta.dot(fg.pressNormal));
+        const planarDist = Math.hypot(delta.dot(fg.pressDir1), delta.dot(fg.pressDir2));
+        const catchRadius = Math.max(fg.armR1, fg.armR2) * 1.95;
+        if (planarDist <= catchRadius && normalDist <= catchRadius * 0.7) {
+          matched = [mj, child];
+          break;
+        }
+      }
+    }
+    hoverJointById(matched.length > 0 ? matched[0].def.id : null);
+  } else {
+    hoverJointById(null);
+  }
+}
+
+function onPointerLeave() {
+  if (!activeDrag) hoverJointById(null);
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (!canvasEl.value || !camera || !modelContainer) return;
+
+  // Complete active direct 3D interaction gesture
+  if (activeDrag && e.pointerId === activeDrag.pointerId) {
+    const drag = activeDrag;
+    activeDrag = null;
+    draggingJointId.value = null;
+    if (controls) controls.enabled = true;
+    try {
+      canvasEl.value.releasePointerCapture(e.pointerId);
+    } catch {}
+
+    const j = drag.active.def;
+    if (drag.momentaryPressDownMs != null) {
+      // Smooth spring-return momentary push-button back to rest after click or hold (never double-fires!)
+      smoothJointTargets.set(j.id, { target: j.range[0] ?? 0, snapSound: false });
+      if (drag.movedPx < 6) {
+        emit("select-part", j.part_ids[0] || j.id);
+      }
+      requestRender(8);
+    } else if (drag.dualFulcrum && drag.stackedChild) {
+      // Smooth spring-return BOTH orthogonal fulcrum axes cleanly back to center (never override with fake UP tap!)
+      smoothJointTargets.set(drag.primary.def.id, { target: 0, snapSound: false });
+      smoothJointTargets.set(drag.stackedChild.def.id, { target: 0, snapSound: false });
+      if (drag.movedPx < 6) {
+        emit("select-part", drag.primary.def.part_ids[0] || drag.primary.def.id);
+      }
+      requestRender(8);
+    } else if (drag.movedPx < 6) {
+      // If user tapped directly onto a capacitive live display mounted on a hinged part (e.g. tilting camera LCD),
+      // execute touchscreen interaction (Touch-to-Focus / Gallery) instead of swinging the hinge!
+      if (!tryHandleDisplayTouch(e.clientX, e.clientY)) {
+        tapJointById(j.id);
+        emit("select-part", j.part_ids[0] || j.id);
+      }
+    } else {
+      // Clean DRAG release: spring-return bipolar rockers, magnetic detent snap, or turntable flick inertia!
+      if (isBipolarMomentary(j)) {
+        smoothJointTargets.set(j.id, { target: 0, snapSound: false });
+      } else if (j.kind === "spin" && Math.abs(j.range[1] - j.range[0]) >= 359 && Math.abs(drag.recentVelDegPerSec) > 45) {
+        spinInertia.set(j.id, { velDegPerSec: Math.max(-720, Math.min(720, drag.recentVelDegPerSec)) });
+      } else if (j.kind === "slide" || j.kind === "hinge" || j.kind === "bayonet") {
+        const [lo, hi] = j.range;
+        const cur = jointValues[j.id] ?? lo;
+        const span = Math.abs(hi - lo) || 1;
+        if (Math.abs(cur - lo) / span < 0.1) {
+          smoothJointTargets.set(j.id, { target: lo, snapSound: true });
+        } else if (Math.abs(cur - hi) / span < 0.1) {
+          smoothJointTargets.set(j.id, { target: hi, snapSound: true });
+        }
+      }
+      requestRender(6);
+    }
+    refreshInteractGizmo();
+    applyMaterialState();
+    return;
+  }
+
+  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
+
+  // Direct capacitive tap on non-joint live displays (e.g. TP-7 OLED or top OLED)!
+  if (!pinMode.value && !measuring.value && tryHandleDisplayTouch(e.clientX, e.clientY)) return;
+
+  // Tapping the canvas dismisses stacked popovers cleanly (keep inline Explode bar open while inspecting parts!)
+  if (cameraMenuOpen.value) cameraMenuOpen.value = false;
+  if (timelineOpen.value) timelineOpen.value = false;
+  if (activeSheet.value && activeSheet.value !== "explode" && !pinMode.value) activeSheet.value = null;
+
+  const hits = raycastVisibleMeshes(e.clientX, e.clientY);
+  if (hits.length === 0) {
+    hoverJointById(null);
+    if (!pinMode.value) emit("select-part", null);
+    return;
+  }
+
+  const hit = hits[0];
+  if(measuring.value){
+    marks.value = marks.value.length===1?[marks.value[0],hit.point.clone()]:[hit.point.clone()];
+    return;
+  }
+  const mm = managedMeshes.find((m) => m.mesh === hit.object);
+  const partId = mm?.partId || hit.object.name || "unknown";
+  hoverJointById(null);
+
+  if (pinMode.value) {
+    const p = hit.point;
+    const inv = 1 / (bpToWorld || 1);
+    const n = hit.face
+      ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
+      : new THREE.Vector3(0, 1, 0);
+    pendingPin.value = {
+      part: partId,
+      point: [p.x * inv, p.y * inv, p.z * inv],
+      normal: [n.x, n.y, n.z],
+    };
+  } else {
+    const nowClick = performance.now();
+    if (lastPartClickId === partId && nowClick - lastPartClickMs < 360) {
+      lastPartClickId = "";
+      lastPartClickMs = 0;
+      emit("isolate-part", partId);
+    } else {
+      lastPartClickId = partId;
+      lastPartClickMs = nowClick;
+      emit("select-part", partId);
+    }
+  }
+}
+
+function animate() {
+  if (document.hidden) {
+    rafActive = false;
+    return;
+  }
+
+  const now = performance.now();
+  const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+  lastFrameTime = now;
+
+  let kinematicsDirty = false;
+
+  // 0. Smooth 1-click Explode / Collapse animation
+  if (explodeTween) {
+    const u = Math.min(1, (now - explodeTween.startMs) / Math.max(explodeTween.durationMs, 1));
+    const eased = 1 - Math.pow(1 - u, 3);
+    const nextVal = explodeTween.from + (explodeTween.to - explodeTween.from) * eased;
+    explodePct.value = u >= 1 ? explodeTween.to : nextVal;
+    if (u >= 1) {
+      const shouldClose = explodeTween.closeSheetOnDone;
+      explodeTween = null;
+      if (shouldClose && activeSheet.value === "explode") {
+        activeSheet.value = null;
+      }
+    }
+    kinematicsDirty = true;
+  }
+
+  // 1. Interactive momentary pulses (user clicked "Tap" on a pusher!)
+  if (activePulses.size > 0) {
+    for (const [jid, pulse] of Array.from(activePulses.entries())) {
+      const u = (now - pulse.startMs) / pulse.durationMs;
+      if (u >= 1) {
+        jointValues[jid] = pulse.lo;
+        propagateDrivenJoints(jid);
+        activePulses.delete(jid);
+      } else {
+        const tri = u < 0.4 ? u / 0.4 : 1 - (u - 0.4) / 0.6;
+        const eased = tri * tri * (3 - 2 * tri);
+        jointValues[jid] = pulse.lo + (pulse.hi - pulse.lo) * eased;
+        propagateDrivenJoints(jid);
+      }
+      kinematicsDirty = true;
+    }
+  }
+
+  // 2. Smooth tap-toggles, bipolar rocker spring-return & flyback snaps
+  if (smoothJointTargets.size > 0) {
+    for (const [jid, item] of Array.from(smoothJointTargets.entries())) {
+      const j = joints.value.find((x) => x.id === jid);
+      if (!j) {
+        smoothJointTargets.delete(jid);
+        continue;
+      }
+      const cur = jointValues[jid] ?? j.range[0] ?? 0;
+      const diff = item.target - cur;
+      const tol = Math.max(Math.abs(j.range[1] - j.range[0]) * 0.004, 0.02);
+      if (Math.abs(diff) <= tol) {
+        jointValues[jid] = item.target;
+        propagateDrivenJoints(jid);
+        smoothJointTargets.delete(jid);
+      } else {
+        const rate = isBipolarMomentary(j) || j.motion_profile === "flyback" ? 14 : 9;
+        jointValues[jid] = cur + diff * Math.min(1, dt * rate);
+        propagateDrivenJoints(jid);
+      }
+      kinematicsDirty = true;
+    }
+  }
+
+  // 2b. Turntable flick inertia (TP-7 tape reel / watch rotor coasting)
+  if (spinInertia.size > 0) {
+    for (const [jid, state] of Array.from(spinInertia.entries())) {
+      const j = joints.value.find((x) => x.id === jid);
+      if (!j || Math.abs(state.velDegPerSec) < 4) {
+        spinInertia.delete(jid);
+        continue;
+      }
+      const cur = jointValues[jid] ?? 0;
+      const next = (((cur + state.velDegPerSec * dt) % 360) + 360) % 360;
+      jointValues[jid] = next;
+      state.velDegPerSec *= Math.exp(-3.2 * dt);
+      propagateDrivenJoints(jid);
+      maybePlayStepTick(j, next);
+      kinematicsDirty = true;
+    }
+  }
+
+  // 2c. Live bipolar rocker scrub (e.g. holding TP-7 Left FF/REW rocker scrubs Tape Reel!)
+  if (activeDrag && !activeDrag.dualFulcrum && isBipolarMomentary(activeDrag.active.def)) {
+    const rVal = jointValues[activeDrag.active.def.id] ?? 0;
+    const mainReel = joints.value.find((x) => /tape_reel|reel|platter/i.test(x.id) && x.kind === "spin");
+    if (mainReel && Math.abs(rVal) > 0.35) {
+      const cur = jointValues[mainReel.id] ?? 0;
+      const next = (((cur + rVal * 68 * dt) % 360) + 360) % 360;
+      jointValues[mainReel.id] = next;
+      propagateDrivenJoints(mainReel.id);
+      maybePlayStepTick(mainReel, next);
+      kinematicsDirty = true;
+    }
+  }
+
+  // 2d. Interactive continuous running triggers (e.g. TP-7 Tape Reel or Chrono Sweep!)
+  if (runningTriggers.size > 0) {
+    for (const jid of runningTriggers) {
+      const j = joints.value.find((x) => x.id === jid);
+      if (!j) continue;
+      const [lo, hi] = j.range;
+      const span = hi - lo || 360;
+      const dur = Math.max(0.5, j.duration_s || 4.0);
+      const cur = jointValues[jid] ?? lo;
+      const rawNext = (cur - lo) + (span / dur) * dt;
+      if (rawNext >= span && /sweep_chrono/i.test(jid)) {
+        // Tick chronograph 3h minute subdial +12° per full 360° revolution!
+        const minSub = joints.value.find((x) => /subdial_min/i.test(x.id));
+        if (minSub) jointValues[minSub.id] = ((jointValues[minSub.id] ?? 0) + 12) % 360;
+      }
+      jointValues[jid] = lo + (rawNext % span);
+      propagateDrivenJoints(jid);
+      kinematicsDirty = true;
+    }
+  }
+
+  // 3. Play Demo / Named Sequence Choreography
+  if (playingDemo.value && joints.value.length > 0) {
+    demoClock += dt;
+    const activeSeq = activeSequenceId.value
+      ? availableSequences.value.find((s) => s.id === activeSequenceId.value)
+      : null;
+
+    if (activeSeq) {
+      const dur = Math.max(0.5, activeSeq.duration_s || 4.0);
+      const t = activeSeq.loop !== false ? demoClock % dur : Math.min(demoClock, dur);
+      if (activeSeq.loop === false && demoClock >= dur) playingDemo.value = false;
+
+      // Reset sequenced joints to rest at start of loop, then evaluate steps in chronological order
+      for (const st of activeSeq.steps) {
+        const j = joints.value.find((x) => x.id === st.joint);
+        if (!j) continue;
+        if (t < st.start_s && st === activeSeq.steps.find((s) => s.joint === st.joint)) {
+          jointValues[j.id] = st.from ?? j.range[0] ?? 0;
+        }
+      }
+      for (const st of activeSeq.steps) {
+        const j = joints.value.find((x) => x.id === st.joint);
+        if (!j) continue;
+        if (t < st.start_s) continue;
+        const localU = Math.min(1, (t - st.start_s) / Math.max(0.02, st.duration_s));
+        const fromVal = st.from ?? j.range[0] ?? 0;
+        const toVal = st.to ?? j.range[1] ?? 0;
+        if (st.easing === "pulse") {
+          const tri = localU < 0.4 ? localU / 0.4 : 1 - (localU - 0.4) / 0.6;
+          jointValues[j.id] = fromVal + (toVal - fromVal) * (tri * tri * (3 - 2 * tri));
+        } else if (st.easing === "linear") {
+          jointValues[j.id] = fromVal + (toVal - fromVal) * localU;
+        } else if (st.easing === "snap") {
+          const snapU = 1 - Math.pow(1 - localU, 4);
+          jointValues[j.id] = fromVal + (toVal - fromVal) * snapU;
+        } else if (st.easing === "spring") {
+          const springU = localU >= 1 ? 1 : 1 - Math.exp(-7 * localU) * Math.cos(14 * localU);
+          jointValues[j.id] = fromVal + (toVal - fromVal) * springU;
+        } else {
+          const eased = localU * localU * (3 - 2 * localU);
+          jointValues[j.id] = fromVal + (toVal - fromVal) * eased;
+        }
+        propagateDrivenJoints(j.id);
+      }
+
+      // Live harmonic oscillation for any `oscillate` joints (e.g. balance wheel at 4Hz!)
+      for (const j of joints.value) {
+        if (j.kind === "oscillate") {
+          const freq = j.freq_hz ?? 4.0;
+          const mid = (j.range[0] + j.range[1]) * 0.5;
+          const amp = (j.range[1] - j.range[0]) * 0.5;
+          jointValues[j.id] = mid + Math.sin(demoClock * Math.PI * 2 * freq) * amp;
+        }
+      }
+    } else {
+      // Profile-aware generic stagger demo (never holds momentary pushers or rewinds continuous spins!)
+      const n = joints.value.length;
+      const openSpan = 1.4;
+      const stagger = n > 2 ? 0.85 : 1.4;
+      const hold = 1.2;
+      const peakEnd = (n - 1) * stagger + openSpan + hold;
+      const totalCycle = peakEnd + openSpan + 0.6;
+      const cycle = demoClock % totalCycle;
+
+      joints.value.forEach((j, idx) => {
+        const [lo, hi] = j.range;
+        if (j.kind === "oscillate") {
+          const freq = j.freq_hz ?? 4.0;
+          const mid = (lo + hi) * 0.5;
+          const amp = (hi - lo) * 0.5;
+          jointValues[j.id] = mid + Math.sin(demoClock * Math.PI * 2 * freq) * amp;
+          return;
+        }
+        if (isMomentaryJoint(j)) {
+          const pulseStart = idx * stagger;
+          const pulseDur = 0.35;
+          if (cycle >= pulseStart && cycle < pulseStart + pulseDur) {
+            const u = (cycle - pulseStart) / pulseDur;
+            const tri = u < 0.4 ? u / 0.4 : 1 - (u - 0.4) / 0.6;
+            jointValues[j.id] = lo + (hi - lo) * (tri * tri * (3 - 2 * tri));
+          } else {
+            jointValues[j.id] = lo;
+          }
+          return;
+        }
+        if (isContinuousOrFlybackJoint(j)) {
+          const start = idx * stagger;
+          const span = Math.max(1.8, j.duration_s || 2.4);
+          if (cycle >= start && cycle < start + span) {
+            const u = (cycle - start) / span;
+            jointValues[j.id] = lo + (hi - lo) * u;
+          } else if (cycle >= start + span && cycle < start + span + 0.14 && j.motion_profile === "flyback") {
+            const u = (cycle - (start + span)) / 0.14;
+            jointValues[j.id] = hi + (lo - hi) * (1 - Math.pow(1 - u, 4));
+          } else {
+            jointValues[j.id] = lo;
+          }
+          return;
+        }
+
+        const start = idx * stagger;
+        const closeStart = peakEnd - idx * (stagger * 0.25);
+        let t = 0;
+        if (cycle >= start && cycle < start + openSpan) t = (cycle - start) / openSpan;
+        else if (cycle >= start + openSpan && cycle < closeStart) t = 1;
+        else if (cycle >= closeStart && cycle < closeStart + openSpan)
+          t = 1 - (cycle - closeStart) / openSpan;
+        t = Math.max(0, Math.min(1, t));
+        const eased = t * t * (3 - 2 * t);
+        jointValues[j.id] = lo + (hi - lo) * eased;
+      });
+    }
+    kinematicsDirty = true;
+  }
+
+  // 3b. Poll declarative USB/Bluetooth Gamepad inputs (`[[sim.inputs]]`)
+  if (pollHardwareGamepads()) {
+    kinematicsDirty = true;
+  }
+
+  // 4. Declarative BlueDraft v0.5 mechatronics simulation step (live screens, LEDs, audio, driven motors)
+  if (simEngine) {
+    if (stepMechatronicsSim(dt, false)) {
+      kinematicsDirty = true;
+    }
+  }
+
+  if (kinematicsDirty) applyKinematics();
+
+  const moved = controls?.update() ?? false;
+  if (renderer && scene && camera) {
+    renderer.render(scene, camera);
+    if(controls && canvasEl.value)stageAxes.value?.sync(camera,controls.target,canvasEl.value.clientHeight,bpToWorld);
+    if (measuring.value) drawRuler();
+    updateProjectedCallouts();
+    updateProjectedHotspots();
+  }
+
+  const keepRunning =
+    playingDemo.value ||
+    simContinuousTick ||
+    hasActiveDisplayFx(mountedDisplays, now) ||
+    Boolean(opticalViewfinder?.webcamActive) ||
+    Boolean(liveAudioEngine?.isMicActive() || liveAudioEngine?.isPlaying()) ||
+    Boolean(opticalViewfinder && performance.now() < opticalViewfinder.afPoint.pulseUntilMs) ||
+    activePulses.size > 0 ||
+    smoothJointTargets.size > 0 ||
+    spinInertia.size > 0 ||
+    runningTriggers.size > 0 ||
+    Boolean(explodeTween) ||
+    Boolean(activeDrag) ||
+    moved ||
+    dirtyFrames > 1;
+  if (keepRunning) {
+    dirtyFrames = Math.max(0, dirtyFrames - 1);
+    rafId = requestAnimationFrame(animate);
+  } else {
+    dirtyFrames = 0;
+    rafActive = false;
+  }
+}
+
+watch(
+  [() => props.projectId, () => props.glbUrl, () => props.blueprint?.spec_hash, () => props.blueprint?.parts.length,forceBlockout],
+  () => {
+    syncStageContent();
+  }
+);
+
+watch(
+  () => props.isolatedLabel,
+  (lbl) => {
+    if (lbl) hoverJointById(null);
+    else refreshInteractGizmo();
+  }
+);
+
+watch(
+  [xrayShell, wireframe, densityHeatmap, sectionAxis, sectionPos, sectionFlip, sectionScope, () => props.selectedPartId, () => props.hiddenParts],
+  () => {
+    applyMaterialState();
+  },
+  { deep: true }
+);
+
+watch(showComGizmo, (v) => {
+  if (comGroup) comGroup.visible = v;
+  requestRender(2);
+});
+
+watch(showPins, () => {
+  updateProjectedCallouts();
+});
+
+watch(playingDemo, (v) => {
+  if (v) requestRender(4);
+});
+
+watch([explodePct, explodeMode, showExplodeGuides], () => {
+  applyKinematics();
+});
+
+watch(
+  () => props.pipeline?.active,
+  (isActive) => {
+    if (clockInterval) {
+      clearInterval(clockInterval);
+      clockInterval = null;
+    }
+    if (isActive) {
+      nowMs.value = Date.now();
+      clockInterval = setInterval(() => {
+        nowMs.value = Date.now();
+      }, 1000);
+    }
+  },
+  { immediate: true }
+);
+
+function onVisibilityChange() {
+  if (!document.hidden) requestRender(2);
+}
+
+/**
+ * Domain-agnostic hardware input router (`[[sim.inputs]]`):
+ * Maps keyboard keys and USB/BT gamepad buttons/axes to physical 3D joints so pressing keys
+ * physically tilts/depresses the 3D CAD controls and feeds live `[sim]` / firmware state!
+ */
+function getDeclaredSimInputs(): SimInputSpec[] {
+  return props.blueprint?.sim?.inputs || [];
+}
+
+function applyHoldInputsForJoints(affectedJointIds?: Set<string>): boolean {
+  const inputs = getDeclaredSimInputs().filter((i) => (i.mode || "hold") === "hold");
+  if (inputs.length === 0) return false;
+  const byJoint = new Map<string, SimInputSpec[]>();
+  for (const inp of inputs) {
+    if (affectedJointIds && !affectedJointIds.has(inp.joint)) continue;
+    const arr = byJoint.get(inp.joint) || [];
+    arr.push(inp);
+    byJoint.set(inp.joint, arr);
+  }
+  const pads = typeof navigator !== "undefined" && navigator.getGamepads ? navigator.getGamepads() : [];
+  let changed = false;
+  for (const [jid, list] of byJoint.entries()) {
+    const j = joints.value.find((x) => x.id === jid);
+    if (!j) continue;
+    const [lo, hi] = j.range;
+    const rest = list[0]?.rest_value ?? defaultJointRestValue(j);
+    let targetSum = 0;
+    let activeCount = 0;
+    for (const inp of list) {
+      let pressed = false;
+      for (const k of inp.keys || []) {
+        if (activeHardwareKeys.has(k)) {
+          pressed = true;
+          break;
+        }
+      }
+      if (!pressed && pads) {
+        for (const pad of pads) {
+          if (!pad) continue;
+          if (inp.gamepad_button != null && pad.buttons[inp.gamepad_button]?.pressed) {
+            pressed = true;
+            break;
+          }
+          if (inp.gamepad_axis != null) {
+            const ax = pad.axes[inp.gamepad_axis] ?? 0;
+            const dir = inp.axis_dir ?? 1;
+            if ((dir > 0 && ax > 0.35) || (dir < 0 && ax < -0.35)) {
+              pressed = true;
+              break;
+            }
+          }
+        }
+      }
+      if (pressed) {
+        activeCount++;
+        const tgt = inp.target_value ?? hi;
+        targetSum += tgt - rest;
+      }
+    }
+    const nextVal = Math.max(lo, Math.min(hi, rest + (activeCount > 0 ? targetSum : 0)));
+    if (Math.abs((jointValues[jid] ?? rest) - nextVal) > 1e-4) {
+      jointValues[jid] = nextVal;
+      propagateDrivenJoints(jid);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function pollHardwareGamepads(): boolean {
+  const inputs = getDeclaredSimInputs();
+  if (inputs.length === 0 || typeof navigator === "undefined" || !navigator.getGamepads) return false;
+  const pads = navigator.getGamepads();
+  if (!pads || !Array.from(pads).some(Boolean)) return false;
+
+  let changed = applyHoldInputsForJoints();
+  for (const inp of inputs) {
+    if ((inp.mode || "hold") === "hold" || inp.gamepad_button == null) continue;
+    let pressed = false;
+    for (const pad of pads) {
+      if (pad?.buttons[inp.gamepad_button]?.pressed) {
+        pressed = true;
+        break;
+      }
+    }
+    const prev = prevGamepadButtons.get(inp.id) ?? false;
+    prevGamepadButtons.set(inp.id, pressed);
+    if (pressed && !prev) {
+      if (triggerNonHoldInput(inp)) changed = true;
+    }
+  }
+  return changed;
+}
+
+function triggerNonHoldInput(inp: SimInputSpec): boolean {
+  const j = joints.value.find((x) => x.id === inp.joint);
+  if (!j) return false;
+  const [lo, hi] = j.range;
+  const cur = jointValues[j.id] ?? defaultJointRestValue(j);
+  const mode = inp.mode || "hold";
+  if (mode === "toggle") {
+    const mid = (lo + hi) * 0.5;
+    jointValues[j.id] = cur >= mid ? lo : hi;
+  } else if (mode === "step") {
+    const step = inp.step ?? (hi - lo) * 0.1;
+    jointValues[j.id] = Math.max(lo, Math.min(hi, cur + step));
+  } else {
+    return false;
+  }
+  propagateDrivenJoints(j.id);
+  tactileAudio.playSwitchClick(false);
+  return true;
+}
+
+function isEditableEventTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
+function onHardwareKeyDown(e: KeyboardEvent) {
+  if(props.suspended)return;
+  if(e.key==="Escape" && measuring.value){ clearMeasure();return }
+  if(e.key==="Escape" && pinMode.value){ togglePinMode();return }
+  if (isEditableEventTarget(e.target)) return;
+  if (e.key === "Escape") {
+    if (props.hiddenParts.size > 0) {
+      e.preventDefault();
+      emit("show-all-parts");
+      return;
+    }
+    if (props.selectedPartId) {
+      e.preventDefault();
+      emit("select-part", null);
+      return;
+    }
+  }
+  const inputs = getDeclaredSimInputs();
+  if (inputs.length === 0) return;
+  const matched = inputs.filter((i) => (i.keys || []).includes(e.code) || (i.keys || []).includes(e.key));
+  if (matched.length === 0) return;
+  e.preventDefault();
+  if (e.repeat) return;
+
+  const holdJoints = new Set<string>();
+  let nonHoldChanged = false;
+  for (const inp of matched) {
+    if ((inp.mode || "hold") === "hold") {
+      activeHardwareKeys.add(e.code);
+      activeHardwareKeys.add(e.key);
+      holdJoints.add(inp.joint);
+    } else {
+      if (triggerNonHoldInput(inp)) nonHoldChanged = true;
+    }
+  }
+  const holdChanged = holdJoints.size > 0 ? applyHoldInputsForJoints(holdJoints) : false;
+  if (holdChanged) tactileAudio.playSwitchClick(false);
+  if (holdChanged || nonHoldChanged) {
+    applyKinematics();
+    if (simEngine) stepMechatronicsSim(0.016, true);
+    requestRender(6);
+  }
+}
+
+function onHardwareKeyUp(e: KeyboardEvent) {
+  if (!activeHardwareKeys.has(e.code) && !activeHardwareKeys.has(e.key)) return;
+  activeHardwareKeys.delete(e.code);
+  activeHardwareKeys.delete(e.key);
+  const inputs = getDeclaredSimInputs();
+  const holdJoints = new Set<string>();
+  for (const inp of inputs) {
+    if ((inp.mode || "hold") === "hold" && ((inp.keys || []).includes(e.code) || (inp.keys || []).includes(e.key))) {
+      holdJoints.add(inp.joint);
+    }
+  }
+  if (holdJoints.size > 0 && applyHoldInputsForJoints(holdJoints)) {
+    applyKinematics();
+    if (simEngine) stepMechatronicsSim(0.016, true);
+    requestRender(6);
+  }
+}
+
+function onWindowBlur() {
+  if (activeHardwareKeys.size === 0) return;
+  activeHardwareKeys.clear();
+  if (applyHoldInputsForJoints()) {
+    applyKinematics();
+    if (simEngine) stepMechatronicsSim(0.016, true);
+    requestRender(6);
+  }
+}
+
+watch(
+  () => [props.compareConcept, showPre3DBoard.value],
+  () => {
+    handleResize();
+    if (camera && camera.aspect < 0.85) {
+      setCameraPreset(activePreset.value);
+    }
+    requestRender(4);
+  }
+);
+
+onMounted(() => {
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("keydown", onHardwareKeyDown);
+  window.addEventListener("keyup", onHardwareKeyUp);
+  window.addEventListener("blur", onWindowBlur);
+  (window as unknown as Record<string, unknown>).__bdStage = {
+    getSimVars: () => (simEngine ? { ...simEngine.vars } : null),
+    getJointValues: () => ({ ...jointValues }),
+    setJointValue: (id: string, val: number) => {
+      playingDemo.value = false;
+      jointValues[id] = val;
+      propagateDrivenJoints(id);
+      if (simEngine) stepMechatronicsSim(0.016, true);
+      applyKinematics();
+      requestRender(4);
+    },
+    tapJoint: (id: string) => tapJointById(id),
+    setCameraPreset: (p: CameraPreset) => setCameraPreset(p),
+    focusPoint: (pt: [number, number, number]) => focusPoint(pt),
+    setCamera: (posBp: [number, number, number], targetBp: [number, number, number]) => {
+      if (!camera || !controls) return;
+      camera.position.set(posBp[0] * bpToWorld, posBp[1] * bpToWorld, posBp[2] * bpToWorld);
+      controls.target.set(targetBp[0] * bpToWorld, targetBp[1] * bpToWorld, targetBp[2] * bpToWorld);
+      controls.update();
+      syncStudioLighting();
+      requestRender(8);
+    },
+    setExplode: (pct: number) => {
+      cancelExplodeTween();
+      explodePct.value = Math.max(0, Math.min(100, pct));
+      requestRender(8);
+    },
+    resetAll: () => resetAllJoints(),
+  };
+  syncStageContent();
+});
+
+onBeforeUnmount(() => {
+  tactileAudio.stopAllLoops();
+  document.removeEventListener("visibilitychange", onVisibilityChange);
+  window.removeEventListener("keydown", onHardwareKeyDown);
+  window.removeEventListener("keyup", onHardwareKeyUp);
+  window.removeEventListener("blur", onWindowBlur);
+  clearExplodeLeaderLines();
+  if (clockInterval) clearInterval(clockInterval);
+  stopReplay();
+  abortBackgroundPrefetch();
+  cancelAnimationFrame(rafId);
+  rafActive = false;
+  resizeObserver?.disconnect();
+  if (interactGizmoGroup) clearGizmoGroup(interactGizmoGroup);
+  disposeModel(false);
+  for (const entry of parsedModelCache.values()) {
+    disposeCachedEntry(entry);
+  }
+  parsedModelCache.clear();
+  glbBufferCache.clear();
+  envTexture?.dispose();
+  backdropBgTexture?.dispose();
+  controls?.dispose();
+  renderer?.dispose();
+});
+
+defineExpose({
+  startReviewPin:()=>{if(!pinMode.value)togglePinMode()},
+  setCameraPreset,
+  focusPoint,
+  focusPart,
+  frameVisibleParts,
+  setBackdrop,
+  startReplay,
+  stopReplay,
+  previewStage,
+  clearPreview,
+  toggleTimeline: (v?: boolean) => {
+    timelineOpen.value = v !== undefined ? v : !timelineOpen.value;
+  },
+  openSheet: (m: "move" | "section" | "explode" | "inspect" | null) => {
+    activeSheet.value = m;
+  },
+  setJointValue: (id: string, val: number) => {
+    playingDemo.value = false;
+    jointValues[id] = val;
+    propagateDrivenJoints(id);
+    applyKinematics();
+  },
+  resetAllJoints,
+  togglePlayDemo,
+  playSequenceById: (id: string) => {
+    const seq = availableSequences.value.find((s) => s.id === id);
+    if (seq) playSequence(seq);
+  },
+  setShowHotspots: (v: boolean) => {
+    showHotspots.value = v;
+    if (v) updateProjectedHotspots();
+    else projectedHotspots.value = [];
+    requestRender(3);
+  },
+  hoverJointById,
+  tapJointById,
+  focusDisplayById,
+  exitScreenFocus,
+  captureCameraPhoto,
+  togglePhotoGallery,
+  setViewfinderScene,
+  setFilmSim,
+  setPeakingMode,
+  toggleZebra,
+  setAudioOsPage,
+  toggleAudioDeckPlay,
+  toggleAudioDeckRec,
+  cycleAudioPreset,
+  touchViewfinderAt: (u: number, v: number) => {
+    if (!opticalViewfinder || !simEngine) return null;
+    const hit = opticalViewfinder.touchFocusAt(u, v);
+    const focusJoint = joints.value.find((j) => /focus/i.test(j.id));
+    if (focusJoint) {
+      jointValues[focusJoint.id] = solveFocusJointAngle(focusJoint, hit.focusM);
+      propagateDrivenJoints(focusJoint.id);
+      applyKinematics();
+    }
+    simEngine.vars.focus_m = hit.focusM;
+    stepMechatronicsSim(0, true);
+    requestRender(4);
+    return hit;
+  },
+  exportDisplaySnapshots: () => {
+    if (simEngine && mountedDisplays.length > 0) {
+      const env = simEngine.buildEnv(jointValues);
+      const runtime = buildDisplayRuntimeContext();
+      for (const d of mountedDisplays) renderLiveDisplay(d, env, simEngine.clockSec, true, runtime);
+    }
+    return mountedDisplays.map((d) => ({
+      id: d.spec.id,
+      targetPart: d.spec.target_part,
+      sizeMm: d.spec.size_mm,
+      pos: d.spec.pos || null,
+      normal: d.spec.normal || [0, 0, 1],
+      up: d.spec.up || [0, 1, 0],
+      offsetMm: d.spec.offset_mm ?? 0.05,
+      emissiveIntensity: d.spec.emissive_intensity ?? 1.2,
+      theme: d.spec.theme || "oled_mono",
+      dataUrl: d.canvas.toDataURL("image/png"),
+    }));
+  },
+  setSoundEnabled: (v: boolean) => {
+    soundEnabled.value = v;
+    tactileAudio.setEnabled(v);
+    liveAudioEngine?.setMuted(!v);
+  },
+  setSectionCut: (axis: SectionAxis, pos: number, scope: SectionScope = "shells") => {
+    sectionAxis.value = axis;
+    sectionPos.value = pos;
+    sectionScope.value = scope;
+    applyMaterialState();
+  },
+  getSimState: () => {
+    if (!simEngine) return null;
+    const indicators: Record<string, IndicatorEvalState> = {};
+    for (const [k, v] of simIndicatorMap.entries()) indicators[k] = { ...v };
+    return {
+      clockSec: simEngine.clockSec,
+      vars: { ...simEngine.vars },
+      joints: { ...jointValues },
+      indicators,
+      displays: mountedDisplays.map((d) => d.spec.id),
+      continuousTick: simContinuousTick,
+    };
+  },
+  setSimVar: (id: string, val: SimValue) => {
+    if (!simEngine) return false;
+    simEngine.vars[id] = val;
+    stepMechatronicsSim(0.016, true);
+    requestRender(6);
+    return true;
+  },
+  prefetchGlbUrls,
+  setExplodeRatio: (ratio: number) => {
+    cancelExplodeTween();
+    explodePct.value = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+    applyKinematics();
+    requestRender(4);
+  },
+});
+</script>

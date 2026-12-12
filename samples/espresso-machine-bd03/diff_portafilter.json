@@ -1,0 +1,87 @@
+{
+  "reference_path": "refs/ref_portafilter.jpg",
+  "candidate_path": "sub/portafilter.glb",
+  "view": "right",
+  "resolution": 768,
+  "silhouette_iou": 0.5331,
+  "edge_f1_2px": 0.195,
+  "edge_f1_4px": 0.2868,
+  "chamfer_px": 17.456,
+  "chamfer_units": 6.819,
+  "ref_edge_pixels": 10940,
+  "cand_edge_pixels": 4361,
+  "worst_drift_clusters": [
+    {
+      "quadrant": "top-right (3,0)",
+      "norm_center": [
+        0.375,
+        0.876
+      ],
+      "units_center": [
+        85.451,
+        133.945
+      ],
+      "unmatched_ref_edge_px": 2038,
+      "unmatched_cand_edge_px": 0,
+      "severity": 13.983
+    },
+    {
+      "quadrant": "top-right (2,1)",
+      "norm_center": [
+        0.124,
+        0.627
+      ],
+      "units_center": [
+        28.353,
+        95.815
+      ],
+      "unmatched_ref_edge_px": 1169,
+      "unmatched_cand_edge_px": 373,
+      "severity": 10.58
+    },
+    {
+      "quadrant": "top-right (3,1)",
+      "norm_center": [
+        0.375,
+        0.627
+      ],
+      "units_center": [
+        85.451,
+        95.815
+      ],
+      "unmatched_ref_edge_px": 526,
+      "unmatched_cand_edge_px": 809,
+      "severity": 9.16
+    },
+    {
+      "quadrant": "bottom-right (3,2)",
+      "norm_center": [
+        0.375,
+        0.376
+      ],
+      "units_center": [
+        85.451,
+        57.489
+      ],
+      "unmatched_ref_edge_px": 845,
+      "unmatched_cand_edge_px": 219,
+      "severity": 7.3
+    },
+    {
+      "quadrant": "top-left (1,1)",
+      "norm_center": [
+        -0.126,
+        0.627
+      ],
+      "units_center": [
+        -28.744,
+        95.815
+      ],
+      "unmatched_ref_edge_px": 729,
+      "unmatched_cand_edge_px": 68,
+      "severity": 5.468
+    }
+  ],
+  "overlay_path": "diff_portafilter.png",
+  "passed": false
+}

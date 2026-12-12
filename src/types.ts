@@ -1,0 +1,636 @@
+import type { BlueprintJoint, SimSpec } from "@bluedraft/simulation/types.ts";
+export * from "@bluedraft/simulation/types.ts";
+
+export interface ProjectSummaryInfo {
+  parts: number;
+  joints: number;
+  constraintsPassed: boolean | null;
+  geoPassed: boolean | null;
+  geoP0: number | null;
+  texPassed: boolean | null;
+  texP0: number | null;
+  tris: number | null;
+  massG: number | null;
+  diffCount: number;
+  belowTarget?: number;
+  hasEcad?: boolean;
+  ecadPassed?: boolean | null;
+  ecadDrcErrors?: number | null;
+  ecadComponents?: number | null;
+}
+
+export interface ChildBlueprintRef {
+  name: string;
+  relPath: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  iteration?: ProjectIteration | false;
+  historyRoot?: string;
+  series?: ProjectSeries;
+  name: string;
+  displayName?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  notes?: string;
+  canDelete?: boolean;
+  updatedAtMs?: number;
+  createdAtMs?: number;
+  category: string;
+  units: string;
+  description: string;
+  dir: string;
+  workspace: string;
+  taxonomy: string[];
+  order: number;
+  tags: string[];
+  thumbnailUrl?: string | null;
+  heroCardUrl?: string | null;
+  primaryGlbUrl?: string | null;
+  primaryGlbMtimeMs?: number;
+  primaryGlbSizeKb?: number;
+  hasSim?: boolean;
+  displayCount?: number;
+  published?: boolean;
+  summary: ProjectSummaryInfo;
+  children: ChildBlueprintRef[];
+  pipeline?: PipelineStatus;
+}
+
+export interface WorkspaceEntry {
+  slug: string;
+  name: string;
+  rootDir: string;
+  description: string;
+  taxonomyHints: string[];
+  discoveredDocs?: string[];
+  discoveredBlueprints?: string[];
+  discoveredGlbDirCount?: number;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CatalogTreeProject {
+  id: string;
+  iterationIds?: string[];
+  name: string;
+  dir: string;
+  workspace: string;
+  taxonomy: string[];
+  order: number;
+  tags: string[];
+  category: string;
+  thumbnailUrl?: string | null;
+  liveActive?: boolean;
+  currentStage?: number;
+  summary: ProjectSummaryInfo;
+}
+
+export interface CatalogTreeNode {
+  kind: "workspace" | "folder";
+  key: string;
+  name: string;
+  slug?: string;
+  rootDir?: string | null;
+  status?: string;
+  path: string[];
+  totalCount: number;
+  folders: CatalogTreeNode[];
+  projects: CatalogTreeProject[];
+}
+
+export type StudioRoute = "home" | "project" | "brain" | "system";
+
+export interface ProjectIteration {
+  projectId: string;
+  number: number;
+  title?: string;
+  label?: string;
+  originalId?: string;
+  originalName?: string;
+  parentId?: string;
+  parentRevision?: string;
+  sourceRevision?: string;
+  layoutOnly?: boolean;
+}
+
+export interface ProjectSeries {
+  projectId: string;
+  title: string;
+  archived: boolean;
+  iterations: { id: string; number: number; label: string }[];
+}
+
+export interface CatalogResponse {
+  workspaces: WorkspaceEntry[];
+  canIterate?: boolean;
+  iterations?: ProjectSummary[];
+  series?: ProjectSeries[];
+  liveDir?: string;
+  tree: CatalogTreeNode[];
+  projects: ProjectSummary[];
+}
+
+export interface GlbEntry {
+  name: string;
+  label: string;
+  tier?: number;
+  mtimeMs?: number;
+  sizeKb: number;
+  url: string;
+}
+
+export interface RefImageEntry {
+  name: string;
+  key: string;
+  mtimeMs?: number;
+  url: string;
+}
+
+export interface PipelineStageItem {
+  id: number;
+  key: string;
+  label: string;
+  state: "done" | "running" | "pending" | "error";
+  detail: string;
+  startedAt?: string | null;
+  durationSec?: number | null;
+  previousSec?: number;
+  estimated?: boolean;
+}
+
+export interface PipelineEvent {
+  time: string;
+  stage: number;
+  phase: string;
+  status: string;
+  message: string;
+}
+
+export interface PipelineStatus {
+  active: boolean;
+  currentStage: number;
+  status: string;
+  phase: string;
+  message: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  currentStageStartedAt?: string | null;
+  totalDurationSec?: number | null;
+  estimated?: boolean;
+  updatedAt: string | null;
+  events: PipelineEvent[];
+  stages: PipelineStageItem[];
+}
+
+export interface SubPartStatus {
+  id: string;
+  hasBlueprint: boolean;
+  hasBrief: boolean;
+  hasGlb: boolean;
+  glbUrl: string | null;
+  svgUrl: string | null;
+  state: "planned" | "briefed" | "sculpted" | "assembled";
+}
+
+export interface DriftCluster {
+  quadrant: string;
+  norm_center: [number, number];
+  units_center: [number, number];
+  unmatched_ref_edge_px: number;
+  unmatched_cand_edge_px: number;
+  severity: number;
+}
+
+export interface EdgeDiffReport {
+  view: string;
+  resolution: number;
+  silhouette_iou: number;
+  edge_f1_2px: number;
+  edge_f1_4px: number;
+  chamfer_px: number;
+  chamfer_units?: number | null;
+  ref_edge_pixels: number;
+  cand_edge_pixels: number;
+  worst_drift_clusters?: DriftCluster[];
+  passed: boolean;
+}
+
+export interface EdgeDiffEntry {
+  id: string;
+  label: string;
+  report: EdgeDiffReport | null;
+  overlayUrl: string | null;
+  referenceUrl: string | null;
+}
+
+export interface BlueprintAabb {
+  min: [number, number, number];
+  max: [number, number, number];
+}
+
+export interface BlueprintPart {
+  instance_path?: string;
+  id: string;
+  label: string;
+  role: string;
+  layer: string;
+  shape: string;
+  pos: [number, number, number];
+  size: [number, number, number];
+  rot_deg?: [number, number, number];
+  material_class: string;
+  color?: string;
+  mass_g: number;
+  aabb: BlueprintAabb;
+  explode_vec?: [number, number, number];
+  parent?: string | null;
+  depth?: number;
+  detail_level?: string;
+  child_blueprint?: string | null;
+  mesh_patterns?: string[];
+  provenance?: string;
+}
+
+export interface BlueprintSequenceStep {
+  joint: string;
+  start_s: number;
+  duration_s: number;
+  from?: number | null;
+  to?: number | null;
+  easing?: "smooth" | "linear" | "snap" | "spring" | "pulse";
+}
+
+export interface BlueprintSequence {
+  id: string;
+  label: string;
+  description?: string;
+  camera?: CameraPreset | null;
+  duration_s: number;
+  loop?: boolean;
+  steps: BlueprintSequenceStep[];
+}
+
+export interface BlueprintConstraint {
+  index: number;
+  kind: string;
+  summary: string;
+  passed: boolean;
+  margin: number;
+  detail: string;
+  suggestion: string | null;
+}
+
+export interface MassBalance {
+  total_mass_g: number;
+  com_closed: [number, number, number];
+  support_xz_bounds: [number, number, number, number];
+  closed_margin: number;
+  worst_joint_state?: string;
+  worst_open_com?: [number, number, number];
+  worst_open_margin?: number;
+  stable: boolean;
+}
+
+export interface SolvedBlueprint {
+  spec_hash?: string;
+  name: string;
+  category: string;
+  units: string;
+  description?: string;
+  vars?: Record<string, number>;
+  var_provenance?: Record<string, string>;
+  envelope?: {
+    shape: string;
+    width: number;
+    height: number;
+    depth: number;
+    corner_radius?: number;
+    wall_thickness?: number;
+    parting_y?: number;
+    aabb?: BlueprintAabb;
+  };
+  parts: BlueprintPart[];
+  joints: BlueprintJoint[];
+  sequences?: BlueprintSequence[];
+  sim?: SimSpec | null;
+  constraints: BlueprintConstraint[];
+  mass_balance?: MassBalance;
+  passed: boolean;
+  fail_count: number;
+}
+
+export interface VerifyDefect {
+  severity: string;
+  category?: string;
+  part?: string;
+  message: string;
+  location?: [number, number, number] | null;
+  suggestion?: string | null;
+}
+
+export interface GeoVerifyReport {
+  blueprint_name: string;
+  units: string;
+  mesh_count: number;
+  total_tris: number;
+  watertight_meshes: number;
+  non_watertight_meshes: string[];
+  layer_connectivity: Array<{
+    layer: string;
+    mesh_count: number;
+    components: number;
+    passed: boolean;
+    detached_groups: string[][];
+  }>;
+  zfight_total_area: number;
+  sweep_checks: Array<{
+    joint_id: string;
+    steps: number;
+    moving_meshes: number;
+    obstacle_meshes: number;
+    passed: boolean;
+    first_collision_state: number | null;
+    first_collision_pair: [string, string] | null;
+    first_collision_point: [number, number, number] | null;
+  }>;
+  parting_gap_measured?: number | null;
+  exterior_sharp_edge_ratio?: number | null;
+  blueprint_drift_max?: number | null;
+  p0_count: number;
+  p1_count: number;
+  passed: boolean;
+  defects: VerifyDefect[];
+}
+
+export interface MeshTexMetric {
+  mesh_name: string;
+  material_name: string;
+  blueprint_part?: string | null;
+  material_class?: string | null;
+  tris: number;
+  has_uvs: boolean;
+  texel_density_px_per_unit: number;
+  uv_stretch_p95: number;
+  oob_uv_ratio: number;
+  mean_albedo_luma: number;
+  mean_roughness: number;
+  mean_metallic: number;
+  peak_emissive: number;
+}
+
+export interface TexVerifyReport {
+  blueprint_name: string;
+  units: string;
+  total_tris: number;
+  draw_calls: number;
+  material_count: number;
+  texture_count: number;
+  estimated_vram_mb: number;
+  texel_density_min: number;
+  texel_density_max: number;
+  texel_density_ratio: number;
+  normal_map_checks_passed: boolean;
+  mesh_metrics: MeshTexMetric[];
+  p0_count: number;
+  p1_count: number;
+  passed: boolean;
+  defects: VerifyDefect[];
+}
+
+export interface ReviewPin {
+  id: string;
+  createdAt: string;
+  part: string;
+  point: [number, number, number];
+  normal: [number, number, number];
+  units: string;
+  note: string;
+  severity: "P0" | "P1";
+  resolved: boolean;
+}
+
+export interface EcadBomItem {
+  designator: string;
+  comment: string;
+  value: string;
+  footprint: string;
+  jlcpcb_part: string;
+  x_mm: number | null;
+  y_mm: number | null;
+  layer: string;
+  rotation_deg: number;
+}
+
+export interface EcadViolation {
+  source: string;
+  severity: "error" | "warning" | string;
+  type: string;
+  message: string;
+}
+
+export interface EcadBoardArtifacts {
+  schematic_svg?: string | null;
+  pcb_top_svg?: string | null;
+  pcb_bottom_svg?: string | null;
+  preview_3d_png?: string | null;
+  gerbers_zip?: string | null;
+  kicad_zip?: string | null;
+  bom_csv?: string | null;
+  pnp_csv?: string | null;
+  routed_board_glb?: string | null;
+  board_preview_glb?: string | null;
+  circuit_json?: string | null;
+}
+
+export interface EcadBoardReport {
+  board_id: string;
+  label: string;
+  source: string;
+  oracle: string;
+  kicad_version?: string | null;
+  passed: boolean;
+  dims_mm: { width: number; height: number; thickness: number };
+  layers: number;
+  component_count: number;
+  net_count: number;
+  track_count: number;
+  via_count: number;
+  hole_count: number;
+  copper_pour_count: number;
+  shorts_count: number;
+  erc_errors: number;
+  erc_warnings: number;
+  drc_errors: number;
+  drc_warnings: number;
+  kicad_lib_warnings?: number;
+  unconnected_items: number;
+  nets: string[];
+  bom: EcadBomItem[];
+  erc_violations: EcadViolation[];
+  drc_violations: EcadViolation[];
+  artifacts: EcadBoardArtifacts;
+  artifactUrls?: Record<string, string | null>;
+  duration_ms: number;
+  updated_at?: string;
+}
+
+export interface EcadReport {
+  schema_version: string;
+  blueprint_name: string;
+  oracle: string;
+  passed: boolean;
+  boards: EcadBoardReport[];
+  updated_at?: string;
+}
+
+export interface ProjectEcadInfo {
+  constraintsUrl?: string | null;
+  constraints?: {
+    schema_version?: string;
+    boards?: Array<{
+      board_id: string;
+      label?: string;
+      outline?: { width_mm?: number; height_mm?: number; thickness_mm?: number };
+      mounting_holes?: Array<Record<string, unknown>>;
+      ports?: Array<Record<string, unknown>>;
+      actuator_pads?: Array<Record<string, unknown>>;
+      actuators?: Array<Record<string, unknown>>;
+      keepouts?: Array<Record<string, unknown>>;
+    }>;
+  } | null;
+  report?: EcadReport | null;
+}
+
+export interface ProjectManifest {
+  projectId?: string;
+  brainPageId?: string;
+  iteration?: ProjectIteration | false;
+  id: string;
+  dir: string;
+  name: string;
+  displayName?: string | null;
+  pinned?: boolean;
+  archived?: boolean;
+  notes?: string;
+  canDelete?: boolean;
+  updatedAtMs?: number;
+  createdAtMs?: number;
+  category: string;
+  units: string;
+  description: string;
+  workspace: string;
+  taxonomy: string[];
+  order: number;
+  tags: string[];
+  thumbnailUrl?: string | null;
+  heroCardUrl?: string | null;
+  hasSim?: boolean;
+  displayCount?: number;
+  published?: boolean;
+  tomlFile: string | null;
+  scultaFile: string | null;
+  svgUrl: string | null;
+  blueprint: SolvedBlueprint | null;
+  glbs: GlbEntry[];
+  refs: RefImageEntry[];
+  traces?: RefImageEntry[];
+  decals?: RefImageEntry[];
+  renders?: RefImageEntry[];
+  planReport?: Record<string, unknown> | null;
+  recursiveReport?: Record<string, unknown> | null;
+  subParts?: SubPartStatus[];
+  diffs: EdgeDiffEntry[];
+  geoReport: GeoVerifyReport | null;
+  texReport: TexVerifyReport | null;
+  ecad?: ProjectEcadInfo | null;
+  reviews: ReviewPin[];
+  children: ChildBlueprintRef[];
+  pipeline?: PipelineStatus;
+  summary: ProjectSummaryInfo;
+}
+
+export interface DoctorTool {
+  id: string;
+  name: string;
+  tier: "core" | "recommended" | "optional";
+  role: string;
+  installed: boolean;
+  compatible?: boolean;
+  path: string | null;
+  version: string | null;
+  installHint: string;
+}
+
+export interface DoctorReport {
+  timestamp: string;
+  repoRoot: string;
+  platform: string;
+  nodeVersion: string;
+  ready: boolean;
+  installedCount: number;
+  totalCount: number;
+  coreMissing: string[];
+  recommendedMissing: string[];
+  tools: DoctorTool[];
+}
+
+export interface BrainEdge {
+  rel: string;
+  target: string;
+}
+
+export interface BrainPage {
+  id: string;
+  scope: string;
+  type: "preference" | "pattern" | "lesson" | "project" | "question" | "workspace" | string;
+  title: string;
+  taxonomy: string[];
+  tags: string[];
+  confidence: string;
+  compiledTruth: string;
+  timeline: string;
+  filePath?: string;
+  updatedAt: string;
+  edges: BrainEdge[];
+  backlinks?: Array<{ src: string; rel: string }>;
+  score?: number;
+  matchReasons?: string[];
+}
+
+export interface BrainGraph {
+  nodes: Array<{
+    id: string;
+    title: string;
+    type: string;
+    scope: string;
+    confidence: string;
+    tags: string[];
+    exists: boolean;
+  }>;
+  edges: Array<{ src: string; rel: string; dst: string }>;
+}
+
+export interface BrainBrief {
+  scope: string;
+  queryTerms: string;
+  assumedDefaults: Array<{ id: string; title: string; scope: string; summary: string; confidence: string }>;
+  riskAlerts: Array<{ id: string; title: string; scope: string; summary: string }>;
+  reusablePatterns: Array<{ id: string; title: string; summary: string }>;
+  relatedProjects: Array<{ id: string; title: string; taxonomy: string[]; summary: string }>;
+  questionHistory: Array<{ id: string; title: string; summary: string }>;
+}
+
+export interface SetupWorkspaceResponse {
+  workspace: WorkspaceEntry;
+  workspacePage: BrainPage;
+  agentPrompt: string;
+  catalog: CatalogResponse;
+}
+
+export type SectionAxis = "off" | "z" | "x" | "y";
+export type SectionScope = "shells" | "all";
+export type CameraPreset = "hero" | "front" | "side" | "back" | "top" | "bottom";
+export type InspectorTab = "blueprint" | "ecad" | "diffs" | "verify" | "reviews" | "brain" | "doctor";

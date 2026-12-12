@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820">
+<defs>
+  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#183354" stroke-width="0.6"/>
+  </pattern>
+  <pattern id="gridBig" width="100" height="100" patternUnits="userSpaceOnUse">
+    <rect width="100" height="100" fill="url(#grid)"/>
+    <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#224975" stroke-width="1.0"/>
+  </pattern>
+</defs>
+<rect width="1280" height="820" fill="#0c1b2e"/>
+<rect x="16" y="16" width="1248" height="788" fill="url(#gridBig)" stroke="#4ea8de" stroke-width="1.8"/>
+<text x="34" y="46" fill="#e6f4ff" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="bold">BLUEDRAFT ENGINEERING BLUEPRINT // ESPRESSO_MACHINE_BD03_DRIP_TRAY</text>
+<text x="34" y="66" fill="#7ec8ff" font-family="ui-monospace, Menlo, monospace" font-size="12">ENVELOPE: 240.0 × 29.0 × 131.0 mm  |  WALL: 1.80 mm  |  MASS: 946.7 g  |  CONSTRAINTS: ALL 1 PASS</text>
+<text x="38" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">A. FRONT ELEVATION + INTERNAL CUTAWAY (X-Y)</text>
+<text x="500" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">B. SIDE SECTION + KINEMATIC ARC (Z-Y)</text>
+<text x="38" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">C. TOP PLAN VIEW (X-Z)</text>
+<text x="500" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">D. BILL OF MATERIALS &amp; CLEARANCE PROOFS</text>
+<rect x="145.0" y="364.8" width="250.0" height="30.2" rx="3.1" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="146.9" y="366.7" width="246.3" height="26.5" rx="1.2" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="621.8" y="364.8" width="136.5" height="30.2" rx="19.1" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="623.6" y="366.7" width="132.7" height="26.5" rx="2" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="145.0" y="561.8" width="250.0" height="136.5" rx="34.1" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="152.3" y="372.1" width="235.4" height="20.8" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="629.1" y="372.1" width="121.9" height="20.8" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="152.3" y="569.1" width="235.4" height="121.9" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="153.3" y="365.3" width="233.3" height="3.1" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="630.1" y="365.3" width="119.8" height="3.1" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="153.3" y="570.1" width="233.3" height="119.8" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<circle cx="690.0" cy="375.1" r="4.5" fill="none" stroke="#00f5d4" stroke-width="1.5"/>
+<line x1="682.0" y1="375.1" x2="698.0" y2="375.1" stroke="#00f5d4" stroke-width="1.2"/>
+<line x1="690.0" y1="367.1" x2="690.0" y2="383.1" stroke="#00f5d4" stroke-width="1.2"/>
+<text x="270.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">W = 240.0 mm</text>
+<text x="690.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">D = 131.0 mm</text>
+<text x="407.0" y="379.9" fill="#b8e2ff" font-family="monospace" font-size="11">H = 29.0 mm</text>
+<text x="504" y="510.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• drip_basin           240.0× 29.0×131.0 mm  [504.2g]  (BrushedSteel)</text>
+<text x="504" y="526.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• drip_sump            226.0× 20.0×117.0 mm  [ 76.2g]  (MattePolymer)</text>
+<text x="504" y="542.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• drip_grate           224.0×  3.0×115.0 mm  [366.3g]  (BrushedSteel)</text>
+<text x="504" y="566.0" fill="#7ec8ff" font-family="monospace" font-size="11" font-weight="bold">VERIFIED CONSTRAINTS (1/1 PASS) · CoM OPEN MARGIN: +49.78 mm</text>
+<text x="504" y="582.0" fill="#38ef7d" font-family="monospace" font-size="10">[PASS] grounded(drip_basin, y=0 ± 0.05) (margin +0.05 mm)</text>
+</svg>

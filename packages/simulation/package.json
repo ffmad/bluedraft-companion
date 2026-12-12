@@ -1,0 +1,11 @@
+{
+  "name": "@bluedraft/simulation",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./simEngine.ts": "./simEngine.ts",
+    "./liveAudioEngine.ts": "./liveAudioEngine.ts",
+    "./tactileAudio.ts": "./tactileAudio.ts",
+    "./types.ts": "./types.ts"
+  }
+}

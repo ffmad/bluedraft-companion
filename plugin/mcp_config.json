@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "bluedraft-companion-mcp": {
+      "command": "bluedraft-mcp",
+      "args": []
+    },
+    "bluedraft-registry": {
+      "command": "bluedraft-companion",
+      "args": ["registry", "mcp"]
+    },
+    "bluedraft-companion-brain": {
+      "command": "bluedraft-companion",
+      "args": ["brain", "mcp"]
+    }
+  }
+}

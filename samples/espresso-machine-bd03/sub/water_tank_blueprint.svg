@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820">
+<defs>
+  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#183354" stroke-width="0.6"/>
+  </pattern>
+  <pattern id="gridBig" width="100" height="100" patternUnits="userSpaceOnUse">
+    <rect width="100" height="100" fill="url(#grid)"/>
+    <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#224975" stroke-width="1.0"/>
+  </pattern>
+</defs>
+<rect width="1280" height="820" fill="#0c1b2e"/>
+<rect x="16" y="16" width="1248" height="788" fill="url(#gridBig)" stroke="#4ea8de" stroke-width="1.8"/>
+<text x="34" y="46" fill="#e6f4ff" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="bold">BLUEDRAFT ENGINEERING BLUEPRINT // ESPRESSO_MACHINE_BD03_WATER_TANK</text>
+<text x="34" y="66" fill="#7ec8ff" font-family="ui-monospace, Menlo, monospace" font-size="12">ENVELOPE: 186.0 × 228.0 × 48.0 mm  |  WALL: 2.50 mm  |  MASS: 469.7 g  |  CONSTRAINTS: ALL 1 PASS</text>
+<text x="38" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">A. FRONT ELEVATION + INTERNAL CUTAWAY (X-Y)</text>
+<text x="500" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">B. SIDE SECTION + KINEMATIC ARC (Z-Y)</text>
+<text x="38" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">C. TOP PLAN VIEW (X-Z)</text>
+<text x="500" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">D. BILL OF MATERIALS &amp; CLEARANCE PROOFS</text>
+<rect x="168.0" y="145.0" width="203.9" height="250.0" rx="4.4" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="170.8" y="147.7" width="198.5" height="244.5" rx="1.6" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="663.7" y="145.0" width="52.6" height="250.0" rx="7.4" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="666.4" y="147.7" width="47.1" height="244.5" rx="2" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="168.0" y="603.7" width="203.9" height="52.6" rx="13.2" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="260.1" y="386.2" width="19.7" height="8.8" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="680.1" y="386.2" width="19.7" height="8.8" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="260.1" y="620.1" width="19.7" height="19.7" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="170.2" y="145.0" width="199.6" height="13.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="665.9" y="145.0" width="48.2" height="13.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="170.2" y="605.9" width="199.6" height="48.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<circle cx="690.0" cy="241.7" r="4.5" fill="none" stroke="#00f5d4" stroke-width="1.5"/>
+<line x1="682.0" y1="241.7" x2="698.0" y2="241.7" stroke="#00f5d4" stroke-width="1.2"/>
+<line x1="690.0" y1="233.7" x2="690.0" y2="249.7" stroke="#00f5d4" stroke-width="1.2"/>
+<text x="270.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">W = 186.0 mm</text>
+<text x="690.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">D = 48.0 mm</text>
+<text x="384.0" y="270.0" fill="#b8e2ff" font-family="monospace" font-size="11">H = 228.0 mm</text>
+<text x="504" y="510.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• tank_vessel          186.0×214.0× 48.0 mm  [321.0g]  (MattePolymer)</text>
+<text x="504" y="526.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• tank_valve_boss       18.0×  8.0× 18.0 mm  [ 12.1g]  (CopperGold)</text>
+<text x="504" y="542.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• tank_top_lid         182.0× 12.0× 44.0 mm  [136.6g]  (BrushedSteel)</text>
+<text x="504" y="566.0" fill="#7ec8ff" font-family="monospace" font-size="11" font-weight="bold">VERIFIED CONSTRAINTS (1/1 PASS) · CoM OPEN MARGIN: +18.24 mm</text>
+<text x="504" y="582.0" fill="#38ef7d" font-family="monospace" font-size="10">[PASS] grounded(tank_valve_boss, y=0 ± 0.05) (margin +0.05 mm)</text>
+</svg>

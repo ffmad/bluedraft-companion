@@ -1,0 +1,2576 @@
+{
+  "spec_hash": "b82501f503598a71",
+  "name": "espresso_machine_bd03",
+  "category": "product",
+  "units": "mm",
+  "description": "Compact Braun/La-Marzocco single-group espresso machine (bluedraft v0.3 3-level Russian-Doll demonstration)",
+  "vars": {
+    "D": 275.0,
+    "H": 331.0,
+    "W": 240.0,
+    "backsplash_z": 6.0,
+    "fascia_bot": 235.0,
+    "fascia_top": 296.0,
+    "fascia_z": 115.0,
+    "foot_d": 29.0,
+    "foot_h": 12.0,
+    "foot_x": 91.4,
+    "foot_z": 107.6,
+    "gauge_d": 44.0,
+    "gauge_y": 265.0,
+    "group_bot": 195.5,
+    "group_d": 80.0,
+    "group_z": 50.0,
+    "hood_top": 314.0,
+    "led_x": 47.8,
+    "overhang_bot": 217.0,
+    "plinth_front_h": 30.0,
+    "plinth_rear_h": 59.0,
+    "rail_front_z": 70.0,
+    "rail_rear_z": -120.5,
+    "rail_top": 331.0,
+    "rail_x": 100.0,
+    "toggle_x": 76.0,
+    "wall_t": 3.0,
+    "wand_x": 85.0,
+    "wand_z": 48.0
+  },
+  "var_provenance": {
+    "D": "INFERRED",
+    "H": "INFERRED",
+    "W": "INFERRED",
+    "backsplash_z": "INFERRED",
+    "fascia_bot": "INFERRED",
+    "fascia_top": "INFERRED",
+    "fascia_z": "INFERRED",
+    "foot_d": "INFERRED",
+    "foot_h": "INFERRED",
+    "foot_x": "INFERRED",
+    "foot_z": "INFERRED",
+    "gauge_d": "INFERRED",
+    "gauge_y": "INFERRED",
+    "group_bot": "INFERRED",
+    "group_d": "INFERRED",
+    "group_z": "INFERRED",
+    "hood_top": "INFERRED",
+    "led_x": "INFERRED",
+    "overhang_bot": "INFERRED",
+    "plinth_front_h": "INFERRED",
+    "plinth_rear_h": "INFERRED",
+    "rail_front_z": "INFERRED",
+    "rail_rear_z": "INFERRED",
+    "rail_top": "INFERRED",
+    "rail_x": "INFERRED",
+    "toggle_x": "INFERRED",
+    "wall_t": "INFERRED",
+    "wand_x": "INFERRED",
+    "wand_z": "INFERRED"
+  },
+  "envelope": {
+    "shape": "box",
+    "width": 240.0,
+    "height": 331.0,
+    "depth": 275.0,
+    "corner_radius": 4.0,
+    "wall_thickness": 3.0,
+    "parting_y": 59.0,
+    "origin": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "aabb": {
+      "min": [
+        -120.0,
+        0.0,
+        -137.5
+      ],
+      "max": [
+        120.0,
+        331.0,
+        137.5
+      ]
+    },
+    "loft_stations": []
+  },
+  "ports": [
+    {
+      "id": "grouphead_bayonet",
+      "kind": "bayonet_mount",
+      "pos": [
+        0.0,
+        195.5,
+        50.0
+      ],
+      "normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "size": [
+        68.0,
+        4.0,
+        68.0
+      ],
+      "part_id": "portafilter",
+      "partner_port": null,
+      "tolerance": 0.25
+    },
+    {
+      "id": "drip_bay_seat",
+      "kind": "slide_rail",
+      "pos": [
+        0.0,
+        30.0,
+        72.0
+      ],
+      "normal": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        240.0,
+        2.0,
+        131.0
+      ],
+      "part_id": "drip_tray",
+      "partner_port": null,
+      "tolerance": 0.25
+    },
+    {
+      "id": "tank_check_valve",
+      "kind": "fluid_valve",
+      "pos": [
+        0.0,
+        66.0,
+        -93.0
+      ],
+      "normal": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        18.0,
+        4.0,
+        18.0
+      ],
+      "part_id": "water_tank",
+      "partner_port": null,
+      "tolerance": 0.25
+    },
+    {
+      "id": "core_brew_outlet",
+      "kind": "fluid_outlet",
+      "pos": [
+        0.0,
+        214.0,
+        1.0
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        14.0,
+        14.0,
+        4.0
+      ],
+      "part_id": "internal_core",
+      "partner_port": null,
+      "tolerance": 0.25
+    },
+    {
+      "id": "rear_ac_inlet",
+      "kind": "iec_c14",
+      "pos": [
+        58.0,
+        82.0,
+        -137.5
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "size": [
+        46.0,
+        28.0,
+        4.0
+      ],
+      "part_id": "rear_service_panel",
+      "partner_port": null,
+      "tolerance": 0.25
+    }
+  ],
+  "parts": [
+    {
+      "id": "feet_assembly",
+      "label": "4x Brushed Aluminum Feet with Rubber Pads",
+      "role": "port_hardware",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        6.0,
+        0.0
+      ],
+      "size": [
+        212.0,
+        12.0,
+        244.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#C8C6C0",
+      "density_g_cm3": 2.7,
+      "fill_factor": 0.12,
+      "mass_g": 201.118,
+      "aabb": {
+        "min": [
+          -106.0,
+          0.0,
+          -122.0
+        ],
+        "max": [
+          106.0,
+          12.0,
+          122.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -45.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "foot_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "plinth_base",
+      "label": "Stepped Matte Charcoal Plinth",
+      "role": "shell_outer",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        35.5,
+        0.0
+      ],
+      "size": [
+        240.0,
+        47.0,
+        275.0
+      ],
+      "corner_radius": 4.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#2C2D2B",
+      "density_g_cm3": 1.4,
+      "fill_factor": 0.22,
+      "mass_g": 955.416,
+      "aabb": {
+        "min": [
+          -120.0,
+          12.0,
+          -137.5
+        ],
+        "max": [
+          120.0,
+          59.0,
+          137.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -25.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "plinth_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "chassis_body",
+      "label": "Warm Cream C-Wrap Chassis & Upper Hood",
+      "role": "shell_outer",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        186.5,
+        -11.25
+      ],
+      "size": [
+        240.0,
+        255.0,
+        252.5
+      ],
+      "corner_radius": 4.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#DFDBD0",
+      "density_g_cm3": 2.5,
+      "fill_factor": 0.14,
+      "mass_g": 5408.55,
+      "aabb": {
+        "min": [
+          -120.0,
+          59.0,
+          -137.5
+        ],
+        "max": [
+          120.0,
+          314.0,
+          115.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "chassis_*",
+        "hood_*",
+        "backsplash_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "front_fascia",
+      "label": "Brushed Satin Stainless Front Fascia",
+      "role": "shell_outer",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        265.5,
+        101.0
+      ],
+      "size": [
+        240.0,
+        61.0,
+        28.0
+      ],
+      "corner_radius": 2.5,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#C7C8C5",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.08,
+      "mass_g": 259.069,
+      "aabb": {
+        "min": [
+          -120.0,
+          235.0,
+          87.0
+        ],
+        "max": [
+          120.0,
+          296.0,
+          115.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        72.0
+      ],
+      "parent": "chassis_body",
+      "mesh_patterns": [
+        "fascia_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "gauge_and_toggles",
+      "label": "Recessed Pressure Gauge, Hex Toggles & Amber LED",
+      "role": "port_hardware",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        265.0,
+        118.0
+      ],
+      "size": [
+        169.6,
+        44.4,
+        22.7
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#D4D5D2",
+      "density_g_cm3": 5.0,
+      "fill_factor": 0.18,
+      "mass_g": 153.843,
+      "aabb": {
+        "min": [
+          -84.8,
+          242.8,
+          106.65
+        ],
+        "max": [
+          84.8,
+          287.2,
+          129.35
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        108.0
+      ],
+      "parent": "front_fascia",
+      "mesh_patterns": [
+        "gauge_*",
+        "toggle_*",
+        "led_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "cup_warmer_rail",
+      "label": "Top U-Shaped Brushed Stainless Cup Rail",
+      "role": "port_hardware",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        317.5,
+        -24.5
+      ],
+      "size": [
+        210.0,
+        27.0,
+        199.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#CFD0CD",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.04,
+      "mass_g": 356.552,
+      "aabb": {
+        "min": [
+          -105.0,
+          304.0,
+          -124.0
+        ],
+        "max": [
+          105.0,
+          331.0,
+          75.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        85.0,
+        42.0
+      ],
+      "parent": "chassis_body",
+      "mesh_patterns": [
+        "rail_*",
+        "warmer_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "brew_grouphead",
+      "label": "Machined 58mm Stainless Brew Grouphead",
+      "role": "port_hardware",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        0.0,
+        202.0,
+        50.0
+      ],
+      "size": [
+        80.0,
+        32.0,
+        80.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#C3C4C1",
+      "density_g_cm3": 8.4,
+      "fill_factor": 0.55,
+      "mass_g": 743.125,
+      "aabb": {
+        "min": [
+          -40.0,
+          186.0,
+          10.0
+        ],
+        "max": [
+          40.0,
+          218.0,
+          90.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -18.0,
+        25.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "grouphead_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "steam_wand",
+      "label": "Articulated Stainless Steam Wand with Silicone Grip",
+      "role": "port_hardware",
+      "layer": "sub_steam_wand",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        85.0,
+        142.0,
+        62.0
+      ],
+      "size": [
+        12.4,
+        147.8,
+        33.3
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#CFD0CD",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.14,
+      "mass_g": 67.499,
+      "aabb": {
+        "min": [
+          78.8,
+          68.1,
+          45.35
+        ],
+        "max": [
+          91.2,
+          215.9,
+          78.65
+        ]
+      },
+      "explode_vec": [
+        65.0,
+        0.0,
+        25.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "steam_wand_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "rear_service_panel",
+      "label": "Rear Brushed Stainless Service Insert, Louvres & IEC Bay",
+      "role": "port_hardware",
+      "layer": "chassis",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        120.75,
+        -135.5
+      ],
+      "size": [
+        187.5,
+        122.0,
+        11.3
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#BDBEB9",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.2,
+      "mass_g": 408.41,
+      "aabb": {
+        "min": [
+          -93.75,
+          59.75,
+          -141.15
+        ],
+        "max": [
+          93.75,
+          181.75,
+          -129.85
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -115.0
+      ],
+      "parent": "chassis_body",
+      "mesh_patterns": [
+        "rear_*",
+        "iec_*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "portafilter",
+      "label": "Commercial 58mm Portafilter with Walnut Handle",
+      "role": "removable",
+      "layer": "sub_portafilter",
+      "detail_level": "expanded",
+      "sub_blueprint": "sub/portafilter.bp.toml",
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        165.0,
+        103.5
+      ],
+      "size": [
+        73.6,
+        61.0,
+        180.5
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#6E4326",
+      "density_g_cm3": 4.2,
+      "fill_factor": 0.2,
+      "mass_g": 680.713,
+      "aabb": {
+        "min": [
+          -36.8,
+          134.5,
+          13.25
+        ],
+        "max": [
+          36.8,
+          195.5,
+          193.75
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -28.0,
+        110.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "*portafilter*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "drip_tray",
+      "label": "Removable Brushed Stainless Drip Tray & Slotted Grate",
+      "role": "removable",
+      "layer": "sub_drip_tray",
+      "detail_level": "expanded",
+      "sub_blueprint": "sub/drip_tray.bp.toml",
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        44.5,
+        72.0
+      ],
+      "size": [
+        240.0,
+        29.0,
+        131.0
+      ],
+      "corner_radius": 3.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#C4C5C1",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.09,
+      "mass_g": 648.261,
+      "aabb": {
+        "min": [
+          -120.0,
+          30.0,
+          6.5
+        ],
+        "max": [
+          120.0,
+          59.0,
+          137.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -12.0,
+        115.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "*drip_tray*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "water_tank",
+      "label": "2.0L Top-Lift Translucent Rear Water Reservoir",
+      "role": "removable",
+      "layer": "sub_water_tank",
+      "detail_level": "expanded",
+      "sub_blueprint": "sub/water_tank.bp.toml",
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        180.0,
+        -93.0
+      ],
+      "size": [
+        186.0,
+        228.0,
+        46.0
+      ],
+      "corner_radius": 5.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#B7C6CC",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.16,
+      "mass_g": 374.547,
+      "aabb": {
+        "min": [
+          -93.0,
+          66.0,
+          -116.0
+        ],
+        "max": [
+          93.0,
+          294.0,
+          -70.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        255.0,
+        -80.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "*water_tank*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "internal_core",
+      "label": "Internal Subframe, Ulka Pump, Solenoid, PID PCB & L2 Boiler Core",
+      "role": "internal",
+      "layer": "sub_internal_core",
+      "detail_level": "expanded",
+      "sub_blueprint": "sub/internal_core.bp.toml",
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        171.0,
+        -30.5
+      ],
+      "size": [
+        196.0,
+        214.0,
+        66.3
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#B88B4A",
+      "density_g_cm3": 4.0,
+      "fill_factor": 0.35,
+      "mass_g": 3893.242,
+      "aabb": {
+        "min": [
+          -98.0,
+          64.0,
+          -63.65
+        ],
+        "max": [
+          98.0,
+          278.0,
+          2.6499999999999986
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "*internal_core*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "pf_basket_head",
+      "label": "58mm Machined Stainless Head & Bayonet Ears",
+      "role": "structure",
+      "layer": "sub_portafilter",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        0.0,
+        183.5,
+        50.0
+      ],
+      "size": [
+        78.0,
+        26.0,
+        68.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#C8C9C6",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.45,
+      "mass_g": 335.676,
+      "aabb": {
+        "min": [
+          -39.0,
+          170.5,
+          16.0
+        ],
+        "max": [
+          39.0,
+          196.5,
+          84.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -28.0,
+        110.0
+      ],
+      "parent": "portafilter",
+      "mesh_patterns": [
+        "*pf_head*",
+        "*pf_basket*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "pf_twin_spouts",
+      "label": "Twin Curved Chrome Espresso Spouts",
+      "role": "port_hardware",
+      "layer": "sub_portafilter",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        152.5,
+        50.0
+      ],
+      "size": [
+        54.0,
+        36.0,
+        20.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#CFD0CD",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.3,
+      "mass_g": 92.146,
+      "aabb": {
+        "min": [
+          -27.0,
+          134.5,
+          40.0
+        ],
+        "max": [
+          27.0,
+          170.5,
+          60.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -28.0,
+        110.0
+      ],
+      "parent": "portafilter",
+      "mesh_patterns": [
+        "*pf_spout*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "pf_ferrule",
+      "label": "Stepped Machined Stainless Neck Collar",
+      "role": "structure",
+      "layer": "sub_portafilter",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        0.0,
+        180.5,
+        91.5
+      ],
+      "size": [
+        24.0,
+        24.0,
+        26.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#CFD0CD",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.65,
+      "mass_g": 55.752,
+      "aabb": {
+        "min": [
+          -12.0,
+          168.5,
+          78.5
+        ],
+        "max": [
+          12.0,
+          192.5,
+          104.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -28.0,
+        110.0
+      ],
+      "parent": "portafilter",
+      "mesh_patterns": [
+        "*pf_ferrule*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "pf_walnut_handle",
+      "label": "Turned Ergonomic Walnut Handle & Stainless End-Cap",
+      "role": "shell_outer",
+      "layer": "sub_portafilter",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        0.0,
+        172.5,
+        147.5
+      ],
+      "size": [
+        34.0,
+        34.0,
+        87.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#6E4326",
+      "density_g_cm3": 0.72,
+      "fill_factor": 0.8,
+      "mass_g": 17.781,
+      "aabb": {
+        "min": [
+          -17.0,
+          155.5,
+          104.0
+        ],
+        "max": [
+          17.0,
+          189.5,
+          191.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -28.0,
+        110.0
+      ],
+      "parent": "portafilter",
+      "mesh_patterns": [
+        "*pf_handle*",
+        "*pf_endcap*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "drip_basin",
+      "label": "Brushed Stainless Drip Tray Outer Basin",
+      "role": "shell_outer",
+      "layer": "sub_drip_tray",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        44.5,
+        72.0
+      ],
+      "size": [
+        240.0,
+        29.0,
+        131.0
+      ],
+      "corner_radius": 3.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#C4C5C1",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.07,
+      "mass_g": 504.203,
+      "aabb": {
+        "min": [
+          -120.0,
+          30.0,
+          6.5
+        ],
+        "max": [
+          120.0,
+          59.0,
+          137.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -12.0,
+        115.0
+      ],
+      "parent": "drip_tray",
+      "mesh_patterns": [
+        "*drip_basin*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "drip_sump",
+      "label": "Dark Matte Interior Catch Sump Liner",
+      "role": "internal",
+      "layer": "sub_drip_tray",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        42.0,
+        72.0
+      ],
+      "size": [
+        226.0,
+        20.0,
+        117.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#282A2C",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.12,
+      "mass_g": 76.153,
+      "aabb": {
+        "min": [
+          -113.0,
+          32.0,
+          13.5
+        ],
+        "max": [
+          113.0,
+          52.0,
+          130.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -12.0,
+        115.0
+      ],
+      "parent": "drip_tray",
+      "mesh_patterns": [
+        "*drip_sump*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "drip_grate",
+      "label": "Removable 3-Column Slotted Stainless Cup Grate",
+      "role": "structure",
+      "layer": "sub_drip_tray",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        57.0,
+        72.0
+      ],
+      "size": [
+        224.0,
+        3.0,
+        115.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#CECFCC",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.6,
+      "mass_g": 366.307,
+      "aabb": {
+        "min": [
+          -112.0,
+          55.5,
+          14.5
+        ],
+        "max": [
+          112.0,
+          58.5,
+          129.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -12.0,
+        115.0
+      ],
+      "parent": "drip_tray",
+      "mesh_patterns": [
+        "*drip_grate*"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "tank_vessel",
+      "label": "2.0L Frosted Polycarbonate Water Reservoir",
+      "role": "shell_outer",
+      "layer": "sub_water_tank",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        176.0,
+        -93.0
+      ],
+      "size": [
+        186.0,
+        214.0,
+        46.0
+      ],
+      "corner_radius": 4.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#A9BCC4",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.14,
+      "mass_g": 307.605,
+      "aabb": {
+        "min": [
+          -93.0,
+          69.0,
+          -116.0
+        ],
+        "max": [
+          93.0,
+          283.0,
+          -70.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        255.0,
+        -80.0
+      ],
+      "parent": "water_tank",
+      "mesh_patterns": [
+        "*tank_vessel*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "tank_valve_boss",
+      "label": "Spring-Loaded Brass Bottom Check Valve",
+      "role": "port_hardware",
+      "layer": "sub_water_tank",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        0.0,
+        70.0,
+        -93.0
+      ],
+      "size": [
+        18.0,
+        8.0,
+        18.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#C69F54",
+      "density_g_cm3": 8.5,
+      "fill_factor": 0.7,
+      "mass_g": 12.113,
+      "aabb": {
+        "min": [
+          -9.0,
+          66.0,
+          -102.0
+        ],
+        "max": [
+          9.0,
+          74.0,
+          -84.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        255.0,
+        -80.0
+      ],
+      "parent": "water_tank",
+      "mesh_patterns": [
+        "*tank_valve*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "tank_top_lid",
+      "label": "Top Access Handle Bail & Flush Tank Collar",
+      "role": "structure",
+      "layer": "sub_water_tank",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        288.0,
+        -93.0
+      ],
+      "size": [
+        182.0,
+        12.0,
+        42.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#CFD0CD",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.18,
+      "mass_g": 130.437,
+      "aabb": {
+        "min": [
+          -91.0,
+          282.0,
+          -114.0
+        ],
+        "max": [
+          91.0,
+          294.0,
+          -72.0
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        255.0,
+        -80.0
+      ],
+      "parent": "water_tank",
+      "mesh_patterns": [
+        "*tank_lid*",
+        "*tank_bail*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "core_subframe",
+      "label": "Stainless Steel Internal Subframe & Base Deck",
+      "role": "structure",
+      "layer": "sub_internal_core",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        69.0,
+        -30.5
+      ],
+      "size": [
+        196.0,
+        10.0,
+        60.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#9EA0A2",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.25,
+      "mass_g": 232.26,
+      "aabb": {
+        "min": [
+          -98.0,
+          64.0,
+          -60.5
+        ],
+        "max": [
+          98.0,
+          74.0,
+          -0.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "internal_core",
+      "mesh_patterns": [
+        "*core_subframe*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "ulka_pump",
+      "label": "Ulka-Style Red Vibratory Espresso Pump (15 Bar)",
+      "role": "internal",
+      "layer": "sub_internal_core",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        -62.0,
+        108.0,
+        -32.5
+      ],
+      "size": [
+        54.0,
+        66.0,
+        50.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#B8342A",
+      "density_g_cm3": 3.2,
+      "fill_factor": 0.65,
+      "mass_g": 370.656,
+      "aabb": {
+        "min": [
+          -89.0,
+          75.0,
+          -57.5
+        ],
+        "max": [
+          -35.0,
+          141.0,
+          -7.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "internal_core",
+      "mesh_patterns": [
+        "*ulka_pump*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "solenoid_opv",
+      "label": "3-Way Brass Solenoid Valve & OPV Manifold",
+      "role": "internal",
+      "layer": "sub_internal_core",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        68.0,
+        198.0,
+        -28.5
+      ],
+      "size": [
+        44.0,
+        56.0,
+        44.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#C49A48",
+      "density_g_cm3": 6.2,
+      "fill_factor": 0.55,
+      "mass_g": 369.699,
+      "aabb": {
+        "min": [
+          46.0,
+          170.0,
+          -50.5
+        ],
+        "max": [
+          90.0,
+          226.0,
+          -6.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "internal_core",
+      "mesh_patterns": [
+        "*solenoid*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "pid_controller_pcb",
+      "label": "PID Temperature Controller PCB, SSR & Copper Heatsink",
+      "role": "internal",
+      "layer": "sub_internal_core",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        62.0,
+        110.0,
+        -34.5
+      ],
+      "size": [
+        58.0,
+        68.0,
+        38.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "pcb_fr4",
+      "color": "#1F6E43",
+      "density_g_cm3": 2.0,
+      "fill_factor": 0.45,
+      "mass_g": 134.885,
+      "aabb": {
+        "min": [
+          33.0,
+          76.0,
+          -53.5
+        ],
+        "max": [
+          91.0,
+          144.0,
+          -15.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "internal_core",
+      "mesh_patterns": [
+        "*pid_pcb*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "boiler_heater_flange",
+      "label": "Bottom Brass Immersion Heating Flange & Terminals",
+      "role": "port_hardware",
+      "layer": "sub_boiler",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        -10.0,
+        158.0,
+        -30.5
+      ],
+      "size": [
+        62.0,
+        16.0,
+        62.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#C49545",
+      "density_g_cm3": 8.5,
+      "fill_factor": 0.7,
+      "mass_g": 287.416,
+      "aabb": {
+        "min": [
+          -41.0,
+          150.0,
+          -61.5
+        ],
+        "max": [
+          21.0,
+          166.0,
+          0.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "boiler_assembly",
+      "mesh_patterns": [
+        "*boiler_heater*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "boiler_brass_drum",
+      "label": "0.55L Heavy Spun Brass Brew Boiler & Bolted Flanges",
+      "role": "structure",
+      "layer": "sub_boiler",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        -10.0,
+        212.0,
+        -30.5
+      ],
+      "size": [
+        58.0,
+        92.0,
+        58.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#CFA455",
+      "density_g_cm3": 8.5,
+      "fill_factor": 0.38,
+      "mass_g": 785.12,
+      "aabb": {
+        "min": [
+          -39.0,
+          166.0,
+          -59.5
+        ],
+        "max": [
+          19.0,
+          258.0,
+          -1.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "boiler_assembly",
+      "mesh_patterns": [
+        "*boiler_drum*",
+        "*boiler_flange*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "boiler_copper_coil",
+      "label": "Helical Copper Heat-Exchanger Coil & Compression Nuts",
+      "role": "port_hardware",
+      "layer": "sub_boiler",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        -10.0,
+        216.0,
+        -30.5
+      ],
+      "size": [
+        62.0,
+        74.0,
+        62.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#C97546",
+      "density_g_cm3": 8.9,
+      "fill_factor": 0.16,
+      "mass_g": 318.138,
+      "aabb": {
+        "min": [
+          -41.0,
+          179.0,
+          -61.5
+        ],
+        "max": [
+          21.0,
+          253.0,
+          0.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "boiler_assembly",
+      "mesh_patterns": [
+        "*boiler_coil*",
+        "*boiler_pipe*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "boiler_top_valves",
+      "label": "Top Brass Safety Relief Valve & Pressure Transducer",
+      "role": "port_hardware",
+      "layer": "sub_boiler",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        -10.0,
+        269.0,
+        -30.5
+      ],
+      "size": [
+        54.0,
+        24.0,
+        44.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#D1AA5D",
+      "density_g_cm3": 8.5,
+      "fill_factor": 0.45,
+      "mass_g": 218.117,
+      "aabb": {
+        "min": [
+          -37.0,
+          257.0,
+          -52.5
+        ],
+        "max": [
+          17.0,
+          281.0,
+          -8.5
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -165.0
+      ],
+      "parent": "boiler_assembly",
+      "mesh_patterns": [
+        "*boiler_valve*",
+        "*boiler_transducer*"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    }
+  ],
+  "joints": [
+    {
+      "id": "slide_drip_tray",
+      "kind": "slide",
+      "part_ids": [
+        "drip_tray"
+      ],
+      "pivot": [
+        0.0,
+        44.5,
+        72.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "range": [
+        0.0,
+        95.0
+      ],
+      "lift": 0.0,
+      "obstacles": [],
+      "min_clearance": 0.15,
+      "animation_clip": null,
+      "duration_s": 1.8
+    },
+    {
+      "id": "lift_water_tank",
+      "kind": "slide",
+      "part_ids": [
+        "water_tank"
+      ],
+      "pivot": [
+        0.0,
+        180.0,
+        -93.0
+      ],
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "range": [
+        0.0,
+        145.0
+      ],
+      "lift": 0.0,
+      "obstacles": [],
+      "min_clearance": 0.15,
+      "animation_clip": null,
+      "duration_s": 1.8
+    },
+    {
+      "id": "unlock_portafilter",
+      "kind": "hinge",
+      "part_ids": [
+        "portafilter"
+      ],
+      "pivot": [
+        0.0,
+        186.0,
+        50.0
+      ],
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "range": [
+        0.0,
+        -45.0
+      ],
+      "lift": 0.0,
+      "obstacles": [],
+      "min_clearance": 0.15,
+      "animation_clip": null,
+      "duration_s": 1.8
+    },
+    {
+      "id": "pivot_steam_wand",
+      "kind": "hinge",
+      "part_ids": [
+        "steam_wand"
+      ],
+      "pivot": [
+        85.0,
+        212.5,
+        48.0
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "range": [
+        0.0,
+        28.0
+      ],
+      "lift": 0.0,
+      "obstacles": [],
+      "min_clearance": 0.15,
+      "animation_clip": null,
+      "duration_s": 1.8
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "kind": "grounded",
+      "summary": "grounded(feet_assembly, y=0 ± 0.05)",
+      "passed": true,
+      "margin": 0.05,
+      "detail": "feet_assembly bottom y = 0.000",
+      "suggestion": null
+    },
+    {
+      "index": 1,
+      "kind": "inside",
+      "summary": "water_tank inside envelope (wall >= 3.00)",
+      "passed": true,
+      "margin": 18.5,
+      "detail": "worst corner (-93.00, 66.00, -116.00) has wall clearance 21.50 vs required 3.00",
+      "suggestion": null
+    },
+    {
+      "index": 2,
+      "kind": "inside",
+      "summary": "internal_core inside envelope (wall >= 3.00)",
+      "passed": true,
+      "margin": 19.0,
+      "detail": "worst corner (-98.00, 64.00, -63.65) has wall clearance 22.00 vs required 3.00",
+      "suggestion": null
+    },
+    {
+      "index": 3,
+      "kind": "clear",
+      "summary": "clear(water_tank, internal_core) >= 5.00",
+      "passed": true,
+      "margin": 1.35,
+      "detail": "actual separation 6.35 vs min_gap 5.00",
+      "suggestion": null
+    },
+    {
+      "index": 4,
+      "kind": "clear",
+      "summary": "clear(drip_tray, internal_core) >= 5.00",
+      "passed": true,
+      "margin": 1.311,
+      "detail": "actual separation 6.31 vs min_gap 5.00",
+      "suggestion": null
+    },
+    {
+      "index": 5,
+      "kind": "stable_com",
+      "summary": "stable_com(base=feet_assembly) >= 10.00",
+      "passed": true,
+      "margin": 95.595,
+      "detail": "CoM support margin 105.59 at state closed (closed CoM=(0.41,166.07,-5.35))",
+      "suggestion": null
+    }
+  ],
+  "mass_balance": {
+    "total_mass_g": 14150.345,
+    "com_closed": [
+      0.405,
+      166.068,
+      -5.35
+    ],
+    "support_xz_bounds": [
+      -118.2,
+      118.2,
+      -104.5,
+      104.5
+    ],
+    "closed_margin": 99.15,
+    "worst_joint_state": "unlock_portafilter=-45.0",
+    "worst_open_com": [
+      -1.414,
+      166.068,
+      -6.104
+    ],
+    "worst_open_margin": 98.396,
+    "stable": true
+  },
+  "passed": true,
+  "fail_count": 0,
+  "solver_iterations": 0,
+  "contours": {},
+  "sim": {
+    "vars": [
+      {
+        "id": "power_on",
+        "kind": "bool",
+        "initial": true,
+        "wrap": false
+      },
+      {
+        "id": "brew_active",
+        "kind": "bool",
+        "initial": false,
+        "wrap": false
+      },
+      {
+        "id": "mode",
+        "kind": "enum",
+        "initial": "HEAT",
+        "wrap": false,
+        "values": [
+          "OFF",
+          "HEAT",
+          "READY",
+          "BREW",
+          "FLUSH",
+          "STEAM",
+          "NO WATER"
+        ]
+      },
+      {
+        "id": "boiler_temp_c",
+        "kind": "number",
+        "initial": 86.0,
+        "min": 20.0,
+        "max": 135.0,
+        "wrap": false,
+        "unit": "°C"
+      },
+      {
+        "id": "pressure_bar",
+        "kind": "number",
+        "initial": 0.0,
+        "min": 0.0,
+        "max": 16.0,
+        "wrap": false,
+        "unit": "bar"
+      },
+      {
+        "id": "shot_time_s",
+        "kind": "number",
+        "initial": 0.0,
+        "min": 0.0,
+        "max": 99.9,
+        "wrap": false,
+        "unit": "s"
+      },
+      {
+        "id": "water_pct",
+        "kind": "number",
+        "initial": 88.0,
+        "min": 0.0,
+        "max": 100.0,
+        "wrap": false,
+        "unit": "%"
+      },
+      {
+        "id": "portafilter_locked",
+        "kind": "bool",
+        "initial": true,
+        "wrap": false
+      },
+      {
+        "id": "steam_open",
+        "kind": "bool",
+        "initial": false,
+        "wrap": false
+      },
+      {
+        "id": "tank_ok",
+        "kind": "bool",
+        "initial": true,
+        "wrap": false
+      }
+    ],
+    "rules": [
+      {
+        "trigger": "joint_value",
+        "source": "unlock_portafilter",
+        "target_var": "portafilter_locked",
+        "op": "eval_expr",
+        "expr": "abs(unlock_portafilter) < 8.0"
+      },
+      {
+        "trigger": "joint_value",
+        "source": "pivot_steam_wand",
+        "target_var": "steam_open",
+        "op": "eval_expr",
+        "expr": "pivot_steam_wand > 10.0"
+      },
+      {
+        "trigger": "joint_value",
+        "source": "lift_water_tank",
+        "condition": "lift_water_tank > 60.0",
+        "target_var": "water_pct",
+        "op": "set",
+        "value": 100.0
+      },
+      {
+        "trigger": "tick",
+        "target_var": "tank_ok",
+        "op": "eval_expr",
+        "expr": "lift_water_tank < 15.0 && water_pct > 2.0"
+      },
+      {
+        "trigger": "tick",
+        "condition": "!power_on || !tank_ok",
+        "target_var": "brew_active",
+        "op": "set",
+        "value": false
+      },
+      {
+        "trigger": "state_change",
+        "condition": "brew_active && power_on && tank_ok",
+        "target_var": "shot_time_s",
+        "op": "set",
+        "value": 0.0
+      },
+      {
+        "trigger": "tick",
+        "target_var": "boiler_temp_c",
+        "op": "approach",
+        "expr": "if(power_on && tank_ok, if(steam_open, 128.0, 93.0), 22.0)",
+        "rate_up": 6.5,
+        "rate_down": 2.5
+      },
+      {
+        "trigger": "tick",
+        "target_var": "pressure_bar",
+        "op": "approach",
+        "expr": "if(power_on && tank_ok, if(brew_active, if(portafilter_locked, 9.0 + 0.14 * sin(clock * 26.0), 0.7), if(steam_open && boiler_temp_c >= 110.0, 1.5, 0.0)), 0.0)",
+        "rate_up": 5.5,
+        "rate_down": 8.0
+      },
+      {
+        "trigger": "tick",
+        "condition": "brew_active && power_on && tank_ok",
+        "target_var": "shot_time_s",
+        "op": "integrate",
+        "scale": 1.0
+      },
+      {
+        "trigger": "tick",
+        "condition": "(brew_active || (steam_open && boiler_temp_c >= 105.0)) && power_on && tank_ok",
+        "target_var": "water_pct",
+        "op": "integrate",
+        "scale": -0.6
+      },
+      {
+        "trigger": "tick",
+        "target_var": "mode",
+        "op": "eval_expr",
+        "expr": "if(!power_on, 'OFF', if(!tank_ok, 'NO WATER', if(brew_active, if(portafilter_locked, 'BREW', 'FLUSH'), if(steam_open, 'STEAM', if(boiler_temp_c >= 91.5, 'READY', 'HEAT')))))"
+      }
+    ],
+    "displays": [
+      {
+        "id": "pressure_manometer",
+        "target_part": "gauge_dial_plate",
+        "size_mm": [
+          37.4,
+          37.4
+        ],
+        "resolution": [
+          512,
+          512
+        ],
+        "shape": "circle",
+        "pos": [
+          0.0,
+          265.0,
+          113.85
+        ],
+        "normal": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "up": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "offset_mm": 0.05,
+        "corner_radius_px": 6.0,
+        "theme": "analog_cream",
+        "emissive_intensity": 0.24,
+        "glass_finish": "analog",
+        "touch_enabled": true,
+        "widgets": [
+          {
+            "kind": "analog_gauge",
+            "rect": [
+              0.0,
+              0.0,
+              1.0,
+              1.0
+            ],
+            "bind": "pressure_bar",
+            "label": "BREW PRESSURE",
+            "min": 0.0,
+            "max": 16.0,
+            "extra": {
+              "major_step": 2.0,
+              "minor_divs": 4.0,
+              "start_deg": 152.0,
+              "sweep_deg": 236.0,
+              "unit": "BAR",
+              "zone_green_max": 10.0,
+              "zone_green_min": 8.0,
+              "zone_red_max": 16.0,
+              "zone_red_min": 12.0
+            }
+          },
+          {
+            "kind": "rect",
+            "rect": [
+              0.25,
+              0.64,
+              0.5,
+              0.21
+            ],
+            "bg_color": "#0b0f14"
+          },
+          {
+            "kind": "text",
+            "rect": [
+              0.265,
+              0.655,
+              0.25,
+              0.085
+            ],
+            "bind": "boiler_temp_c",
+            "format": "temp_c",
+            "color": "#ffb84d",
+            "align": "left",
+            "font_scale": 0.92,
+            "visible_if": "power_on"
+          },
+          {
+            "kind": "text",
+            "rect": [
+              0.51,
+              0.655,
+              0.225,
+              0.085
+            ],
+            "bind": "shot_time_s",
+            "format": "sec1",
+            "color": "#f1f5f9",
+            "align": "right",
+            "font_scale": 0.9,
+            "visible_if": "power_on && (brew_active || shot_time_s > 0.1)"
+          },
+          {
+            "kind": "badge",
+            "rect": [
+              0.515,
+              0.658,
+              0.215,
+              0.078
+            ],
+            "bind": "mode",
+            "color": "#ffffff",
+            "bg_color": "#16a34a",
+            "visible_if": "power_on && !brew_active && shot_time_s <= 0.1"
+          },
+          {
+            "kind": "text",
+            "rect": [
+              0.26,
+              0.675,
+              0.48,
+              0.12
+            ],
+            "label": "STANDBY",
+            "color": "#64748b",
+            "align": "center",
+            "font_scale": 0.9,
+            "visible_if": "!power_on"
+          },
+          {
+            "kind": "badge",
+            "rect": [
+              0.27,
+              0.752,
+              0.215,
+              0.078
+            ],
+            "label": "BREW",
+            "color": "#ffffff",
+            "bg_color": "#16a34a",
+            "active_if": "brew_active",
+            "on_tap": {
+              "action": "toggle_var",
+              "target": "brew_active"
+            }
+          },
+          {
+            "kind": "badge",
+            "rect": [
+              0.515,
+              0.752,
+              0.215,
+              0.078
+            ],
+            "label": "PWR",
+            "color": "#ffffff",
+            "bg_color": "#d97706",
+            "active_if": "power_on",
+            "on_tap": {
+              "action": "toggle_var",
+              "target": "power_on"
+            }
+          }
+        ]
+      }
+    ],
+    "indicators": [
+      {
+        "id": "led_ready",
+        "target_part": "led_amber",
+        "color": "#f59e0b",
+        "off_color": "#2b2016",
+        "intensity": 2.4,
+        "behavior": "solid",
+        "hz": 1.5,
+        "active_if": "power_on && tank_ok && boiler_temp_c >= 91.5 && !brew_active"
+      },
+      {
+        "id": "led_heating",
+        "target_part": "led_amber",
+        "color": "#fb923c",
+        "off_color": "#2b2016",
+        "intensity": 2.6,
+        "behavior": "pulse",
+        "hz": 0.9,
+        "active_if": "power_on && tank_ok && boiler_temp_c < 91.5"
+      },
+      {
+        "id": "led_brewing",
+        "target_part": "led_amber",
+        "color": "#22c55e",
+        "off_color": "#2b2016",
+        "intensity": 2.8,
+        "behavior": "solid",
+        "hz": 1.5,
+        "active_if": "power_on && tank_ok && brew_active"
+      },
+      {
+        "id": "led_fault",
+        "target_part": "led_amber",
+        "color": "#ef4444",
+        "off_color": "#2b2016",
+        "intensity": 3.2,
+        "behavior": "blink",
+        "hz": 2.6,
+        "active_if": "power_on && !tank_ok"
+      }
+    ],
+    "audio": [
+      {
+        "trigger": "tick",
+        "condition": "power_on && tank_ok && brew_active",
+        "kind": "pump_hum",
+        "gain": 0.8,
+        "level_expr": "0.35 + (pressure_bar / 12.0) * 0.65"
+      },
+      {
+        "trigger": "tick",
+        "condition": "power_on && tank_ok && steam_open && boiler_temp_c >= 100.0",
+        "kind": "steam_hiss",
+        "gain": 0.85,
+        "level_expr": "clamp((pivot_steam_wand - 8.0) / 20.0, 0.0, 1.0)"
+      },
+      {
+        "trigger": "joint_release",
+        "source": "unlock_portafilter",
+        "kind": "detent_snap",
+        "gain": 0.75
+      },
+      {
+        "trigger": "state_change",
+        "condition": "power_on && tank_ok && boiler_temp_c >= 91.5",
+        "kind": "chime",
+        "gain": 0.45
+      }
+    ]
+  }
+}

@@ -1,0 +1,1269 @@
+[meta]
+name = "espresso_machine_bd03"
+category = "product"
+units = "mm"
+description = "Compact Braun/La-Marzocco single-group espresso machine (bluedraft v0.3 3-level Russian-Doll demonstration)"
+
+[meta.budget]
+max_tris = 95000
+max_draw_calls = 48
+max_materials = 16
+max_vram_mb = 96.0
+max_texel_density_ratio = 18.0
+
+[envelope]
+shape = "box"
+width = "W"
+height = "H"
+depth = "D"
+corner_radius = 4.0
+wall_thickness = "wall_t"
+parting_y = "plinth_rear_h"
+origin = [
+    0.0,
+    0.0,
+    0.0,
+]
+loft_stations = []
+
+[vars]
+D = 275.0
+H = 331.0
+W = 240.0
+backsplash_z = 6.0
+fascia_bot = 235.0
+fascia_top = 296.0
+fascia_z = 115.0
+foot_d = 29.0
+foot_h = 12.0
+foot_x = 91.4
+foot_z = 107.6
+gauge_d = 44.0
+gauge_y = 265.0
+group_bot = 195.5
+group_d = 80.0
+group_z = 50.0
+hood_top = 314.0
+led_x = 47.8
+overhang_bot = 217.0
+plinth_front_h = 30.0
+plinth_rear_h = 59.0
+rail_front_z = 70.0
+rail_rear_z = -120.5
+rail_top = 331.0
+rail_x = 100.0
+toggle_x = 76.0
+wall_t = 3.0
+wand_x = 85.0
+wand_z = 48.0
+
+[[ports]]
+id = "grouphead_bayonet"
+kind = "bayonet_mount"
+pos = [
+    0.0,
+    "group_bot",
+    "group_z",
+]
+normal = [
+    0.0,
+    1.0,
+    0.0,
+]
+size = [
+    68.0,
+    4.0,
+    68.0,
+]
+part_id = "portafilter"
+tolerance = 0.25
+
+[[ports]]
+id = "drip_bay_seat"
+kind = "slide_rail"
+pos = [
+    0.0,
+    "plinth_front_h",
+    72.0,
+]
+normal = [
+    0.0,
+    -1.0,
+    0.0,
+]
+size = [
+    240.0,
+    2.0,
+    131.0,
+]
+part_id = "drip_tray"
+tolerance = 0.25
+
+[[ports]]
+id = "tank_check_valve"
+kind = "fluid_valve"
+pos = [
+    0.0,
+    66.0,
+    -93.0,
+]
+normal = [
+    0.0,
+    -1.0,
+    0.0,
+]
+size = [
+    18.0,
+    4.0,
+    18.0,
+]
+part_id = "water_tank"
+tolerance = 0.25
+
+[[ports]]
+id = "core_brew_outlet"
+kind = "fluid_outlet"
+pos = [
+    0.0,
+    214.0,
+    1.0,
+]
+normal = [
+    0.0,
+    0.0,
+    1.0,
+]
+size = [
+    14.0,
+    14.0,
+    4.0,
+]
+part_id = "internal_core"
+tolerance = 0.25
+
+[[ports]]
+id = "rear_ac_inlet"
+kind = "iec_c14"
+pos = [
+    58.0,
+    82.0,
+    -137.5,
+]
+normal = [
+    0.0,
+    0.0,
+    -1.0,
+]
+size = [
+    46.0,
+    28.0,
+    4.0,
+]
+part_id = "rear_service_panel"
+tolerance = 0.25
+
+[[parts]]
+id = "feet_assembly"
+label = "4x Brushed Aluminum Feet with Rubber Pads"
+role = "port_hardware"
+layer = "chassis"
+detail_level = "shell"
+shape = "box"
+pos = [
+    0.0,
+    6.0,
+    0.0,
+]
+size = [
+    212.0,
+    12.0,
+    244.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#C8C6C0"
+density_g_cm3 = 2.7
+fill_factor = 0.12
+explode_vec = [
+    0.0,
+    -45.0,
+    0.0,
+]
+mesh_patterns = ["foot_*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "plinth_base"
+label = "Stepped Matte Charcoal Plinth"
+role = "shell_outer"
+layer = "chassis"
+detail_level = "shell"
+shape = "rounded_box"
+pos = [
+    0.0,
+    35.5,
+    0.0,
+]
+size = [
+    240.0,
+    47.0,
+    275.0,
+]
+corner_radius = 4.0
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "matte_polymer"
+color = "#2C2D2B"
+density_g_cm3 = 1.4
+fill_factor = 0.22
+explode_vec = [
+    0.0,
+    -25.0,
+    0.0,
+]
+mesh_patterns = ["plinth_*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "chassis_body"
+label = "Warm Cream C-Wrap Chassis & Upper Hood"
+role = "shell_outer"
+layer = "chassis"
+detail_level = "shell"
+shape = "rounded_box"
+pos = [
+    0.0,
+    186.5,
+    -11.25,
+]
+size = [
+    240.0,
+    255.0,
+    252.5,
+]
+corner_radius = 4.0
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "matte_polymer"
+color = "#DFDBD0"
+density_g_cm3 = 2.5
+fill_factor = 0.14
+explode_vec = [
+    0.0,
+    0.0,
+    0.0,
+]
+mesh_patterns = [
+    "chassis_*",
+    "hood_*",
+    "backsplash_*",
+]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "front_fascia"
+label = "Brushed Satin Stainless Front Fascia"
+role = "shell_outer"
+layer = "chassis"
+detail_level = "shell"
+shape = "rounded_box"
+pos = [
+    0.0,
+    265.5,
+    101.0,
+]
+size = [
+    240.0,
+    61.0,
+    28.0,
+]
+corner_radius = 2.5
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#C7C8C5"
+density_g_cm3 = 7.9
+fill_factor = 0.08
+explode_vec = [
+    0.0,
+    0.0,
+    72.0,
+]
+parent = "chassis_body"
+mesh_patterns = ["fascia_*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "gauge_and_toggles"
+label = "Recessed Pressure Gauge, Hex Toggles & Amber LED"
+role = "port_hardware"
+layer = "chassis"
+detail_level = "shell"
+shape = "box"
+pos = [
+    0.0,
+    265.0,
+    118.0,
+]
+size = [
+    169.6,
+    44.4,
+    22.7,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#D4D5D2"
+density_g_cm3 = 5.0
+fill_factor = 0.18
+explode_vec = [
+    0.0,
+    0.0,
+    108.0,
+]
+parent = "front_fascia"
+mesh_patterns = [
+    "gauge_*",
+    "toggle_*",
+    "led_*",
+]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "cup_warmer_rail"
+label = "Top U-Shaped Brushed Stainless Cup Rail"
+role = "port_hardware"
+layer = "chassis"
+detail_level = "shell"
+shape = "box"
+pos = [
+    0.0,
+    317.5,
+    -24.5,
+]
+size = [
+    210.0,
+    27.0,
+    199.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#CFD0CD"
+density_g_cm3 = 7.9
+fill_factor = 0.04
+explode_vec = [
+    0.0,
+    85.0,
+    42.0,
+]
+parent = "chassis_body"
+mesh_patterns = [
+    "rail_*",
+    "warmer_*",
+]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "brew_grouphead"
+label = "Machined 58mm Stainless Brew Grouphead"
+role = "port_hardware"
+layer = "chassis"
+detail_level = "shell"
+shape = "cylinder"
+pos = [
+    0.0,
+    202.0,
+    50.0,
+]
+size = [
+    80.0,
+    32.0,
+    80.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#C3C4C1"
+density_g_cm3 = 8.4
+fill_factor = 0.55
+explode_vec = [
+    0.0,
+    -18.0,
+    25.0,
+]
+mesh_patterns = ["grouphead_*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "steam_wand"
+label = "Articulated Stainless Steam Wand with Silicone Grip"
+role = "port_hardware"
+layer = "sub_steam_wand"
+detail_level = "shell"
+shape = "box"
+pos = [
+    85.0,
+    142.0,
+    62.0,
+]
+size = [
+    12.4,
+    147.8,
+    33.3,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#CFD0CD"
+density_g_cm3 = 7.9
+fill_factor = 0.14
+explode_vec = [
+    65.0,
+    0.0,
+    25.0,
+]
+mesh_patterns = ["steam_wand_*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "rear_service_panel"
+label = "Rear Brushed Stainless Service Insert, Louvres & IEC Bay"
+role = "port_hardware"
+layer = "chassis"
+detail_level = "shell"
+shape = "box"
+pos = [
+    0.0,
+    120.75,
+    -135.5,
+]
+size = [
+    187.5,
+    122.0,
+    11.3,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#BDBEB9"
+density_g_cm3 = 7.9
+fill_factor = 0.2
+explode_vec = [
+    0.0,
+    0.0,
+    -115.0,
+]
+parent = "chassis_body"
+mesh_patterns = [
+    "rear_*",
+    "iec_*",
+]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "portafilter"
+label = "Commercial 58mm Portafilter with Walnut Handle"
+role = "removable"
+layer = "sub_portafilter"
+detail_level = "expanded"
+sub_blueprint = "sub/portafilter.bp.toml"
+shape = "box"
+pos = [
+    0.0,
+    165.0,
+    103.5,
+]
+size = [
+    73.6,
+    61.0,
+    180.5,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#6E4326"
+density_g_cm3 = 4.2
+fill_factor = 0.2
+explode_vec = [
+    0.0,
+    -28.0,
+    110.0,
+]
+mesh_patterns = ["*portafilter*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "drip_tray"
+label = "Removable Brushed Stainless Drip Tray & Slotted Grate"
+role = "removable"
+layer = "sub_drip_tray"
+detail_level = "expanded"
+sub_blueprint = "sub/drip_tray.bp.toml"
+shape = "rounded_box"
+pos = [
+    0.0,
+    44.5,
+    72.0,
+]
+size = [
+    240.0,
+    29.0,
+    131.0,
+]
+corner_radius = 3.0
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#C4C5C1"
+density_g_cm3 = 7.9
+fill_factor = 0.09
+explode_vec = [
+    0.0,
+    -12.0,
+    115.0,
+]
+mesh_patterns = ["*drip_tray*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "water_tank"
+label = "2.0L Top-Lift Translucent Rear Water Reservoir"
+role = "removable"
+layer = "sub_water_tank"
+detail_level = "expanded"
+sub_blueprint = "sub/water_tank.bp.toml"
+shape = "rounded_box"
+pos = [
+    0.0,
+    180.0,
+    -93.0,
+]
+size = [
+    186.0,
+    228.0,
+    46.0,
+]
+corner_radius = 5.0
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "matte_polymer"
+color = "#B7C6CC"
+density_g_cm3 = 1.2
+fill_factor = 0.16
+explode_vec = [
+    0.0,
+    255.0,
+    -80.0,
+]
+mesh_patterns = ["*water_tank*"]
+provenance = "INFERRED"
+inside_envelope = true
+
+[[parts]]
+id = "internal_core"
+label = "Internal Subframe, Ulka Pump, Solenoid, PID PCB & L2 Boiler Core"
+role = "internal"
+layer = "sub_internal_core"
+detail_level = "expanded"
+sub_blueprint = "sub/internal_core.bp.toml"
+shape = "box"
+pos = [
+    0.0,
+    171.0,
+    -30.5,
+]
+size = [
+    196.0,
+    214.0,
+    66.3,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#B88B4A"
+density_g_cm3 = 4.0
+fill_factor = 0.35
+explode_vec = [
+    0.0,
+    0.0,
+    -165.0,
+]
+mesh_patterns = ["*internal_core*"]
+provenance = "INFERRED"
+inside_envelope = true
+
+[[joints]]
+id = "slide_drip_tray"
+kind = "slide"
+part_ids = ["drip_tray"]
+pivot = [
+    0.0,
+    44.5,
+    72.0,
+]
+axis = [
+    0.0,
+    0.0,
+    1.0,
+]
+range = [
+    0.0,
+    95.0,
+]
+obstacles = []
+min_clearance = 0.15
+duration_s = 1.8
+
+[[joints]]
+id = "lift_water_tank"
+kind = "slide"
+part_ids = ["water_tank"]
+pivot = [
+    0.0,
+    180.0,
+    -93.0,
+]
+axis = [
+    0.0,
+    1.0,
+    0.0,
+]
+range = [
+    0.0,
+    145.0,
+]
+obstacles = []
+min_clearance = 0.15
+duration_s = 1.8
+
+[[joints]]
+id = "unlock_portafilter"
+kind = "hinge"
+part_ids = ["portafilter"]
+pivot = [
+    0.0,
+    186.0,
+    50.0,
+]
+axis = [
+    0.0,
+    1.0,
+    0.0,
+]
+range = [
+    0.0,
+    -45.0,
+]
+obstacles = []
+min_clearance = 0.15
+duration_s = 1.8
+
+[[joints]]
+id = "pivot_steam_wand"
+kind = "hinge"
+part_ids = ["steam_wand"]
+pivot = [
+    85.0,
+    212.5,
+    48.0,
+]
+axis = [
+    0.0,
+    0.0,
+    1.0,
+]
+range = [
+    0.0,
+    28.0,
+]
+obstacles = []
+min_clearance = 0.15
+duration_s = 1.8
+
+[[constraints]]
+kind = "grounded"
+part = "feet_assembly"
+tolerance = 0.05
+
+[[constraints]]
+kind = "inside"
+part = "water_tank"
+margin = 3.0
+
+[[constraints]]
+kind = "inside"
+part = "internal_core"
+margin = 3.0
+
+[[constraints]]
+kind = "clear"
+a = "water_tank"
+b = "internal_core"
+min_gap = 5.0
+
+[[constraints]]
+kind = "clear"
+a = "drip_tray"
+b = "internal_core"
+min_gap = 5.0
+
+[[constraints]]
+kind = "stable_com"
+base_part = "feet_assembly"
+min_margin = 10.0
+
+[[material_rules]]
+part_or_material = "*chassis_cream*"
+roughness_min = 0.40
+roughness_max = 0.70
+metallic_min = 0.0
+metallic_max = 0.08
+albedo_luma_min = 0.55
+albedo_luma_max = 0.96
+
+[[material_rules]]
+part_or_material = "*backsplash*"
+roughness_min = 0.16
+roughness_max = 0.45
+metallic_min = 0.78
+metallic_max = 1.0
+albedo_luma_min = 0.40
+albedo_luma_max = 0.96
+
+[[material_rules]]
+part_or_material = "*foot_rubber*"
+roughness_min = 0.60
+roughness_max = 0.95
+metallic_min = 0.0
+metallic_max = 0.08
+albedo_luma_min = 0.008
+albedo_luma_max = 0.18
+
+[[material_rules]]
+part_or_material = "*steam_wand_grip*"
+roughness_min = 0.58
+roughness_max = 0.95
+metallic_min = 0.0
+metallic_max = 0.08
+albedo_luma_min = 0.008
+albedo_luma_max = 0.18
+
+[[material_rules]]
+part_or_material = "*drip_sump*"
+roughness_min = 0.50
+roughness_max = 0.90
+metallic_min = 0.0
+metallic_max = 0.10
+albedo_luma_min = 0.008
+albedo_luma_max = 0.22
+
+[[material_rules]]
+part_or_material = "*rear_louvre_backing*"
+roughness_min = 0.55
+roughness_max = 0.95
+metallic_min = 0.0
+metallic_max = 0.10
+albedo_luma_min = 0.005
+albedo_luma_max = 0.18
+
+[[material_rules]]
+part_or_material = "*iec_power_bay*"
+roughness_min = 0.42
+roughness_max = 0.85
+metallic_min = 0.0
+metallic_max = 0.10
+albedo_luma_min = 0.008
+albedo_luma_max = 0.22
+
+[[material_rules]]
+part_or_material = "*gauge_dial*"
+roughness_min = 0.20
+roughness_max = 0.65
+metallic_min = 0.0
+metallic_max = 0.12
+albedo_luma_min = 0.35
+albedo_luma_max = 0.98
+
+[[material_rules]]
+part_or_material = "*led_amber*"
+roughness_min = 0.05
+roughness_max = 0.40
+metallic_min = 0.0
+metallic_max = 0.15
+albedo_luma_min = 0.25
+albedo_luma_max = 1.0
+require_emissive = true
+
+[[material_rules]]
+part_or_material = "*walnut*"
+roughness_min = 0.30
+roughness_max = 0.68
+metallic_min = 0.0
+metallic_max = 0.08
+albedo_luma_min = 0.025
+albedo_luma_max = 0.42
+
+[[material_rules]]
+part_or_material = "*tank_vessel*"
+roughness_min = 0.14
+roughness_max = 0.45
+metallic_min = 0.0
+metallic_max = 0.12
+albedo_luma_min = 0.30
+albedo_luma_max = 0.85
+
+[[material_rules]]
+part_or_material = "*tank_lid*"
+roughness_min = 0.14
+roughness_max = 0.42
+metallic_min = 0.78
+metallic_max = 1.0
+albedo_luma_min = 0.40
+albedo_luma_max = 0.95
+
+[[material_rules]]
+part_or_material = "*tank_valve*"
+roughness_min = 0.16
+roughness_max = 0.42
+metallic_min = 0.78
+metallic_max = 1.0
+albedo_luma_min = 0.25
+albedo_luma_max = 0.85
+
+[[material_rules]]
+part_or_material = "*pid_pcb_board*"
+roughness_min = 0.28
+roughness_max = 0.65
+metallic_min = 0.0
+metallic_max = 0.14
+albedo_luma_min = 0.06
+albedo_luma_max = 0.45
+
+[[material_rules]]
+part_or_material = "*pid_pcb_chips*"
+roughness_min = 0.32
+roughness_max = 0.72
+metallic_min = 0.0
+metallic_max = 0.14
+albedo_luma_min = 0.012
+albedo_luma_max = 0.25
+
+[[material_rules]]
+part_or_material = "*solenoid_coil*"
+roughness_min = 0.35
+roughness_max = 0.75
+metallic_min = 0.0
+metallic_max = 0.12
+albedo_luma_min = 0.010
+albedo_luma_max = 0.22
+
+[[material_rules]]
+part_or_material = "*ulka_pump_coil*"
+roughness_min = 0.26
+roughness_max = 0.60
+metallic_min = 0.0
+metallic_max = 0.12
+albedo_luma_min = 0.08
+albedo_luma_max = 0.55
+
+[[material_rules]]
+part_or_material = "*chassis_wand_socket*"
+roughness_min = 0.14
+roughness_max = 0.40
+metallic_min = 0.80
+metallic_max = 1.0
+albedo_luma_min = 0.40
+albedo_luma_max = 0.96
+
+[[material_rules]]
+part_or_material = "*plinth*"
+roughness_min = 0.45
+roughness_max = 0.85
+metallic_min = 0.0
+metallic_max = 0.10
+albedo_luma_min = 0.028
+albedo_luma_max = 0.25
+
+[[material_rules]]
+part_or_material = "*pf_endcap*"
+roughness_min = 0.14
+roughness_max = 0.36
+metallic_min = 0.78
+metallic_max = 1.0
+albedo_luma_min = 0.50
+albedo_luma_max = 0.96
+
+[[material_rules]]
+part_or_material = "*pid_pcb_copper_heatsink*"
+roughness_min = 0.15
+roughness_max = 0.42
+metallic_min = 0.78
+metallic_max = 1.0
+albedo_luma_min = 0.16
+albedo_luma_max = 0.75
+
+[[material_rules]]
+part_or_material = "*ulka_pump_brass*"
+roughness_min = 0.16
+roughness_max = 0.42
+metallic_min = 0.78
+metallic_max = 1.0
+albedo_luma_min = 0.22
+albedo_luma_max = 0.75
+
+# ==============================================================================
+# BlueDraft v0.6 Declarative Mechatronics Simulation (Live Analog Gauge + PID)
+# ==============================================================================
+[[sim.vars]]
+id = "power_on"
+kind = "bool"
+initial = true
+
+[[sim.vars]]
+id = "brew_active"
+kind = "bool"
+initial = false
+
+[[sim.vars]]
+id = "mode"
+kind = "enum"
+initial = "HEAT"
+values = ["OFF", "HEAT", "READY", "BREW", "FLUSH", "STEAM", "NO WATER"]
+
+[[sim.vars]]
+id = "boiler_temp_c"
+kind = "number"
+initial = 86.0
+min = 20.0
+max = 135.0
+unit = "°C"
+
+[[sim.vars]]
+id = "pressure_bar"
+kind = "number"
+initial = 0.0
+min = 0.0
+max = 16.0
+unit = "bar"
+
+[[sim.vars]]
+id = "shot_time_s"
+kind = "number"
+initial = 0.0
+min = 0.0
+max = 99.9
+unit = "s"
+
+[[sim.vars]]
+id = "water_pct"
+kind = "number"
+initial = 88.0
+min = 0.0
+max = 100.0
+unit = "%"
+
+[[sim.vars]]
+id = "portafilter_locked"
+kind = "bool"
+initial = true
+
+[[sim.vars]]
+id = "steam_open"
+kind = "bool"
+initial = false
+
+[[sim.vars]]
+id = "tank_ok"
+kind = "bool"
+initial = true
+
+[[sim.rules]]
+trigger = "joint_value"
+source = "unlock_portafilter"
+target_var = "portafilter_locked"
+op = "eval_expr"
+expr = "abs(unlock_portafilter) < 8.0"
+
+[[sim.rules]]
+trigger = "joint_value"
+source = "pivot_steam_wand"
+target_var = "steam_open"
+op = "eval_expr"
+expr = "pivot_steam_wand > 10.0"
+
+[[sim.rules]]
+trigger = "joint_value"
+source = "lift_water_tank"
+condition = "lift_water_tank > 60.0"
+target_var = "water_pct"
+op = "set"
+value = 100.0
+
+[[sim.rules]]
+trigger = "tick"
+target_var = "tank_ok"
+op = "eval_expr"
+expr = "lift_water_tank < 15.0 && water_pct > 2.0"
+
+[[sim.rules]]
+trigger = "tick"
+condition = "!power_on || !tank_ok"
+target_var = "brew_active"
+op = "set"
+value = false
+
+[[sim.rules]]
+trigger = "state_change"
+condition = "brew_active && power_on && tank_ok"
+target_var = "shot_time_s"
+op = "set"
+value = 0.0
+
+[[sim.rules]]
+trigger = "tick"
+target_var = "boiler_temp_c"
+op = "approach"
+expr = "if(power_on && tank_ok, if(steam_open, 128.0, 93.0), 22.0)"
+rate_up = 6.5
+rate_down = 2.5
+
+[[sim.rules]]
+trigger = "tick"
+target_var = "pressure_bar"
+op = "approach"
+expr = "if(power_on && tank_ok, if(brew_active, if(portafilter_locked, 9.0 + 0.14 * sin(clock * 26.0), 0.7), if(steam_open && boiler_temp_c >= 110.0, 1.5, 0.0)), 0.0)"
+rate_up = 5.5
+rate_down = 8.0
+
+[[sim.rules]]
+trigger = "tick"
+condition = "brew_active && power_on && tank_ok"
+target_var = "shot_time_s"
+op = "integrate"
+scale = 1.0
+
+[[sim.rules]]
+trigger = "tick"
+condition = "(brew_active || (steam_open && boiler_temp_c >= 105.0)) && power_on && tank_ok"
+target_var = "water_pct"
+op = "integrate"
+scale = -0.6
+
+[[sim.rules]]
+trigger = "tick"
+target_var = "mode"
+op = "eval_expr"
+expr = "if(!power_on, 'OFF', if(!tank_ok, 'NO WATER', if(brew_active, if(portafilter_locked, 'BREW', 'FLUSH'), if(steam_open, 'STEAM', if(boiler_temp_c >= 91.5, 'READY', 'HEAT')))))"
+
+[[sim.displays]]
+id = "pressure_manometer"
+target_part = "gauge_dial_plate"
+shape = "circle"
+size_mm = [37.4, 37.4]
+resolution = [512, 512]
+pos = [0.0, 265.0, 113.85]
+normal = [0.0, 0.0, 1.0]
+up = [0.0, 1.0, 0.0]
+offset_mm = 0.05
+theme = "analog_cream"
+glass_finish = "analog"
+emissive_intensity = 0.24
+touch_enabled = true
+
+[[sim.displays.widgets]]
+kind = "analog_gauge"
+rect = [0.0, 0.0, 1.0, 1.0]
+bind = "pressure_bar"
+min = 0.0
+max = 16.0
+label = "BREW PRESSURE"
+[sim.displays.widgets.extra]
+unit = "BAR"
+major_step = 2.0
+minor_divs = 4.0
+start_deg = 152.0
+sweep_deg = 236.0
+zone_green_min = 8.0
+zone_green_max = 10.0
+zone_red_min = 12.0
+zone_red_max = 16.0
+
+[[sim.displays.widgets]]
+kind = "rect"
+rect = [0.25, 0.64, 0.50, 0.21]
+bg_color = "#0b0f14"
+
+[[sim.displays.widgets]]
+kind = "text"
+rect = [0.265, 0.655, 0.25, 0.085]
+bind = "boiler_temp_c"
+format = "temp_c"
+color = "#ffb84d"
+align = "left"
+font_scale = 0.92
+visible_if = "power_on"
+
+[[sim.displays.widgets]]
+kind = "text"
+rect = [0.51, 0.655, 0.225, 0.085]
+bind = "shot_time_s"
+format = "sec1"
+color = "#f1f5f9"
+align = "right"
+font_scale = 0.90
+visible_if = "power_on && (brew_active || shot_time_s > 0.1)"
+
+[[sim.displays.widgets]]
+kind = "badge"
+rect = [0.515, 0.658, 0.215, 0.078]
+bind = "mode"
+bg_color = "#16a34a"
+color = "#ffffff"
+visible_if = "power_on && !brew_active && shot_time_s <= 0.1"
+
+[[sim.displays.widgets]]
+kind = "text"
+rect = [0.26, 0.675, 0.48, 0.12]
+label = "STANDBY"
+color = "#64748b"
+align = "center"
+font_scale = 0.9
+visible_if = "!power_on"
+
+[[sim.displays.widgets]]
+kind = "badge"
+rect = [0.27, 0.752, 0.215, 0.078]
+label = "BREW"
+bg_color = "#16a34a"
+color = "#ffffff"
+active_if = "brew_active"
+[sim.displays.widgets.on_tap]
+action = "toggle_var"
+target = "brew_active"
+
+[[sim.displays.widgets]]
+kind = "badge"
+rect = [0.515, 0.752, 0.215, 0.078]
+label = "PWR"
+bg_color = "#d97706"
+color = "#ffffff"
+active_if = "power_on"
+[sim.displays.widgets.on_tap]
+action = "toggle_var"
+target = "power_on"
+
+[[sim.indicators]]
+id = "led_ready"
+target_part = "led_amber"
+color = "#f59e0b"
+off_color = "#2b2016"
+intensity = 2.4
+behavior = "solid"
+active_if = "power_on && tank_ok && boiler_temp_c >= 91.5 && !brew_active"
+
+[[sim.indicators]]
+id = "led_heating"
+target_part = "led_amber"
+color = "#fb923c"
+off_color = "#2b2016"
+intensity = 2.6
+behavior = "pulse"
+hz = 0.9
+active_if = "power_on && tank_ok && boiler_temp_c < 91.5"
+
+[[sim.indicators]]
+id = "led_brewing"
+target_part = "led_amber"
+color = "#22c55e"
+off_color = "#2b2016"
+intensity = 2.8
+behavior = "solid"
+active_if = "power_on && tank_ok && brew_active"
+
+[[sim.indicators]]
+id = "led_fault"
+target_part = "led_amber"
+color = "#ef4444"
+off_color = "#2b2016"
+intensity = 3.2
+behavior = "blink"
+hz = 2.6
+active_if = "power_on && !tank_ok"
+
+[[sim.audio]]
+trigger = "tick"
+condition = "power_on && tank_ok && brew_active"
+kind = "pump_hum"
+gain = 0.8
+level_expr = "0.35 + (pressure_bar / 12.0) * 0.65"
+
+[[sim.audio]]
+trigger = "tick"
+condition = "power_on && tank_ok && steam_open && boiler_temp_c >= 100.0"
+kind = "steam_hiss"
+gain = 0.85
+level_expr = "clamp((pivot_steam_wand - 8.0) / 20.0, 0.0, 1.0)"
+
+[[sim.audio]]
+trigger = "joint_release"
+source = "unlock_portafilter"
+kind = "detent_snap"
+gain = 0.75
+
+[[sim.audio]]
+trigger = "state_change"
+condition = "power_on && tank_ok && boiler_temp_c >= 91.5"
+kind = "chime"
+gain = 0.45

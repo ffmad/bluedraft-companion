@@ -1,0 +1,1472 @@
+<template>
+  <ProjectWorkspace v-if="portableOpen" :sample-room="sampleRoom" :local-id="portableId" :initial-file="archive"
+    :can-iterate="canIterate" :versions="editorVersions" @iteration="openSavedIteration"
+    :title="activeRoute==='project'?activeProject?.displayName||undefined:undefined" @close="closeEditor">
+    <template #preferences><Preferences :theme="theme" @toggle="toggleTheme"/></template>
+  </ProjectWorkspace>
+  <div class="studio-shell" :inert="portableOpen" :class="{'focus-view': focusMode}">
+    <input ref="archivePicker" type="file" accept=".bdproject" hidden @change="importFile" />
+    <header class="app-bar" :class="{'project-bar':activeRoute==='project'}">
+      <div class="app-identity">
+        <button class="wordmark" :title="tr('Projects')" :aria-label="activeRoute==='project'?tr('Projects'):'BlueDraft'" @click="navigateTo('home')">
+          <span class="brand-mark" aria-hidden="true"><StudioIcon name="cube" :size="15" :stroke-width="2.2" /></span>
+          <span v-if="activeRoute!=='project'" class="studio-logo-text">BlueDraft</span>
+          <span v-else class="project-parent">{{ tr('Projects') }}</span>
+        </button>
+        <template v-if="activeRoute==='project'">
+          <span class="crumb">/</span>
+          <button class="quick-switch" @click="toggleDrawer('catalog')" :title="tr('Switch project')">
+            <img v-if="activeProjectThumb" class="switch-thumb" :src="activeProjectThumb" alt="" />
+            <span>{{ activeProjectDisplayName }}</span><StudioIcon name="chevron-down" :size="15"/>
+          </button>
+          <ChoiceDropdown v-if="activeIteration" class="iteration-picker" :label="tr('Iterations')" heading
+            :model-value="activeProjectId" :options="iterationOptions" @update:model-value="chooseIteration">
+            <template #trigger><span>V{{ activeIteration.number }}</span></template>
+          </ChoiceDropdown>
+        </template>
+      </div>
+      <nav class="mode-switch" :aria-label="tr('Navigation')">
+        <template v-if="activeRoute!=='project'">
+          <button :class="{chosen:activeRoute==='home'}" @click="navigateTo('home')"><StudioIcon name="grid" :size="18"/> {{ tr('Projects') }}</button>
+          <button :class="{chosen:activeRoute==='brain'}" @click="navigateTo('brain')"><StudioIcon name="brain" :size="18"/> {{ tr('Design Brain') }}</button>
+        </template>
+        <template v-else>
+          <button :class="{chosen:mode==='model'}" :aria-pressed="mode==='model'" @click="showModel"><StudioIcon name="cube" :size="18"/> {{ tr('Model') }}</button>
+          <button :class="{chosen:mode==='blueprint'}" :aria-pressed="mode==='blueprint'" @click="openTool('blueprint')"><StudioIcon name="blueprint" :size="18"/> {{ tr('Blueprint') }}</button>
+          <button :class="{chosen:mode==='creation'}" :aria-pressed="mode==='creation'" @click="openCreation"><StudioIcon name="film" :size="18"/> {{tr('Creation')}}</button>
+          <button :class="{chosen:mode==='review'}" :aria-pressed="mode==='review'" @click="openTool(activeProject?.diffs.length?'diffs':'verify')">
+           <StudioIcon name="shield" :size="18"/> {{ tr('Review') }} <span v-if="attention" class="attention">{{ attention }}</span>
+          </button>
+        </template>
+      </nav>
+      <div class="app-actions">
+        <span class="watch-state" :class="{online:sseConnected}" :title="lastReloadLabel"><i/>{{tr(sseConnected?'Live':'Offline')}}</span>
+        <Preferences :theme="theme" @toggle="toggleTheme"/>
+        <button v-if="activeRoute!=='project'" class="icon-action" :class="{chosen:activeRoute==='system'}" :title="tr('Settings')" @click="navigateTo('system')">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4l1-2h4l1 2 2 1 2-.1 2.2 3.6-1 2V13l1 2.2-2.2 3.7-2-.1-2 1.1-1 2.1h-4l-1-2.1-2-1-2 .1-2.2-3.8 1-2.2v-2.5l-1-2L5 4.9 7 5z"/><circle cx="12" cy="12" r="3.6"/></svg>
+        </button>
+        <template v-else>
+          <button class="btn share" @click="studioPublishOpen=true" :title="tr('Share')"><StudioIcon name="upload" :size="18"/><span>{{tr('Share')}}</span></button>
+          <DropdownMenu :label="tr('More')">
+            <button v-if="canIterate && activeProject && !activeProject.archived" type="button" role="menuitem"
+              tabindex="-1" :disabled="creatingIteration" @click="startIteration">
+              <StudioIcon name="clock"/> {{tr('New iteration')}}
+            </button>
+            <button type="button" role="menuitem" tabindex="-1" class="small-share" @click="studioPublishOpen=true"><StudioIcon name="upload"/> {{tr('Share')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" v-if="hasConceptRef" @click="showModel();compareConcept=!compareConcept"><StudioIcon name="split"/> {{tr(compareConcept?'Close comparison':'Compare concept')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="showModel();runCreationReplay()"><StudioIcon name="film"/> {{ tr('Replay') }}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="enterFocus"><StudioIcon name="maximize"/> {{ tr('Presentation') }}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="openCreation"><StudioIcon name="clock"/> {{ tr('Build history') }}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="autoFollowLive=!autoFollowLive"><StudioIcon name="bolt"/>{{tr(autoFollowLive?'Pause live updates':'Follow live builds')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="studioConnectOpen=true"><StudioIcon name="link"/>{{studioStatus.connected?'@'+studioStatus.handle:tr('Connect Studio')}}</button>
+            <span :title="lastReloadLabel">{{tr(sseConnected?'Connected':'Offline')}}</span>
+          </DropdownMenu>
+        </template>
+      </div>
+    </header>
+    <button v-if="focusMode" class="exit-focus btn" @click="focusMode=false">Esc · {{tr('Exit')}}</button>
+
+    <!-- VIEW 1: STUDIO HOMEPAGE VISUAL GALLERY (/) -->
+    <main v-if="activeRoute === 'home'" class="studio-main studio-page-main">
+      <StudioHome
+        :projects="library"
+        :workspaces="workspaces"
+        @open-creation="openProjectCreation" @open-project="openProjectRoute"
+        @hover-project="onHoverProjectCard"
+        @open-setup="setupModalOpen = true"
+        @open-new-asset="newAssetModalOpen = true"
+        @open-editor="openEditor"
+        @import="archivePicker?.click()"
+        :reload="libraryRevision"
+        @organize-project="openOrganizeById($event.id)"
+        @toggle-pin="togglePinProject"
+        @toggle-archive="toggleArchiveProject"
+        @delete-project="deleteProject"
+        @copy-link="copyProjectLink"
+        @unlink-workspace="unlinkWorkspace"
+      />
+    </main>
+
+    <!-- VIEW 2: FULL-WIDTH DESIGN BRAIN (/brain) -->
+    <main v-else-if="activeRoute === 'brain'" class="studio-main studio-page-main">
+      <BrainPanel ref="fullBrainRef" :project="activeProject" :workspaces="workspaces" @open-model="activeProject && openProjectRoute(activeProject.id)" />
+    </main>
+
+    <!-- VIEW 3: SYSTEM & TOOLCHAIN HUB (/system) -->
+    <main v-else-if="activeRoute === 'system'" class="studio-main studio-page-main">
+      <SystemHubView :connected="studioStatus.connected" :handle="studioStatus.handle" @connect="studioConnectOpen=true"
+        :doctor="doctor"
+        :projects="library"
+        :workspaces="workspaces"
+        @refresh-doctor="fetchDoctor(true)"
+        @open-project="openProjectRoute"
+        @open-setup="setupModalOpen = true"
+        @unlink-workspace="unlinkWorkspace"
+      />
+    </main>
+
+    <!-- VIEW 4: FOCUSED 3D ASSET WORKBENCH (/project/:id) -->
+    <main v-else class="studio-main project-workbench" :data-project-id="activeProjectId">
+      <!-- Top navigation owns the primary surface. The adjacent inspector is independent. -->
+      <div class="workspace-primary">
+        <div class="stage-workspace" :class="{'creation-open':mode==='creation'}" v-show="showStage">
+          <div class="orbit-area">
+            <button v-if="!focusMode" class="btn parts-launch" @click="toggleDrawer('parts')">
+              <StudioIcon name="layers" :size="18"/> {{tr('Parts')}} {{activeProject?.blueprint?.parts.length}}
+            </button>
+            <Stage3D
+              ref="stageRef" :theme="theme" :show-model="inspectorTab==='details' && inspectorOpen && !focusMode"
+              :suspended="portableOpen || !showStage || (isMobileViewport && inspectorOpen)" :project="activeProject"
+              @show-brain="inspectNote"
+              :project-id="activeProject?.id || ''"
+              :glb-url="activeGlbUrl"
+              :blueprint="activeProject?.blueprint || null"
+              :geo-report="activeProject?.geoReport || null"
+              :tex-report="activeProject?.texReport || null"
+              :diffs="activeProject?.diffs || []"
+              :reviews="activeProject?.reviews || []"
+              :refs="activeProject?.refs || []"
+              :traces="activeProject?.traces || []"
+              :decals="activeProject?.decals || []"
+              :renders="activeProject?.renders || []"
+              :sub-parts="activeProject?.subParts || []"
+              :pipeline="activeProject?.pipeline || null"
+              :live-notice="liveNotice"
+              :switching-label="switchingProjectLabel"
+              :compare-concept="compareConcept"
+              :creation-open="mode==='creation'" :stage-visible="showStage"
+              :has-svg="Boolean(activeProject?.svgUrl)"
+              :hidden-parts="hiddenParts"
+              :selected-part-id="selectedPartId"
+              :isolated-label="isolatedLabel"
+              @select-part="selectedPartId = $event"
+              @isolate-part="soloPart"
+              @hide-part="hidePart"
+              @show-all-parts="showAllParts"
+              @inspect-stage="onInspectStage" @show-creation="openCreation" @play-creation="toggleReplay"
+              @replay-status="setReplayStatus"
+              @show-model="showModel"
+              @open-parts="openDrawer('parts')"
+              @open-tab="openTool"
+              @open-blueprint="openActiveBlueprintLightbox"
+              @create-pin="createPin"
+            />
+          </div>
+          <div v-if="mode==='creation'" class="creation-lane">
+            <CreationPanel v-if="activeProject?.pipeline"
+              :project="activeProject" :pipeline="activeProject.pipeline" :stage="previewStep" :playing="replaying"
+              :active-url="activeGlbUrl?.split('?')[0]" @stage="chooseStage" @version="chooseVersion"
+              @replay="toggleReplay" @inspect="openTool" @parts="openDrawer('parts')"/>
+            <p v-else class="empty-history">{{ tr("No recorded events") }}</p>
+          </div>
+        </div>
+        <InspectorDrawer v-show="!showStage" ref="workspaceRef" :mode="mode==='review'?'review':'blueprint'"
+          :tab="activeTab" @set-tab="openTool" :project="activeProject" :workspaces="workspaces" :doctor="doctor"
+          :selected-part-id="selectedPartId" @select-part="onSelectPartFromTree"
+          @pin="startPin" @edit="openEditor(activeProject?.tomlFile?activeProject.id:undefined)"
+          @focus-point="focus3dPoint" @toggle-review="toggleReview" @delete-review="deleteReview"
+          @open-lightbox="openLightbox" />
+      </div>
+
+      <div v-if="!focusMode && (drawerOpen || (isMobileViewport && inspectorOpen))"
+        class="drawer-scrim" @click="dismissOverlays" />
+
+      <InspectorDock v-show="!focusMode" :open="inspectorOpen" :current="inspectorTab"
+        @choose="showPanel" @toggle="inspectorOpen=!inspectorOpen">
+        <div id="model-panel" v-show="inspectorTab==='details'"></div>
+        <InspectorDrawer v-if="panelTool" v-show="inspectorTab!=='details'" ref="inspectorRef"
+          mode="model" :tab="panelTool" @set-tab="openTool" :note-id="contextNote"
+          :project="activeProject" :workspaces="workspaces" :doctor="doctor" :selected-part-id="selectedPartId"
+          @refresh-doctor="fetchDoctor(true)" @open-model="returnFromBrain" />
+      </InspectorDock>
+
+      <!-- Slide-Over Left Drawer (Focused Assembly Parts + Compact Quick Switcher) -->
+      <div v-if="drawerOpen" class="slide-drawer-left">
+        <div class="slide-drawer-header">
+          <span style="font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;">
+            <StudioIcon :name="drawerMode === 'parts' ? 'layers' : 'grid'" :size="14" style="color: var(--cyan);" />
+            {{tr(drawerMode==='parts'?'Parts':'Switch project')}}
+          </span>
+          <div style="display: flex; align-items: center; gap: 4px;">
+            <button
+              class="tiny-btn"
+              :title="tr('Open full Projects Gallery')"
+              @click="drawerOpen = false; navigateTo('home')"
+            >
+              <StudioIcon name="home" :size="14" />
+            </button>
+            <button class="tiny-btn" :title="tr('Close drawer')" @click="drawerOpen = false">
+              <StudioIcon name="x" :size="15" />
+            </button>
+          </div>
+        </div>
+
+        <HierarchyTree
+          ref="treeRef"
+          :project="activeProject"
+          :catalog-tree="catalogTree"
+          :active-glb-url="activeGlbUrl"
+          :selected-part-id="selectedPartId"
+          :hidden-parts="hiddenParts"
+          @select-project="onPickProjectFromDrawer"
+          @select-glb="chooseVersion"
+          @select-part="onSelectPartFromTree"
+          @toggle-part="togglePart"
+          @toggle-layer="toggleLayer"
+          @solo-part="soloPart"
+          @solo-layer="soloPartIds"
+          @isolate-module="onIsolateModuleFromTree"
+          @show-all="showAllParts"
+          @open-setup="openSetupFromDrawer"
+          @open-home="drawerOpen = false; navigateTo('home')"
+          @open-organize="openOrganizeById"
+          @classify-project="classifyProject"
+        />
+      </div>
+    </main>
+
+    <!-- Global Toast (visible on Home / Brain / System too) -->
+    <div v-if="liveNotice && activeRoute !== 'project'" class="live-toast" style="bottom: 18px; right: 18px;">
+      {{ liveNotice }}
+    </div>
+
+    <!-- Global Modals -->
+    <SetupProjectModal
+      :open="setupModalOpen"
+      @close="setupModalOpen = false"
+      @registered="onWorkspaceRegistered"
+    />
+
+    <NewAssetModal
+      :open="newAssetModalOpen"
+      @close="newAssetModalOpen = false"
+      @created="onNewAssetCreated"
+      @open-project="openProjectRoute"
+    />
+
+    <OrganizeProjectModal
+      :project="organizingProject"
+      :projects="library"
+      :workspaces="workspaces"
+      @close="organizingProject = null"
+      @saved="applyCatalogSnapshot"
+    />
+
+    <MediaLightbox
+      :items="lightboxItems"
+      :index="lightboxIndex"
+      @update:index="lightboxIndex = $event"
+      @close="lightboxItems = []"
+    />
+
+    <StudioConnectModal
+      :open="studioConnectOpen"
+      :status="studioStatus"
+      @close="studioConnectOpen = false"
+      @updated="onStudioStatusUpdated"
+    />
+
+    <StudioPublishModal
+      :open="studioPublishOpen"
+      :project="activeProject"
+      :status="studioStatus"
+      @close="studioPublishOpen = false"
+      @open-connect="studioPublishOpen = false; studioConnectOpen = true"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { watch, provide, computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+const ProjectWorkspace=defineAsyncComponent(()=>import("@bluedraft/project-ui/ProjectWorkspace.vue"));
+import Preferences from "./components/Preferences.vue";
+import {tr,locale} from "./i18n";
+import {reviewCount} from "./utils/review";
+provide("bluedraft.translate",tr);
+provide("bluedraft.locale",locale);
+import ChoiceDropdown from "./components/ChoiceDropdown.vue";
+import DropdownMenu from "./components/DropdownMenu.vue";
+provide("bluedraft.dropdown",ChoiceDropdown);
+import CreationPanel from "./components/CreationPanel.vue";
+import {stageAsset} from "./utils/creation";
+import InspectorDock from "./components/InspectorDock.vue";
+import {workbenchNavigation, type PanelSection} from "./utils/workbench";
+const isMobileViewport = ref(typeof window !== "undefined" ? window.innerWidth <= 960 : false);
+const {mode,activeTab,inspectorTab,inspectorOpen,openPanel,showPage} = workbenchNavigation(isMobileViewport);
+const showStage=computed(()=>mode.value==="model" || mode.value==="creation");
+const panelTool=ref<"brain"|"doctor">();
+function showPanel(section:PanelSection) {
+  drawerOpen.value=false;
+  contextNote.value=undefined;
+  if (section!=="details") panelTool.value=section;
+  openPanel(section);
+}
+const previewStep=ref(0),replaying=ref(false);
+function openCreation() {
+  focusMode.value=false;
+  drawerOpen.value=false;
+  compareConcept.value=false;
+  stageRef.value?.toggleTimeline(false);
+  mode.value="creation";
+  setCreationLocation(true);
+}
+async function openProjectCreation(id:string) {
+  await openProjectRoute(id);
+  if(activeRoute.value==="project" && activeProject.value?.id===id) openCreation();
+}
+function setReplayStatus(playing:boolean,stage:number) {
+  replaying.value=playing;
+  previewStep.value=stage;
+  const p=activeProject.value;
+  if(!p)return;
+  const build=stageAsset(stage,p.glbs);
+  if(build && build.url!==activeGlbUrl.value?.split("?")[0])onManualGlbSelect(build.url);
+  if(!playing)userPinnedGlb.value=false;
+}
+function toggleReplay() {
+  if(replaying.value) stageRef.value?.stopReplay();
+  else runCreationReplay();
+}
+function chooseStage(step:number) {
+  stageRef.value?.previewStage(step);
+}
+function chooseVersion(url:string) {
+  stageRef.value?.clearPreview();
+  previewStep.value=0;
+  onManualGlbSelect(url);
+  userPinnedGlb.value = url !== activeProject.value?.glbs[0]?.url;
+}
+import {briefNotes} from "./utils/brief";
+const contextNote=ref<string>();
+function inspectNote(id?:string){
+ openTool('brain');
+ contextNote.value=id;
+}
+const focusMode=ref(false);
+const portableId=ref<string>(), archive=ref<File>(), archivePicker=ref<HTMLInputElement>();
+const libraryRevision=ref(0);
+function openEditor(id?:string,room=false) {
+  sampleRoom.value=room;
+  portableId.value=id;
+  portableOpen.value=true;
+}
+function importFile(event:Event) {
+ const input=event.target as HTMLInputElement;
+ const file=input.files?.[0];
+ if(file){archive.value=file;openEditor()}
+ input.value="";
+}
+function closeEditor(){
+  portableOpen.value=false;
+  sampleRoom.value=false;
+  portableId.value=undefined;
+  archive.value=undefined;
+  libraryRevision.value++;
+}
+function showModel(){
+  if (previewStep.value || replaying.value) {
+    stageRef.value?.clearPreview();
+    onInspectStage(0);
+  }
+  drawerOpen.value=false;
+  mode.value="model";
+  if(isMobileViewport.value) inspectorOpen.value=false;
+}
+function returnFromBrain() {
+  showModel();
+  if (!isMobileViewport.value) showPanel("details");
+}
+function enterFocus(){
+  showModel();
+  compareConcept.value=false;
+  focusMode.value=true;
+}
+function startPin(view?:string){
+  showModel();
+  if(view && ["front","back","side","top","bottom"].includes(view))stageRef.value?.setCameraPreset(view as import("./types").CameraPreset);
+  stageRef.value?.startReviewPin();
+}
+function handleShellKey(e: KeyboardEvent){
+  if ((e.target as HTMLElement)?.closest?.(".dropdown-panel, [aria-haspopup][aria-expanded=true]")) return;
+  if(e.key==="Escape"){
+    if(focusMode.value){focusMode.value=false;e.stopImmediatePropagation()}
+    return;
+  }
+  if(portableOpen.value || activeRoute.value!=="project" || (e.target as HTMLElement)?.closest("input,select,textarea,[contenteditable],[role=dialog]"))return;
+  if(e.key==="Enter" && (e.metaKey||e.ctrlKey)){e.preventDefault(); if(focusMode.value)focusMode.value=false;else enterFocus()}
+}
+const sampleRoom=ref(new URLSearchParams(window.location.search).get("blueprints")==="room");
+const portableOpen=ref(sampleRoom.value);
+import StudioHome from "./components/StudioHome.vue";
+import HierarchyTree from "./components/HierarchyTree.vue";
+import StudioIcon from "./components/StudioIcon.vue";
+import { libraryProjects, libraryTree, projectLink, projectSeries } from "./utils/iterations";
+import type { ProjectSeries } from "./types";
+import { humanizeLabel } from "./utils/format";
+import { resolveSoloKeepIds } from "./utils/partGrouping";
+
+import type Stage3DComponent from "./components/Stage3D.vue";
+import type InspectorDrawerComponent from "./components/InspectorDrawer.vue";
+
+const loadStage3D = () => import("./components/Stage3D.vue");
+const loadInspectorDrawer = () => import("./components/InspectorDrawer.vue");
+
+const Stage3D = defineAsyncComponent(loadStage3D);
+const InspectorDrawer = defineAsyncComponent(loadInspectorDrawer);
+const SetupProjectModal = defineAsyncComponent(() => import("./components/SetupProjectModal.vue"));
+const NewAssetModal = defineAsyncComponent(() => import("./components/NewAssetModal.vue"));
+const OrganizeProjectModal = defineAsyncComponent(() => import("./components/OrganizeProjectModal.vue"));
+const BrainPanel = defineAsyncComponent(() => import("./components/BrainPanel.vue"));
+const SystemHubView = defineAsyncComponent(() => import("./components/SystemHubView.vue"));
+const MediaLightbox = defineAsyncComponent(() => import("./components/MediaLightbox.vue"));
+const StudioConnectModal = defineAsyncComponent(() => import("./components/StudioConnectModal.vue"));
+const StudioPublishModal = defineAsyncComponent(() => import("./components/StudioPublishModal.vue"));
+import type { LightboxItem } from "./components/MediaLightbox.vue";
+import type { StudioStatus } from "./components/StudioConnectModal.vue";
+
+import type {
+  CatalogResponse,
+  CatalogTreeNode,
+  DoctorReport,
+  InspectorTab,
+  ProjectManifest,
+  ProjectSummary,
+  SetupWorkspaceResponse,
+  StudioRoute,
+  WorkspaceEntry,
+} from "./types";
+
+const activeRoute = ref<StudioRoute>("home");
+const projects = ref<ProjectSummary[]>([]);
+const workspaces = ref<WorkspaceEntry[]>([]);
+const catalogTree = ref<CatalogTreeNode[]>([]);
+const series = ref<ProjectSeries[]>([]);
+const canIterate = ref(false);
+const creatingIteration = ref(false);
+const editorVersions = computed(() => {
+  const id = portableId.value;
+  const item = projects.value.find(p => p.id === id);
+  if (!item || item.archived || !canIterate.value) return;
+  return series.value.find(g => g.iterations.some(i => i.id === id))?.iterations ||
+    [{ id: item.id, number: item.iteration ? item.iteration.number : 1, label: item.displayName || item.name }];
+});
+const library = computed(() => libraryProjects(projects.value, series.value));
+const activeSeries = computed(() => series.value.find(g => g.iterations.some(i => i.id === activeProjectId.value)));
+const activeIteration = computed(() => activeSeries.value?.iterations.find(i => i.id === activeProjectId.value));
+const iterationOptions = computed(() => activeSeries.value?.iterations.map((i, idx) => ({
+  value: i.id,
+  label: [`V${i.number}`, i.label, idx === 0 && tr("Latest")].filter(Boolean).join(" · "),
+})) || []);
+
+function readCatalog(data: CatalogResponse) {
+  workspaces.value = data.workspaces || [];
+  canIterate.value = !!data.canIterate;
+  projects.value = [...(data.projects || []).filter(p => !p.series), ...(data.iterations || [])];
+  // A hot-reloaded client can be connected to a server started before series support.
+  series.value = data.series ?? projectSeries(projects.value);
+  catalogTree.value = data.series ? data.tree : libraryTree(data.tree || [], series.value);
+}
+const activeProjectId = ref<string>("");
+watch(activeProjectId,(id,was)=>{if(was && was!==id){briefNotes.value=[];contextNote.value=undefined}});
+const activeProject = ref<ProjectManifest | null>(null);
+const activeGlbUrl = ref<string | null>(null);
+const activeGlbMtime = ref<number>(0);
+const userPinnedGlb = ref(false);
+const autoFollowLive = ref(
+  typeof window !== "undefined"
+    ? !new URLSearchParams(window.location.search).has("project") && !window.location.pathname.startsWith("/project/")
+    : true
+);
+const liveNotice = ref("");
+const switchingProjectLabel = ref("");
+const doctor = ref<DoctorReport | null>(null);
+
+const setupModalOpen = ref(false);
+const newAssetModalOpen = ref(false);
+const organizingProject = ref<ProjectSummary | null>(null);
+const studioConnectOpen = ref(false);
+const studioPublishOpen = ref(false);
+const studioStatus = ref<StudioStatus>({ connected: false });
+
+async function fetchStudioStatus() {
+  try {
+    const r = await fetch("/api/studio/status");
+    if (r.ok) studioStatus.value = await r.json();
+  } catch {
+    // ignore
+  }
+}
+
+function onStudioStatusUpdated(next: StudioStatus) {
+  studioStatus.value = next;
+  if (next.connected && next.handle) {
+    flashNotice(`Connected to BlueDraft Studio as @${next.handle}`);
+  } else {
+    flashNotice("Disconnected from BlueDraft Studio");
+  }
+}
+const lightboxItems = ref<LightboxItem[]>([]);
+const lightboxIndex = ref(0);
+
+function openLightbox(payload: { items: LightboxItem[]; index: number }) {
+  lightboxItems.value = payload.items;
+  lightboxIndex.value = payload.index || 0;
+}
+
+function openActiveBlueprintLightbox() {
+  const proj = activeProject.value;
+  if (!proj?.svgUrl) return;
+  const bp = proj.blueprint;
+  const env = bp?.envelope;
+  const sub = env
+    ? `${env.width.toFixed(1)} × ${env.height.toFixed(1)} × ${env.depth.toFixed(1)} ${proj.units} · ${bp.parts.length} parts · ${bp.joints.length} joints`
+    : undefined;
+  openLightbox({
+    items: [
+      {
+        url: proj.svgUrl,
+        title: `${activeProjectDisplayName.value} — 2D Orthographic Blueprint`,
+        subtitle: sub,
+        isBlueprint: true,
+      },
+    ],
+    index: 0,
+  });
+}
+
+const manifestCache = new Map<string, ProjectManifest>();
+const hoveredPrefetched = new Set<string>();
+let projectFetchAbort: AbortController | null = null;
+let selectProjectSeq = 0;
+
+function toThumbUrl(url: string, width = 128): string {
+  if (!url) return url;
+  if (url.startsWith("/api/thumb/") || /\.svg(\?|$)/i.test(url)) return url;
+  if (url.startsWith("/api/file/")) {
+    const [base, qs] = url.split("?");
+    const thumbBase = base.replace(/^\/api\/file\//, "/api/thumb/");
+    return `${thumbBase}?w=${width}${qs ? `&${qs}` : ""}`;
+  }
+  return url;
+}
+
+function buildWebGlbUrl(baseUrl: string, mtimeMs: number): string {
+  const maxTex = isMobileViewport.value ? 2048 : 4096;
+  return `${baseUrl}?web=1&maxTex=${maxTex}&t=${mtimeMs}`;
+}
+
+const theme = ref<"dark" | "light">(
+  localStorage.getItem("bd_theme")==="dark" ? "dark" : localStorage.getItem("bd_theme")==="light" ? "light" : window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+);
+
+const drawerOpen = ref(false);
+const drawerMode = ref<"catalog" | "parts">("parts");
+const compareConcept = ref(false);
+
+const selectedPartId = ref<string | null>(null);
+const hiddenParts = ref<Set<string>>(new Set());
+const isolatedLabel = ref<string | null>(null);
+const sseConnected = ref(false);
+const lastReloadLabel = ref("Connected to live watcher");
+
+const treeRef = ref<InstanceType<typeof HierarchyTree> | null>(null);
+const stageRef = ref<InstanceType<typeof Stage3DComponent> | null>(null);
+const inspectorRef = ref<InstanceType<typeof InspectorDrawerComponent> | null>(null);
+const workspaceRef = ref<InstanceType<typeof InspectorDrawerComponent> | null>(null);
+const fullBrainRef = ref<InstanceType<typeof BrainPanel> | null>(null);
+
+let eventSource: EventSource | null = null;
+let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+let prefetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const attention=computed(()=>reviewCount(activeProject.value));
+watch(activeRoute,()=>{focusMode.value=false;previewStep.value=0;replaying.value=false;});
+
+const activeProjectDisplayName = computed(() => {
+  const proj = activeProject.value;
+  if (!proj) return "BlueDraft Studio";
+  return activeSeries.value?.title || proj.displayName?.trim() || humanizeLabel(proj.name);
+});
+
+const activeProjectThumb = computed(() => {
+  const proj = activeProject.value;
+  if (!proj) return null;
+  if (proj.heroCardUrl) return toThumbUrl(proj.heroCardUrl, 96);
+  const hero = proj.renders?.find((r) => /hero|front|beauty|3quarter/i.test(r.key) && !/sheet|showcase|contact/i.test(r.key));
+  if (hero) return toThumbUrl(hero.url, 96);
+  if (proj.refs?.[0]) return toThumbUrl(proj.refs[0].url, 96);
+  if (proj.renders?.[0]) return toThumbUrl(proj.renders[0].url, 96);
+  const sum = projects.value.find((p) => p.id === proj.id);
+  return sum?.thumbnailUrl ? toThumbUrl(sum.thumbnailUrl, 96) : null;
+});
+
+const hasConceptRef = computed(() => (activeProject.value?.refs?.length || 0) > 0);
+
+function parseLocationRoute(): { route: StudioRoute; projectId: string | null } {
+  const pathname = window.location.pathname || "/";
+  const params = new URLSearchParams(window.location.search);
+  const qProj = params.get("project")?.trim() || "";
+  if (qProj) {
+    const slug = qProj.includes("/") ? qProj.split("/").pop() || qProj : qProj;
+    return { route: "project", projectId: slug };
+  }
+  const m = pathname.match(/^\/project\/([^/]+)(\/latest)?/);
+  if (m) {
+    return { route: "project", projectId: decodeURIComponent(m[1]) + (m[2] || "") };
+  }
+  if (pathname === "/brain" || pathname.startsWith("/brain/")) {
+    return { route: "brain", projectId: null };
+  }
+  if (pathname === "/system" || pathname.startsWith("/system/")) {
+    return { route: "system", projectId: null };
+  }
+  return { route: "home", projectId: null };
+}
+
+function pushUrl(path: string, replace = false) {
+  try {
+    if (window.location.pathname + window.location.search === path) return;
+    if (replace) window.history.replaceState(null, "", path);
+    else window.history.pushState(null, "", path);
+  } catch {}
+}
+
+// Keep the creation workspace linkable without losing existing project/search parameters.
+function hasCreationLocation() {
+  return new URLSearchParams(window.location.search).get("view") === "creation";
+}
+function setCreationLocation(open: boolean) {
+  if (activeRoute.value !== "project" || hasCreationLocation() === open) return;
+  const url = new URL(window.location.href);
+  if (open) url.searchParams.set("view", "creation");
+  else url.searchParams.delete("view");
+  window.history.replaceState(window.history.state, "", url);
+}
+watch(mode, (current, previous) => {
+  if(previous === "creation" && current !== "creation") setCreationLocation(false);
+});
+function navigateTo(route: StudioRoute, replace = false) {
+  drawerOpen.value = false;
+  activeRoute.value = route;
+  if (route === "home") pushUrl("/", replace);
+  else if (route === "brain") pushUrl("/brain", replace);
+  else if (route === "system") {
+    pushUrl("/system", replace);
+    if (!doctor.value) fetchDoctor(false);
+  } else if (route === "project" && activeProjectId.value) {
+    pushUrl(`/project/${encodeURIComponent(activeProjectId.value)}`, replace);
+  }
+}
+
+async function openProjectRoute(id: string, exact = false) {
+  drawerOpen.value = false;
+  userPinnedGlb.value = false;
+  compareConcept.value = false;
+  activeRoute.value = "project";
+  const item = !exact && library.value.find(p => p.id === id);
+  pushUrl(projectLink(item || { id }));
+  await selectProject(id, false);
+}
+
+async function openSavedIteration(saved: { id: string; warning?: string }) {
+  if (portableOpen.value) closeEditor();
+  autoFollowLive.value = false;
+  await fetchCatalog(true, null, true);
+  await openProjectRoute(saved.id);
+  if (saved.warning) flashNotice(saved.warning);
+}
+
+async function startIteration() {
+  const id = activeProjectId.value;
+  if (!id || creatingIteration.value) return;
+  const label = window.prompt(tr("Name this iteration (optional)"), "");
+  if (label === null) return;
+  creatingIteration.value = true;
+  try {
+    const response = await fetch(`/api/projects/${encodeURIComponent(id)}/iterations`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ label }),
+    });
+    const saved = await response.json();
+    if (!response.ok) throw Error(saved.error || tr("Could not update project"));
+    await openSavedIteration(saved);
+  } catch (error) {
+    flashNotice(String(error));
+  } finally {
+    creatingIteration.value = false;
+  }
+}
+
+function chooseIteration(id: string) {
+  // Do not pull the reviewer away from an older design on a build heartbeat.
+  autoFollowLive.value = false;
+  openProjectRoute(id, true);
+}
+
+function onPopState() {
+  const parsed = parseLocationRoute();
+  activeRoute.value = parsed.route;
+  if (parsed.route === "project" && parsed.projectId) {
+    const matched = resolveProjectId(parsed.projectId);
+    if (matched) selectProject(matched, false);
+    else navigateTo("home", true);
+  } else if (parsed.route === "system" && !doctor.value) {
+    fetchDoctor(false);
+  }
+}
+
+function resolveProjectId(rawSlug: string): string | null {
+  if (rawSlug.endsWith("/latest")) {
+    const projectId = rawSlug.slice(0, -"/latest".length);
+    return series.value.find(g => g.projectId === projectId && !g.archived)?.iterations[0].id ?? null;
+  }
+  const clean = rawSlug.includes("/") ? rawSlug.split("/").pop() || rawSlug : rawSlug;
+  const hit = projects.value.find(p => p.id.toLowerCase() === clean.toLowerCase()) ??
+    projects.value.find(p => p.name.toLowerCase() === clean.toLowerCase());
+  return hit?.id || null;
+}
+
+function onWindowResize() {
+  const wasMobile = isMobileViewport.value;
+  isMobileViewport.value = window.innerWidth <= 960;
+  if (!wasMobile && isMobileViewport.value) {
+    inspectorOpen.value = false;
+  }
+}
+
+function applyTheme(t: "dark" | "light") {
+  theme.value = t;
+  document.documentElement.setAttribute("data-theme", t);
+  try {
+    localStorage.setItem("bd_theme", t);
+  } catch {}
+}
+
+function toggleTheme() {
+  applyTheme(theme.value === "dark" ? "light" : "dark");
+}
+
+function flashNotice(msg: string) {
+  liveNotice.value = msg;
+  if (noticeTimer) clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => {
+    liveNotice.value = "";
+  }, 3600);
+}
+
+function prefetchProjectManifests() {
+  for (const p of library.value) {
+    if (manifestCache.has(p.id) || p.id === activeProjectId.value) continue;
+    fetch(`/api/project/${encodeURIComponent(p.id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: ProjectManifest | null) => {
+        if (m) manifestCache.set(p.id, m);
+      })
+      .catch(() => {});
+  }
+}
+
+/** Silently warm Workbench JS chunks + manifest + quantized GLB on Homepage card hover so clicking opens 3D near-instantly! */
+function onHoverProjectCard(id: string) {
+  void loadStage3D();
+  void loadInspectorDrawer();
+  if (hoveredPrefetched.has(id)) return;
+  hoveredPrefetched.add(id);
+  const sum = projects.value.find((p) => p.id === id);
+  if (!manifestCache.has(id)) {
+    fetch(`/api/project/${encodeURIComponent(id)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((m: ProjectManifest | null) => {
+        if (m) manifestCache.set(id, m);
+      })
+      .catch(() => {});
+  }
+  if (sum?.primaryGlbUrl) {
+    const url = buildWebGlbUrl(sum.primaryGlbUrl, sum.primaryGlbMtimeMs || Date.now());
+    // Browser HTTP cache (immutable!) warms instantly from disk/RAM
+    fetch(url).catch(() => {});
+  }
+}
+
+async function openDrawer(mode: "catalog" | "parts") {
+  drawerMode.value = mode;
+  drawerOpen.value = true;
+  if (isMobileViewport.value) inspectorOpen.value = false;
+  if (mode === "catalog") prefetchProjectManifests();
+  await nextTick();
+  treeRef.value?.setMode(mode);
+}
+
+async function toggleDrawer(mode: "catalog" | "parts") {
+  if (drawerOpen.value && drawerMode.value === mode) {
+    drawerOpen.value = false;
+    return;
+  }
+  await openDrawer(mode);
+}
+
+function dismissOverlays() {
+  drawerOpen.value = false;
+  if (isMobileViewport.value) inspectorOpen.value = false;
+}
+
+function openSetupFromDrawer() {
+  drawerOpen.value = false;
+  setupModalOpen.value = true;
+}
+
+function openOrganizeById(id: string) {
+  drawerOpen.value = false;
+  const hit = projects.value.find((p) => p.id === id) || null;
+  if (hit) organizingProject.value = hit;
+}
+
+function onPickProjectFromDrawer(id: string) {
+  drawerOpen.value = false;
+  openProjectRoute(id);
+}
+
+function openTool(tab: InspectorTab | 'details') {
+  if (tab==="brain" || tab==="doctor" || tab==="details") {
+    showPanel(tab);
+    return;
+  }
+  stageRef.value?.toggleTimeline(false);
+  if(replaying.value)stageRef.value?.stopReplay();
+  drawerOpen.value=false;
+  compareConcept.value=false;
+  if (isMobileViewport.value) inspectorOpen.value=false;
+  showPage(tab);
+}
+
+function runCreationReplay() {
+  drawerOpen.value = false;
+  compareConcept.value = false;
+  if(mode.value!=="creation") showModel();
+  if (isMobileViewport.value && mode.value!=="creation") inspectorOpen.value = false;
+  if(activeProject.value?.glbs.length)onInspectStage(0);
+  nextTick(()=>stageRef.value?.startReplay());
+}
+
+function onManualProjectSwitch(id: string) {
+  openProjectRoute(id);
+}
+
+function onManualGlbSelect(url: string) {
+  userPinnedGlb.value = true;
+  const matched = activeProject.value?.glbs.find((g) => g.url === url);
+  activeGlbMtime.value = matched?.mtimeMs || Date.now();
+  activeGlbUrl.value = buildWebGlbUrl(url, activeGlbMtime.value);
+  if (isMobileViewport.value) drawerOpen.value = false;
+}
+
+function onInspectStage(stageId: number) {
+  const proj=activeProject.value;
+  if(!proj)return;
+  previewStep.value=stageId;
+  const build=stageAsset(stageId,proj.glbs);
+  if(build) onManualGlbSelect(build.url);
+  if(stageId===0 || stageId===7)userPinnedGlb.value=false;
+  if(stageId===4)stageRef.value?.setCameraPreset("front");
+  if(mode.value==="creation")return;
+  // Preserve the shortcuts in the compact timeline outside the Creation workspace.
+  if(stageId===6)stageRef.value?.openSheet("move");
+  if(isMobileViewport.value)return;
+  if(stageId===2) openTool("blueprint");
+  if(stageId===4) openTool(proj.diffs.length?"diffs":"verify");
+  if(stageId===7) openTool("verify");
+}
+
+function applyCatalogSnapshot(data: CatalogResponse) {
+  readCatalog(data);
+  manifestCache.clear();
+  if (activeRoute.value === "project" && activeProjectId.value) {
+    const stillExists = projects.value.some((p) => p.id === activeProjectId.value);
+    if (stillExists) selectProject(activeProjectId.value, true);
+    else navigateTo("home", true);
+  }
+}
+
+async function fetchCatalog(
+  preserveSelection = true,
+  liveProjectIdHint: string | null = null,
+  forceRefresh = false
+) {
+  const res = await fetch(forceRefresh ? "/api/catalog?refresh=1" : "/api/catalog");
+  if (!res.ok) return;
+  const data: CatalogResponse = await res.json();
+  readCatalog(data);
+
+  if (projects.value.length === 0) {
+    activeProjectId.value = "";
+    activeProject.value = null;
+    activeGlbUrl.value = null;
+    return;
+  }
+
+  const parsed = parseLocationRoute();
+  if (!preserveSelection) {
+    activeRoute.value = parsed.route;
+    if (parsed.route === "project" && parsed.projectId) {
+      const target = resolveProjectId(parsed.projectId);
+      if (target) await selectProject(target, false);
+      else navigateTo("home", true);
+    }
+    return;
+  }
+
+  // Hot-reload update while user is inside a project workbench
+  if (activeRoute.value === "project") {
+    const activeLive =
+      (liveProjectIdHint && projects.value.find((p) => p.id === liveProjectIdHint)) ||
+      projects.value.find((p) => p.pipeline?.active);
+
+    if (autoFollowLive.value && activeLive && activeLive.id !== activeProjectId.value) {
+      userPinnedGlb.value = false;
+      flashNotice(`Following live build: ${activeLive.displayName || humanizeLabel(activeLive.name)}`);
+      pushUrl(`/project/${encodeURIComponent(activeLive.id)}`, true);
+      await selectProject(activeLive.id, false);
+    } else if (activeProjectId.value && projects.value.some((p) => p.id === activeProjectId.value)) {
+      await selectProject(activeProjectId.value, true);
+    }
+  }
+}
+
+async function selectProject(id: string, isHotReload = false) {
+  const seq = ++selectProjectSeq;
+  if (projectFetchAbort) {
+    projectFetchAbort.abort();
+    projectFetchAbort = null;
+  }
+
+  const prevId = activeProjectId.value;
+  const prevGlbBase = activeGlbUrl.value?.split("?")[0] || null;
+  const prevHadBlueprint = Boolean(activeProject.value?.blueprint);
+
+  if (!isHotReload) {
+    const sum = projects.value.find((p) => p.id === id);
+    switchingProjectLabel.value = sum?.displayName || humanizeLabel(sum?.name || id);
+  }
+
+  let manifest: ProjectManifest | null = !isHotReload ? manifestCache.get(id) || null : null;
+  if (!manifest) {
+    const ac = new AbortController();
+    projectFetchAbort = ac;
+    try {
+      const res = await fetch(`/api/project/${encodeURIComponent(id)}`, { signal: ac.signal });
+      if (!res.ok || seq !== selectProjectSeq) return;
+      manifest = (await res.json()) as ProjectManifest;
+      if (seq !== selectProjectSeq) return;
+      manifestCache.set(id, manifest);
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+      switchingProjectLabel.value = "";
+      return;
+    } finally {
+      if (projectFetchAbort === ac) projectFetchAbort = null;
+    }
+  }
+  if (!manifest || seq !== selectProjectSeq) return;
+
+  activeProjectId.value = id;
+  activeProject.value = manifest;
+
+  const bestGlb = manifest.glbs[0] || null;
+  let chosenGlb = bestGlb;
+  if (userPinnedGlb.value && prevGlbBase) {
+    const stillExists = manifest.glbs.find((g) => g.url === prevGlbBase);
+    if (stillExists) chosenGlb = stillExists;
+  }
+
+  if (chosenGlb) {
+    const changedFile = chosenGlb.url !== prevGlbBase;
+    const changedMtime = (chosenGlb.mtimeMs || 0) !== activeGlbMtime.value;
+    if (changedFile || changedMtime || !isHotReload) {
+      if (isHotReload && changedFile) {
+        flashNotice(`Live upgrade → ${humanizeLabel(chosenGlb.label)}`);
+      } else if (isHotReload && changedMtime) {
+        flashNotice(`Updated ${humanizeLabel(chosenGlb.label)}`);
+      }
+      activeGlbMtime.value = chosenGlb.mtimeMs || Date.now();
+      activeGlbUrl.value = buildWebGlbUrl(chosenGlb.url, activeGlbMtime.value);
+    }
+  } else {
+    activeGlbUrl.value = null;
+    activeGlbMtime.value = 0;
+    if (isHotReload && !prevHadBlueprint && manifest.blueprint) {
+      flashNotice(`Blueprint solved (${manifest.blueprint.parts.length} parts) — 3D blockout ready`);
+    }
+  }
+
+  if (prevId !== id) {
+    inspectorTab.value="details";
+    panelTool.value=undefined;
+    contextNote.value=undefined;
+    previewStep.value=0;replaying.value=false;
+    compareConcept.value=false;
+    selectedPartId.value = null;
+    hiddenParts.value = new Set();
+    isolatedLabel.value = null;
+    if (!isHotReload) scheduleIdleSiblingPrefetch();
+  }
+  if (!isHotReload && activeRoute.value === "project") {
+    if (hasCreationLocation()) openCreation();
+    else showModel();
+  }
+  switchingProjectLabel.value = "";
+}
+
+async function updateLibraryFlags(p: ProjectSummary, flags: { pinned?: boolean; archived?: boolean }) {
+  // Pin and archive cover the visible set only. Leave already archived builds alone.
+  let catalog: CatalogResponse | undefined;
+  const touched = new Set<string>();
+  for (const member of p.series?.iterations || [p]) {
+    const entry = projects.value.find(b => b.id === member.id);
+    const build = entry?.historyRoot ? projects.value.find(b => b.dir === entry.historyRoot) : entry;
+    if (!build || touched.has(build.id)) continue;
+    touched.add(build.id);
+    const response = await fetch(`/api/projects/${encodeURIComponent(build.id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workspace: build.workspace, notes: build.notes, ...flags }),
+    });
+    if (!response.ok) {
+      await fetchCatalog(true, null, true);
+      flashNotice(tr("Could not update project"));
+      return false;
+    }
+    catalog = (await response.json()).catalog;
+  }
+  if (catalog) applyCatalogSnapshot(catalog);
+  return true;
+}
+
+async function togglePinProject(p: ProjectSummary) {
+  if (await updateLibraryFlags(p, { pinned: !p.pinned }))
+    flashNotice(`${p.pinned ? "Unpinned" : "Pinned"} ${p.displayName || humanizeLabel(p.name)}`);
+}
+
+async function toggleArchiveProject(p: ProjectSummary) {
+  if (await updateLibraryFlags(p, { archived: !p.archived, pinned: p.archived ? p.pinned : false }))
+    flashNotice(`${p.archived ? "Restored" : "Archived"} ${p.displayName || humanizeLabel(p.name)}`);
+}
+
+async function deleteProject(p: ProjectSummary) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}?hard=1`, { method: "DELETE" });
+  if (res.ok) {
+    const data = await res.json();
+    if (data.catalog) applyCatalogSnapshot(data.catalog);
+    flashNotice(`Deleted ${p.displayName || humanizeLabel(p.name)}`);
+  }
+}
+
+async function unlinkWorkspace(slug: string) {
+  const name = workspaces.value.find(w => w.slug === slug)?.name || humanizeLabel(slug);
+  if (!window.confirm(tr("Unlink {name}? Files on disk will be kept.", { name }))) return;
+  const res = await fetch(`/api/workspaces/${encodeURIComponent(slug)}`, { method: "DELETE" });
+  if (res.ok) {
+    const data = await res.json();
+    if (data.catalog) applyCatalogSnapshot(data.catalog);
+    flashNotice(`Unlinked workspace ${slug}`);
+  }
+}
+
+async function copyProjectLink(p: ProjectSummary) {
+  const url = window.location.origin + projectLink(p);
+  try {
+    await navigator.clipboard.writeText(url);
+    flashNotice(`Copied link for ${p.displayName || humanizeLabel(p.name)}`);
+  } catch {
+    flashNotice(url);
+  }
+}
+
+async function classifyProject(payload: {
+  id: string;
+  workspace: string;
+  taxonomy: string[];
+  order: number;
+}) {
+  const res = await fetch(`/api/projects/${encodeURIComponent(payload.id)}/classify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      workspace: payload.workspace,
+      taxonomy: payload.taxonomy,
+      order: payload.order,
+    }),
+  });
+  if (res.ok) await fetchCatalog(true, null, true);
+}
+
+function onWorkspaceRegistered(res: SetupWorkspaceResponse) {
+  applyCatalogSnapshot(res.catalog);
+  inspectorRef.value?.refreshBrain();
+  fullBrainRef.value?.refresh();
+  flashNotice(`Linked workspace: ${res.workspace.name || res.workspace.slug}`);
+}
+
+function onNewAssetCreated(payload: { catalog: CatalogResponse; project: ProjectSummary | null }) {
+  applyCatalogSnapshot(payload.catalog);
+  if (payload.project) {
+    flashNotice(`Created live brief: ${payload.project.displayName || humanizeLabel(payload.project.name)}`);
+  }
+}
+
+async function fetchDoctor(force = false) {
+  const res = await fetch(force ? "/api/doctor?refresh=1" : "/api/doctor");
+  if (res.ok) doctor.value = await res.json();
+}
+
+function togglePart(partId: string) {
+  const next = new Set(hiddenParts.value);
+  if (next.has(partId)) next.delete(partId);
+  else next.add(partId);
+  hiddenParts.value = next;
+  if (next.size === 0) isolatedLabel.value = null;
+}
+
+function hidePart(partId: string) {
+  const all = activeProject.value?.blueprint?.parts || [];
+  const next = new Set(hiddenParts.value);
+  const resolved = resolveSoloKeepIds(all, partId);
+  for (const id of resolved.keepIds) next.add(id);
+  const leafCount = all.filter((p) => p.detail_level !== "expanded").length;
+  const visibleLeaves = all.filter((p) => p.detail_level !== "expanded" && !next.has(p.id)).length;
+  if (leafCount > 0 && visibleLeaves === 0) {
+    // Safeguard: never leave an empty black stage if user hides the final visible part
+    showAllParts();
+    return;
+  }
+  hiddenParts.value = next;
+  if (selectedPartId.value && resolved.keepIds.has(selectedPartId.value)) {
+    selectedPartId.value = null;
+  }
+}
+
+function toggleLayer(partIds: string[], hide: boolean) {
+  const next = new Set(hiddenParts.value);
+  for (const id of partIds) {
+    if (hide) next.add(id);
+    else next.delete(id);
+  }
+  hiddenParts.value = next;
+  if (next.size === 0) isolatedLabel.value = null;
+}
+
+function soloPart(partId: string) {
+  const all = activeProject.value?.blueprint?.parts || [];
+  const { label, keepIds } = resolveSoloKeepIds(all, partId);
+  const next = new Set<string>();
+  for (const p of all) {
+    if (!keepIds.has(p.id)) next.add(p.id);
+  }
+  hiddenParts.value = next;
+  selectedPartId.value = null;
+  isolatedLabel.value = label;
+  nextTick(() => stageRef.value?.frameVisibleParts());
+}
+
+function soloPartIds(partIds: string[], label: string) {
+  const all = activeProject.value?.blueprint?.parts || [];
+  const keep = new Set(partIds);
+  const next = new Set<string>();
+  for (const p of all) {
+    if (!keep.has(p.id)) next.add(p.id);
+  }
+  hiddenParts.value = next;
+  selectedPartId.value = null;
+  isolatedLabel.value = label;
+  nextTick(() => stageRef.value?.frameVisibleParts());
+}
+
+function onSelectPartFromTree(partId: string | null) {
+  selectedPartId.value = partId;
+  if (partId) {
+    showModel();
+    nextTick(() => stageRef.value?.focusPart(partId));
+  }
+}
+
+function onIsolateModuleFromTree(moduleId: string) {
+  soloPart(moduleId);
+  if (isMobileViewport.value) drawerOpen.value = false;
+}
+
+function showAllParts() {
+  hiddenParts.value = new Set();
+  selectedPartId.value = null;
+  isolatedLabel.value = null;
+  nextTick(() => stageRef.value?.frameVisibleParts());
+}
+
+function focus3dPoint(pt: [number, number, number]) {
+  showModel();
+  nextTick(() => stageRef.value?.focusPoint(pt));
+}
+
+async function createPin(payload: {
+  part: string;
+  point: [number, number, number];
+  normal: [number, number, number];
+  note: string;
+  severity: "P0" | "P1";
+}) {
+  if (!activeProject.value) return;
+  const res = await fetch(`/api/reviews/${encodeURIComponent(activeProject.value.id)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (res.ok) {
+    activeProject.value.reviews = await res.json();
+    openTool("reviews");
+    inspectorRef.value?.refreshBrain();
+  }
+}
+
+async function toggleReview(id: string) {
+  if (!activeProject.value) return;
+  const res = await fetch(`/api/reviews/${encodeURIComponent(activeProject.value.id)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "toggle", id }),
+  });
+  if (res.ok) activeProject.value.reviews = await res.json();
+}
+
+async function deleteReview(id: string) {
+  if (!activeProject.value) return;
+  const res = await fetch(`/api/reviews/${encodeURIComponent(activeProject.value.id)}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "delete", id }),
+  });
+  if (res.ok) activeProject.value.reviews = await res.json();
+}
+
+function closeSse() {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  sseConnected.value = false;
+}
+
+function connectSse() {
+  if (eventSource) return;
+  eventSource = new EventSource("/api/events");
+  eventSource.onopen = () => {
+    sseConnected.value = true;
+  };
+  eventSource.onerror = () => {
+    sseConnected.value = false;
+  };
+  eventSource.onmessage = (evt) => {
+    try {
+      const msg = JSON.parse(evt.data);
+      if (msg.type === "connected") {
+        sseConnected.value = true;
+      } else if (msg.type === "reload") {
+        manifestCache.clear();
+        lastReloadLabel.value = `Hot-reloaded (${msg.file || "update"}) @ ${new Date().toLocaleTimeString()}`;
+        fetchCatalog(true, msg.liveProjectId || null);
+      } else if (msg.type === "brain_updated") {
+        inspectorRef.value?.refreshBrain();
+        fullBrainRef.value?.refresh();
+      } else if (msg.type === "studio_connected") {
+        void fetchStudioStatus();
+        flashNotice(`Connected to BlueDraft Studio as @${msg.handle}`);
+      } else if (msg.type === "studio_disconnected") {
+        studioStatus.value = { connected: false };
+        flashNotice("Disconnected from BlueDraft Studio");
+      }
+    } catch {
+      // ignore
+    }
+  };
+}
+
+function installWindowBridge() {
+  (window as unknown as Record<string, unknown>).__BLUEDRAFT_STUDIO__ = {
+    navigateTo: (r: StudioRoute) => navigateTo(r),
+    openHome: () => navigateTo("home"),
+    openBrain: () => navigateTo("brain"),
+    openSystem: () => navigateTo("system"),
+    openNewAssetModal: (v = true) => {
+      newAssetModalOpen.value = v;
+    },
+    openOrganizeModal: (id: string) => openOrganizeById(id),
+    setCamera: (p: "hero" | "front" | "side" | "back" | "top" | "bottom") =>
+      stageRef.value?.setCameraPreset(p),
+    setBackdrop: (b: "midnight" | "studio" | "paper" | "blueprint") => stageRef.value?.setBackdrop(b),
+    setTheme: (t: "dark" | "light") => applyTheme(t),
+    openSheet: (m: "move" | "section" | "explode" | "inspect" | null) =>
+      stageRef.value?.openSheet(m),
+    setDockMode: (m: "move" | "section" | "explode" | "inspect" | null) =>
+      stageRef.value?.openSheet(m),
+    toggleTimeline: (v?: boolean) => {
+      if(v!==false && !showStage.value)showModel();
+      stageRef.value?.toggleTimeline(v);
+    },
+    openCreation,
+    showModel,
+    startReplay: () => runCreationReplay(),
+    stopReplay: () => stageRef.value?.stopReplay(),
+    setCompare: (v: boolean) => {
+      compareConcept.value = v;
+    },
+    toggleDrawer: (open?: boolean, mode: "catalog" | "parts" = "catalog") => {
+      if (open === false) drawerOpen.value = false;
+      else openDrawer(mode);
+    },
+    toggleInspector: (open?: boolean) => {
+      inspectorOpen.value = open !== undefined ? open : !inspectorOpen.value;
+    },
+    setJoint: (id: string, val: number) => stageRef.value?.setJointValue(id, val),
+    resetJoints: () => stageRef.value?.resetAllJoints(),
+    togglePlayDemo: () => stageRef.value?.togglePlayDemo(),
+    playSequence: (id: string) => stageRef.value?.playSequenceById(id),
+    setShowHotspots: (v: boolean) => stageRef.value?.setShowHotspots(v),
+    hoverJoint: (id: string | null) => stageRef.value?.hoverJointById(id),
+    tapJoint: (id: string) => stageRef.value?.tapJointById(id),
+    focusDisplay: (id: string) => stageRef.value?.focusDisplayById(id),
+    exitScreenFocus: () => stageRef.value?.exitScreenFocus(),
+    capturePhoto: () => stageRef.value?.captureCameraPhoto(),
+    toggleGallery: () => stageRef.value?.togglePhotoGallery(),
+    touchViewfinderAt: (u: number, v: number) => stageRef.value?.touchViewfinderAt(u, v),
+    exportDisplaySnapshots: () => stageRef.value?.exportDisplaySnapshots() || [],
+    setSoundEnabled: (v: boolean) => stageRef.value?.setSoundEnabled(v),
+    setSection: (ax: "off" | "z" | "x" | "y", pos: number, scope: "shells" | "all" = "shells") =>
+      stageRef.value?.setSectionCut(ax, pos, scope),
+    setExplode: (ratio: number) => stageRef.value?.setExplodeRatio(ratio),
+    getSimState: () => stageRef.value?.getSimState() || null,
+    setSimVar: (id: string, val: boolean | number | string) =>
+      stageRef.value?.setSimVar(id, val) || false,
+    setTab: (tab: InspectorTab | 'details') => openTool(tab),
+    setBrainView: (v: "truths" | "graph" | "brief") => {
+      if(activeRoute.value==="project"){
+        openTool("brain");
+        nextTick(()=>inspectorRef.value?.setBrainView(v));
+      }
+      fullBrainRef.value?.setSubView(v);
+    },
+    setLeftMode: (m: "parts" | "catalog") => openDrawer(m),
+    selectProject: (id: string) => onManualProjectSwitch(id),
+    openSetupModal: (v: boolean) => {
+      setupModalOpen.value = v;
+    },
+    openBlueprintLightbox: () => openActiveBlueprintLightbox(),
+    closeLightbox: () => {
+      lightboxItems.value = [];
+    },
+    setDiffView: (id: string) => workspaceRef.value?.setDiffView(id),
+    setMobilePane: (p: "stage" | "tree" | "inspector") => {
+      if (p === "stage") {
+        drawerOpen.value = false;
+        inspectorOpen.value = false;
+      } else if (p === "tree") {
+        openDrawer("catalog");
+      } else {
+        drawerOpen.value = false;
+        inspectorOpen.value = true;
+      }
+    },
+  };
+}
+
+function scheduleIdleSiblingPrefetch() {
+  if (activeRoute.value !== "project") return;
+  if (prefetchTimer) clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(async () => {
+    if (activeRoute.value !== "project") return;
+    const others = library.value.filter((p) => !p.archived && p.id !== activeProjectId.value);
+    const glbUrls: string[] = [];
+    for (const p of others) {
+      let m = manifestCache.get(p.id) || null;
+      if (!m) {
+        try {
+          const r = await fetch(`/api/project/${encodeURIComponent(p.id)}`);
+          if (r.ok) {
+            m = (await r.json()) as ProjectManifest;
+            manifestCache.set(p.id, m);
+          }
+        } catch {
+          continue;
+        }
+      }
+      const top = m?.glbs?.[0];
+      if (top) {
+        glbUrls.push(buildWebGlbUrl(top.url, top.mtimeMs || Date.now()));
+      }
+    }
+    if (glbUrls.length > 0 && activeRoute.value === "project") {
+      stageRef.value?.prefetchGlbUrls(glbUrls);
+    }
+  }, 900);
+}
+
+function hydrateFromServerBoot(): boolean {
+  const boot = (window as unknown as {
+    __BD_BOOT__?: {
+      catalog?: CatalogResponse;
+      initialProject?: ProjectManifest | null;
+      preloadGlbUrl?: string | null;
+    };
+  }).__BD_BOOT__;
+  if (!boot?.catalog) return false;
+  readCatalog(boot.catalog);
+
+  const parsed = parseLocationRoute();
+  activeRoute.value = parsed.route;
+
+  const initProj = boot.initialProject || null;
+  if (parsed.route === "project" && initProj) {
+    manifestCache.set(initProj.id, initProj);
+    activeProjectId.value = initProj.id;
+    activeProject.value = initProj;
+    if(hasCreationLocation()) openCreation();
+    const bestGlb = initProj.glbs?.[0] || null;
+    if (bestGlb) {
+      activeGlbMtime.value = bestGlb.mtimeMs || Date.now();
+      activeGlbUrl.value = boot.preloadGlbUrl || buildWebGlbUrl(bestGlb.url, activeGlbMtime.value);
+    }
+  } else if (parsed.route === "project" && parsed.projectId) {
+    const matched = resolveProjectId(parsed.projectId);
+    if (matched) selectProject(matched, false);
+    else navigateTo("home", true);
+  }
+  return true;
+}
+
+onMounted(() => {
+  window.addEventListener("keydown",handleShellKey,true);
+  applyTheme(theme.value);
+  window.addEventListener("resize", onWindowResize);
+  window.addEventListener("popstate", onPopState);
+  window.addEventListener("pagehide", closeSse);
+  window.addEventListener("beforeunload", closeSse);
+  installWindowBridge();
+  if (hydrateFromServerBoot()) {
+    setTimeout(() => connectSse(), 150);
+    if (activeRoute.value === "project") scheduleIdleSiblingPrefetch();
+  } else {
+    fetchCatalog(false).finally(() => {
+      connectSse();
+      if (activeRoute.value === "project") scheduleIdleSiblingPrefetch();
+    });
+  }
+  setTimeout(() => fetchDoctor(false), 600);
+  void fetchStudioStatus();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown",handleShellKey,true);
+  window.removeEventListener("resize", onWindowResize);
+  window.removeEventListener("popstate", onPopState);
+  window.removeEventListener("pagehide", closeSse);
+  window.removeEventListener("beforeunload", closeSse);
+  closeSse();
+  if (noticeTimer) clearTimeout(noticeTimer);
+  if (prefetchTimer) clearTimeout(prefetchTimer);
+});
+</script>

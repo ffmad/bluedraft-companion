@@ -1,0 +1,79 @@
+{
+  "glb_path": "bd01_v2_animated.glb",
+  "blueprint_name": "bd01_earbuds_case_v2",
+  "units": "mm",
+  "mesh_count": 24,
+  "total_tris": 10690,
+  "watertight_meshes": 24,
+  "non_watertight_meshes": [],
+  "layer_connectivity": [
+    {
+      "layer": "base",
+      "mesh_count": 13,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "earbud_left",
+      "mesh_count": 4,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "earbud_right",
+      "mesh_count": 4,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "lid",
+      "mesh_count": 3,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    }
+  ],
+  "zfight_total_area": 0.0,
+  "sweep_checks": [
+    {
+      "joint_id": "open_lid",
+      "steps": 36,
+      "moving_meshes": 3,
+      "obstacle_meshes": 9,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    },
+    {
+      "joint_id": "extract_earbuds",
+      "steps": 36,
+      "moving_meshes": 8,
+      "obstacle_meshes": 3,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    },
+    {
+      "joint_id": "press_pairing",
+      "steps": 36,
+      "moving_meshes": 1,
+      "obstacle_meshes": 5,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    }
+  ],
+  "parting_gap_measured": 0.32,
+  "exterior_sharp_edge_ratio": 0.293,
+  "blueprint_drift_max": 1.414,
+  "p0_count": 0,
+  "p1_count": 0,
+  "passed": true,
+  "defects": []
+}

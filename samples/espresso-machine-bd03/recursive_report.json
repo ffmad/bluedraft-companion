@@ -1,0 +1,89 @@
+{
+  "root_name": "espresso_machine_bd03",
+  "root_path": "espresso_machine.bp.toml",
+  "units": "mm",
+  "root_passed": true,
+  "all_passed": true,
+  "total_blueprints_solved": 6,
+  "rolled_up_mass_g": 13168.046,
+  "root_fail_count": 0,
+  "children": [
+    {
+      "part_id": "portafilter",
+      "child_path": "sub/portafilter.bp.toml",
+      "child_passed": true,
+      "fits_parent_envelope": true,
+      "envelope_slack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent_mass_est_g": 680.713,
+      "child_actual_mass_g": 501.355,
+      "port_mismatches": [],
+      "nested_children": []
+    },
+    {
+      "part_id": "drip_tray",
+      "child_path": "sub/drip_tray.bp.toml",
+      "child_passed": true,
+      "fits_parent_envelope": true,
+      "envelope_slack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent_mass_est_g": 648.261,
+      "child_actual_mass_g": 946.663,
+      "port_mismatches": [],
+      "nested_children": []
+    },
+    {
+      "part_id": "water_tank",
+      "child_path": "sub/water_tank.bp.toml",
+      "child_passed": true,
+      "fits_parent_envelope": true,
+      "envelope_slack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent_mass_est_g": 374.547,
+      "child_actual_mass_g": 450.155,
+      "port_mismatches": [],
+      "nested_children": []
+    },
+    {
+      "part_id": "internal_core",
+      "child_path": "sub/internal_core.bp.toml",
+      "child_passed": true,
+      "fits_parent_envelope": true,
+      "envelope_slack": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "parent_mass_est_g": 3893.242,
+      "child_actual_mass_g": 2716.291,
+      "port_mismatches": [],
+      "nested_children": [
+        {
+          "part_id": "boiler_assembly",
+          "child_path": "sub/boiler_assembly.bp.toml",
+          "child_passed": true,
+          "fits_parent_envelope": true,
+          "envelope_slack": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "parent_mass_est_g": 2840.559,
+          "child_actual_mass_g": 1608.791,
+          "port_mismatches": [],
+          "nested_children": []
+        }
+      ]
+    }
+  ],
+  "contract_errors": []
+}

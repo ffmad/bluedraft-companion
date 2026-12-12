@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820">
+<defs>
+  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#183354" stroke-width="0.6"/>
+  </pattern>
+  <pattern id="gridBig" width="100" height="100" patternUnits="userSpaceOnUse">
+    <rect width="100" height="100" fill="url(#grid)"/>
+    <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#224975" stroke-width="1.0"/>
+  </pattern>
+</defs>
+<rect width="1280" height="820" fill="#0c1b2e"/>
+<rect x="16" y="16" width="1248" height="788" fill="url(#gridBig)" stroke="#4ea8de" stroke-width="1.8"/>
+<text x="34" y="46" fill="#e6f4ff" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="bold">BLUEDRAFT ENGINEERING BLUEPRINT // ESPRESSO_MACHINE_BD03_BOILER_ASSEMBLY</text>
+<text x="34" y="66" fill="#7ec8ff" font-family="ui-monospace, Menlo, monospace" font-size="12">ENVELOPE: 92.0 × 132.0 × 62.0 mm  |  WALL: 3.00 mm  |  MASS: 1608.8 g  |  CONSTRAINTS: ALL 1 PASS</text>
+<text x="38" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">A. FRONT ELEVATION + INTERNAL CUTAWAY (X-Y)</text>
+<text x="500" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">B. SIDE SECTION + KINEMATIC ARC (Z-Y)</text>
+<text x="38" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">C. TOP PLAN VIEW (X-Z)</text>
+<text x="500" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">D. BILL OF MATERIALS &amp; CLEARANCE PROOFS</text>
+<rect x="182.9" y="145.0" width="174.2" height="250.0" rx="0.0" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="188.6" y="150.7" width="162.9" height="238.6" rx="1.0" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="631.3" y="145.0" width="117.4" height="250.0" rx="16.4" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="637.0" y="150.7" width="106.1" height="238.6" rx="2" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="182.9" y="571.3" width="174.2" height="117.4" rx="29.4" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="211.3" y="364.7" width="117.4" height="30.3" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="631.3" y="364.7" width="117.4" height="30.3" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="211.3" y="571.3" width="117.4" height="117.4" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="215.1" y="190.5" width="109.8" height="174.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="635.1" y="190.5" width="109.8" height="174.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="215.1" y="575.1" width="109.8" height="109.8" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="211.3" y="199.9" width="117.4" height="140.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="631.3" y="199.9" width="117.4" height="140.2" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="211.3" y="571.3" width="117.4" height="117.4" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="218.9" y="146.9" width="102.3" height="45.5" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="648.3" y="146.9" width="83.3" height="45.5" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="218.9" y="588.3" width="102.3" height="83.3" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<circle cx="690.0" cy="279.7" r="4.5" fill="none" stroke="#00f5d4" stroke-width="1.5"/>
+<line x1="682.0" y1="279.7" x2="698.0" y2="279.7" stroke="#00f5d4" stroke-width="1.2"/>
+<line x1="690.0" y1="271.7" x2="690.0" y2="287.7" stroke="#00f5d4" stroke-width="1.2"/>
+<text x="270.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">W = 92.0 mm</text>
+<text x="690.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">D = 62.0 mm</text>
+<text x="369.1" y="270.0" fill="#b8e2ff" font-family="monospace" font-size="11">H = 132.0 mm</text>
+<text x="504" y="510.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• boiler_heater_flange  62.0× 16.0× 62.0 mm  [287.4g]  (CopperGold)</text>
+<text x="504" y="526.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• boiler_brass_drum     58.0× 92.0× 58.0 mm  [785.1g]  (CopperGold)</text>
+<text x="504" y="542.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• boiler_copper_coil    62.0× 74.0× 62.0 mm  [318.1g]  (CopperGold)</text>
+<text x="504" y="558.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• boiler_top_valves     54.0× 24.0× 44.0 mm  [218.1g]  (CopperGold)</text>
+<text x="504" y="582.0" fill="#7ec8ff" font-family="monospace" font-size="11" font-weight="bold">VERIFIED CONSTRAINTS (1/1 PASS) · CoM OPEN MARGIN: +23.56 mm</text>
+<text x="504" y="598.0" fill="#38ef7d" font-family="monospace" font-size="10">[PASS] grounded(boiler_heater_flange, y=0 ± 0.05) (margin +0.05 mm)</text>
+</svg>

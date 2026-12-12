@@ -1,0 +1,2015 @@
+{
+  "spec_hash": "035f0e07b1dfda74",
+  "name": "bd01_earbuds_case_v2",
+  "category": "product",
+  "units": "mm",
+  "description": "BD-01 v2 multi-view blueprint-locked wireless earbuds case: 64x51.2x23.47mm measured envelope, sculpted organic stem earbuds with silicone tips & vents, recessed rear hinge & pairing button, amber inner accent ring, crisp vector decals, full internal teardown, and half-section cutaway",
+  "vars": {
+    "D": 23.47,
+    "H": 51.2,
+    "W": 64.0,
+    "bat_y": 5.5,
+    "corner_r": 12.75,
+    "earbud_base_y": 17.4,
+    "earbud_x": 14.4,
+    "hinge_y": 34.036,
+    "hinge_z": -11.35,
+    "led_h": 1.7,
+    "led_w": 5.4,
+    "led_y": 25.455,
+    "lid_cy": 42.698,
+    "lid_h": 17.004,
+    "lower_h": 33.876000000000005,
+    "pair_btn_d": 7.4,
+    "pair_btn_y": 18.8,
+    "parting_y": 34.036,
+    "pcb_y": 10.3,
+    "scoop_h": 4.2,
+    "scoop_w": 25.5,
+    "seam_gap": 0.32,
+    "usbc_y": 3.4,
+    "wall_t": 1.6
+  },
+  "var_provenance": {
+    "D": "MEASURED",
+    "H": "MEASURED",
+    "W": "MEASURED",
+    "bat_y": "INFERRED",
+    "corner_r": "MEASURED",
+    "earbud_base_y": "INFERRED",
+    "earbud_x": "INFERRED",
+    "hinge_y": "INFERRED",
+    "hinge_z": "SOLVED",
+    "led_h": "MEASURED",
+    "led_w": "MEASURED",
+    "led_y": "MEASURED",
+    "lid_cy": "INFERRED",
+    "lid_h": "INFERRED",
+    "lower_h": "INFERRED",
+    "pair_btn_d": "MEASURED",
+    "pair_btn_y": "MEASURED",
+    "parting_y": "MEASURED",
+    "pcb_y": "INFERRED",
+    "scoop_h": "MEASURED",
+    "scoop_w": "MEASURED",
+    "seam_gap": "INFERRED",
+    "usbc_y": "INFERRED",
+    "wall_t": "INFERRED"
+  },
+  "envelope": {
+    "shape": "rounded_box",
+    "width": 64.0,
+    "height": 51.2,
+    "depth": 23.47,
+    "corner_radius": 12.75,
+    "wall_thickness": 1.6,
+    "parting_y": 34.036,
+    "origin": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "aabb": {
+      "min": [
+        -32.0,
+        0.0,
+        -11.735
+      ],
+      "max": [
+        32.0,
+        51.2,
+        11.735
+      ]
+    },
+    "loft_stations": []
+  },
+  "ports": [
+    {
+      "id": "shell_usbc_aperture",
+      "kind": "usb_c",
+      "pos": [
+        0.0,
+        3.4,
+        0.0
+      ],
+      "normal": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        9.4,
+        2.0,
+        3.7
+      ],
+      "part_id": "lower_shell",
+      "partner_port": "pcb_usbc_receptacle",
+      "tolerance": 0.25
+    },
+    {
+      "id": "pcb_usbc_receptacle",
+      "kind": "usb_c",
+      "pos": [
+        0.0,
+        3.4,
+        0.0
+      ],
+      "normal": [
+        0.0,
+        -1.0,
+        0.0
+      ],
+      "size": [
+        8.94,
+        3.26,
+        7.35
+      ],
+      "part_id": "usb_c_port",
+      "partner_port": "shell_usbc_aperture",
+      "tolerance": 0.25
+    },
+    {
+      "id": "front_led_aperture",
+      "kind": "led_window",
+      "pos": [
+        0.0,
+        25.455,
+        11.184999999999999
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.4,
+        1.7,
+        1.8
+      ],
+      "part_id": "lower_shell",
+      "partner_port": "led_lightpipe",
+      "tolerance": 0.2
+    },
+    {
+      "id": "led_lightpipe",
+      "kind": "led_window",
+      "pos": [
+        0.0,
+        25.455,
+        11.184999999999999
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "size": [
+        5.4,
+        1.7,
+        1.8
+      ],
+      "part_id": "led_lens",
+      "partner_port": "front_led_aperture",
+      "tolerance": 0.2
+    }
+  ],
+  "parts": [
+    {
+      "id": "lower_shell",
+      "label": "Lower Matte Sand-Grey Anodized Body",
+      "role": "shell_outer",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        16.938000000000002,
+        0.0
+      ],
+      "size": [
+        64.0,
+        33.876000000000005,
+        23.47
+      ],
+      "corner_radius": 12.75,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "anodized_metal",
+      "color": "#a8a59a",
+      "density_g_cm3": 2.7,
+      "fill_factor": 0.24,
+      "mass_g": 32.973,
+      "aabb": {
+        "min": [
+          -32.0,
+          0.0,
+          -11.735
+        ],
+        "max": [
+          32.0,
+          33.876000000000005,
+          11.735
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "lower_shell"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": 0.5
+    },
+    {
+      "id": "pairing_button",
+      "label": "Flush Rear Bluetooth Pairing Button",
+      "role": "port_hardware",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        0.0,
+        18.8,
+        -11.035
+      ],
+      "size": [
+        7.4,
+        7.4,
+        1.5
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "anodized_metal",
+      "color": "#9b988e",
+      "density_g_cm3": 2.7,
+      "fill_factor": 0.9,
+      "mass_g": 0.032,
+      "aabb": {
+        "min": [
+          -3.7,
+          15.100000000000001,
+          -11.785
+        ],
+        "max": [
+          3.7,
+          22.5,
+          -10.285
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -22.0,
+        -14.0
+      ],
+      "parent": "lower_shell",
+      "mesh_patterns": [
+        "pairing_button"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "upper_lid",
+      "label": "Upper Charcoal-Titanium Clamshell Lid",
+      "role": "shell_lid",
+      "layer": "lid",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        42.698,
+        0.0
+      ],
+      "size": [
+        64.0,
+        17.004,
+        23.47
+      ],
+      "corner_radius": 12.75,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "anodized_metal",
+      "color": "#4c4d4e",
+      "density_g_cm3": 1.45,
+      "fill_factor": 0.2,
+      "mass_g": 7.407,
+      "aabb": {
+        "min": [
+          -32.0,
+          34.196,
+          -11.735
+        ],
+        "max": [
+          32.0,
+          51.2,
+          11.735
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        56.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "upper_lid"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": 0.5
+    },
+    {
+      "id": "cradle_deck",
+      "label": "Matte Charcoal Dual-Well Cradle Deck",
+      "role": "internal",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        17.4,
+        0.0
+      ],
+      "size": [
+        60.6,
+        32.4,
+        20.2
+      ],
+      "corner_radius": 8.5,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#323539",
+      "density_g_cm3": 1.25,
+      "fill_factor": 0.38,
+      "mass_g": 18.839,
+      "aabb": {
+        "min": [
+          -30.3,
+          1.1999999999999993,
+          -10.1
+        ],
+        "max": [
+          30.3,
+          33.599999999999994,
+          10.1
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        2.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "cradle_deck"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "amber_trim_ring",
+      "label": "Warm Amber-Orange Inner Bezel Accent Ring",
+      "role": "internal",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        33.5,
+        0.0
+      ],
+      "size": [
+        61.0,
+        1.4,
+        20.6
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "anodized_metal",
+      "color": "#d98236",
+      "density_g_cm3": 2.7,
+      "fill_factor": 0.9,
+      "mass_g": 4.275,
+      "aabb": {
+        "min": [
+          -30.5,
+          32.8,
+          -10.3
+        ],
+        "max": [
+          30.5,
+          34.2,
+          10.3
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        12.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "amber_trim_ring"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "lid_liner",
+      "label": "Upper Lid Sculpted Acoustic Dome Liner",
+      "role": "internal",
+      "layer": "lid",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "rounded_box",
+      "pos": [
+        0.0,
+        41.8,
+        0.0
+      ],
+      "size": [
+        60.8,
+        12.2,
+        20.4
+      ],
+      "corner_radius": 7.5,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": "#303338",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.26,
+      "mass_g": 4.721,
+      "aabb": {
+        "min": [
+          -30.4,
+          35.699999999999996,
+          -10.2
+        ],
+        "max": [
+          30.4,
+          47.9,
+          10.2
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        38.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "lid_liner"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "hinge_barrel",
+      "label": "Recessed Brushed Stainless Pill Hinge Assembly",
+      "role": "fastener",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "hinge_barrel_24mm",
+      "shape": "box",
+      "pos": [
+        0.0,
+        34.036,
+        -11.35
+      ],
+      "size": [
+        29.4,
+        6.4,
+        4.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": "#b8bdc4",
+      "density_g_cm3": 7.9,
+      "fill_factor": 0.9,
+      "mass_g": 5.351,
+      "aabb": {
+        "min": [
+          -14.7,
+          30.836000000000002,
+          -13.35
+        ],
+        "max": [
+          14.7,
+          37.236000000000004,
+          -9.35
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        0.0,
+        -24.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "hinge_barrel"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "magnet_base",
+      "label": "Concealed Front Base N52 Latch Magnet",
+      "role": "fastener",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "magnet_n52_6x2",
+      "shape": "box",
+      "pos": [
+        0.0,
+        31.2,
+        7.8
+      ],
+      "size": [
+        6.0,
+        2.0,
+        2.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": null,
+      "density_g_cm3": 7.5,
+      "fill_factor": 0.9,
+      "mass_g": 0.162,
+      "aabb": {
+        "min": [
+          -3.0,
+          30.2,
+          6.8
+        ],
+        "max": [
+          3.0,
+          32.2,
+          8.8
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        2.0,
+        14.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "magnet_base"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "magnet_lid",
+      "label": "Concealed Front Lid N52 Latch Magnet",
+      "role": "fastener",
+      "layer": "lid",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "magnet_n52_6x2",
+      "shape": "box",
+      "pos": [
+        0.0,
+        36.6,
+        7.8
+      ],
+      "size": [
+        6.0,
+        2.0,
+        2.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": null,
+      "density_g_cm3": 7.5,
+      "fill_factor": 0.9,
+      "mass_g": 0.162,
+      "aabb": {
+        "min": [
+          -3.0,
+          35.6,
+          6.8
+        ],
+        "max": [
+          3.0,
+          37.6,
+          8.8
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        38.0,
+        14.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "magnet_lid"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "battery",
+      "label": "3.7V 320mAh Slim LiPo Pouch Cell (461535)",
+      "role": "internal",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        0.0,
+        5.5,
+        0.0
+      ],
+      "size": [
+        34.0,
+        4.8,
+        14.8
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "battery_cell",
+      "color": "#c2c7ce",
+      "density_g_cm3": 2.35,
+      "fill_factor": 0.9,
+      "mass_g": 5.108,
+      "aabb": {
+        "min": [
+          -17.0,
+          3.1,
+          -7.4
+        ],
+        "max": [
+          17.0,
+          7.9,
+          7.4
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -46.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "battery"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "main_pcb",
+      "label": "FR-4 Charging & BLE 5.4 Main Logic PCB",
+      "role": "internal",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "pcb_1mm",
+      "shape": "box",
+      "pos": [
+        0.0,
+        10.3,
+        0.0
+      ],
+      "size": [
+        41.0,
+        2.2,
+        14.2
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "pcb_fr4",
+      "color": "#1b6b3e",
+      "density_g_cm3": 1.9,
+      "fill_factor": 0.9,
+      "mass_g": 2.19,
+      "aabb": {
+        "min": [
+          -20.5,
+          9.200000000000001,
+          -7.1
+        ],
+        "max": [
+          20.5,
+          11.4,
+          7.1
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -34.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "main_pcb"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "usb_c_port",
+      "label": "Bottom USB-C Charging Receptacle",
+      "role": "port_hardware",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "usb_c_receptacle",
+      "shape": "box",
+      "pos": [
+        0.0,
+        5.2,
+        0.0
+      ],
+      "size": [
+        8.94,
+        9.6,
+        3.6
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "brushed_steel",
+      "color": null,
+      "density_g_cm3": 4.5,
+      "fill_factor": 0.9,
+      "mass_g": 1.251,
+      "aabb": {
+        "min": [
+          -4.47,
+          0.40000000000000036,
+          -1.8
+        ],
+        "max": [
+          4.47,
+          10.0,
+          1.8
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -58.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "usb_c_port"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "hall_sensor",
+      "label": "Hall-Effect Lid Open/Close Sensor",
+      "role": "internal",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "hall_sensor_sot23",
+      "shape": "box",
+      "pos": [
+        0.0,
+        11.5,
+        5.5
+      ],
+      "size": [
+        3.0,
+        1.2,
+        2.5
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "matte_polymer",
+      "color": null,
+      "density_g_cm3": 2.0,
+      "fill_factor": 0.9,
+      "mass_g": 0.016,
+      "aabb": {
+        "min": [
+          -1.5,
+          10.9,
+          4.25
+        ],
+        "max": [
+          1.5,
+          12.1,
+          6.75
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -30.0,
+        12.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "hall_sensor"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "led_lens",
+      "label": "Frosted Amber Pill Status LED Lightpipe",
+      "role": "optics",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "led_pill_lens",
+      "shape": "box",
+      "pos": [
+        0.0,
+        25.455,
+        10.834999999999999
+      ],
+      "size": [
+        5.4,
+        1.7,
+        2.4
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "emissive_led",
+      "color": "#ffbe6b",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.9,
+      "mass_g": 0.024,
+      "aabb": {
+        "min": [
+          -2.7,
+          24.604999999999997,
+          9.635
+        ],
+        "max": [
+          2.7,
+          26.305,
+          12.034999999999998
+        ]
+      },
+      "explode_vec": [
+        0.0,
+        -22.0,
+        18.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "led_lens"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "pogo_pins_l",
+      "label": "Left Cradle Gold Charging Pogo Pins",
+      "role": "port_hardware",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "pogo_pin_2mm",
+      "shape": "box",
+      "pos": [
+        -19.8,
+        16.4,
+        0.0
+      ],
+      "size": [
+        4.4,
+        4.2,
+        2.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": null,
+      "density_g_cm3": 8.5,
+      "fill_factor": 0.9,
+      "mass_g": 0.283,
+      "aabb": {
+        "min": [
+          -22.0,
+          14.299999999999999,
+          -1.0
+        ],
+        "max": [
+          -17.6,
+          18.5,
+          1.0
+        ]
+      },
+      "explode_vec": [
+        -28.0,
+        4.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "pogo_pins_l"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "pogo_pins_r",
+      "label": "Right Cradle Gold Charging Pogo Pins",
+      "role": "port_hardware",
+      "layer": "base",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": "pogo_pin_2mm",
+      "shape": "box",
+      "pos": [
+        19.8,
+        16.4,
+        0.0
+      ],
+      "size": [
+        4.4,
+        4.2,
+        2.0
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": null,
+      "density_g_cm3": 8.5,
+      "fill_factor": 0.9,
+      "mass_g": 0.283,
+      "aabb": {
+        "min": [
+          17.6,
+          14.299999999999999,
+          -1.0
+        ],
+        "max": [
+          22.0,
+          18.5,
+          1.0
+        ]
+      },
+      "explode_vec": [
+        28.0,
+        4.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "pogo_pins_r"
+      ],
+      "provenance": "STANDARD",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_left",
+      "label": "Left Sculpted Stem Earbud Body (BD-01 L)",
+      "role": "removable",
+      "layer": "earbud_left",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "capsule",
+      "pos": [
+        -14.4,
+        31.2,
+        0.0
+      ],
+      "size": [
+        14.8,
+        27.6,
+        12.2
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "glossy_polymer",
+      "color": "#43464b",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.9,
+      "mass_g": 2.971,
+      "aabb": {
+        "min": [
+          -21.8,
+          17.4,
+          -6.1
+        ],
+        "max": [
+          -7.0,
+          45.0,
+          6.1
+        ]
+      },
+      "explode_vec": [
+        -20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_left"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_left_tip",
+      "label": "Left Silicone Conical Umbrella Ear Tip",
+      "role": "removable",
+      "layer": "earbud_left",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        -5.6,
+        36.2,
+        0.0
+      ],
+      "size": [
+        8.2,
+        9.6,
+        9.6
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "dark_rubber",
+      "color": "#323539",
+      "density_g_cm3": 1.35,
+      "fill_factor": 0.9,
+      "mass_g": 0.616,
+      "aabb": {
+        "min": [
+          -9.7,
+          31.400000000000002,
+          -4.8
+        ],
+        "max": [
+          -1.5,
+          41.0,
+          4.8
+        ]
+      },
+      "explode_vec": [
+        -20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_left_tip"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_left_ring",
+      "label": "Left Earbud Brushed Gold Charging Ring",
+      "role": "removable",
+      "layer": "earbud_left",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        -19.8,
+        20.799999999999997,
+        0.0
+      ],
+      "size": [
+        5.4,
+        1.5,
+        5.4
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#d8b468",
+      "density_g_cm3": 8.8,
+      "fill_factor": 0.9,
+      "mass_g": 0.272,
+      "aabb": {
+        "min": [
+          -22.5,
+          20.049999999999997,
+          -2.7
+        ],
+        "max": [
+          -17.1,
+          21.549999999999997,
+          2.7
+        ]
+      },
+      "explode_vec": [
+        -20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_left_ring"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_left_vent",
+      "label": "Left Earbud Acoustic Pressure Mesh Vent",
+      "role": "removable",
+      "layer": "earbud_left",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        -13.2,
+        39.2,
+        5.8
+      ],
+      "size": [
+        3.6,
+        2.0,
+        1.4
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "dark_rubber",
+      "color": "#1f2124",
+      "density_g_cm3": 1.35,
+      "fill_factor": 0.9,
+      "mass_g": 0.012,
+      "aabb": {
+        "min": [
+          -15.0,
+          38.2,
+          5.1
+        ],
+        "max": [
+          -11.399999999999999,
+          40.2,
+          6.5
+        ]
+      },
+      "explode_vec": [
+        -20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_left_vent"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_right",
+      "label": "Right Sculpted Stem Earbud Body (BD-01 R)",
+      "role": "removable",
+      "layer": "earbud_right",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "capsule",
+      "pos": [
+        14.4,
+        31.2,
+        0.0
+      ],
+      "size": [
+        14.8,
+        27.6,
+        12.2
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "glossy_polymer",
+      "color": "#43464b",
+      "density_g_cm3": 1.2,
+      "fill_factor": 0.9,
+      "mass_g": 2.971,
+      "aabb": {
+        "min": [
+          7.0,
+          17.4,
+          -6.1
+        ],
+        "max": [
+          21.8,
+          45.0,
+          6.1
+        ]
+      },
+      "explode_vec": [
+        20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_right"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_right_tip",
+      "label": "Right Silicone Conical Umbrella Ear Tip",
+      "role": "removable",
+      "layer": "earbud_right",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        5.6,
+        36.2,
+        0.0
+      ],
+      "size": [
+        8.2,
+        9.6,
+        9.6
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "dark_rubber",
+      "color": "#323539",
+      "density_g_cm3": 1.35,
+      "fill_factor": 0.9,
+      "mass_g": 0.616,
+      "aabb": {
+        "min": [
+          1.5,
+          31.400000000000002,
+          -4.8
+        ],
+        "max": [
+          9.7,
+          41.0,
+          4.8
+        ]
+      },
+      "explode_vec": [
+        20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_right_tip"
+      ],
+      "provenance": "MEASURED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_right_ring",
+      "label": "Right Earbud Brushed Gold Charging Ring",
+      "role": "removable",
+      "layer": "earbud_right",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "cylinder",
+      "pos": [
+        19.8,
+        20.799999999999997,
+        0.0
+      ],
+      "size": [
+        5.4,
+        1.5,
+        5.4
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "copper_gold",
+      "color": "#d8b468",
+      "density_g_cm3": 8.8,
+      "fill_factor": 0.9,
+      "mass_g": 0.272,
+      "aabb": {
+        "min": [
+          17.1,
+          20.049999999999997,
+          -2.7
+        ],
+        "max": [
+          22.5,
+          21.549999999999997,
+          2.7
+        ]
+      },
+      "explode_vec": [
+        20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_right_ring"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    },
+    {
+      "id": "earbud_right_vent",
+      "label": "Right Earbud Acoustic Pressure Mesh Vent",
+      "role": "removable",
+      "layer": "earbud_right",
+      "detail_level": "shell",
+      "sub_blueprint": null,
+      "sub_glb": null,
+      "mount_port": null,
+      "mirror_axis": null,
+      "standard": null,
+      "shape": "box",
+      "pos": [
+        13.2,
+        39.2,
+        5.8
+      ],
+      "size": [
+        3.6,
+        2.0,
+        1.4
+      ],
+      "corner_radius": 0.0,
+      "rot_deg": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "material_class": "dark_rubber",
+      "color": "#1f2124",
+      "density_g_cm3": 1.35,
+      "fill_factor": 0.9,
+      "mass_g": 0.012,
+      "aabb": {
+        "min": [
+          11.399999999999999,
+          38.2,
+          5.1
+        ],
+        "max": [
+          15.0,
+          40.2,
+          6.5
+        ]
+      },
+      "explode_vec": [
+        20.0,
+        22.0,
+        0.0
+      ],
+      "parent": null,
+      "mesh_patterns": [
+        "earbud_right_vent"
+      ],
+      "provenance": "INFERRED",
+      "min_bevel": null
+    }
+  ],
+  "joints": [
+    {
+      "id": "open_lid",
+      "kind": "hinge",
+      "part_ids": [
+        "upper_lid",
+        "lid_liner",
+        "magnet_lid"
+      ],
+      "pivot": [
+        0.0,
+        34.036,
+        -11.35
+      ],
+      "axis": [
+        -1.0,
+        0.0,
+        0.0
+      ],
+      "range": [
+        0.0,
+        102.0
+      ],
+      "lift": 0.0,
+      "obstacles": [
+        "lower_shell",
+        "cradle_deck",
+        "amber_trim_ring",
+        "earbud_left",
+        "earbud_left_tip",
+        "earbud_right",
+        "earbud_right_tip",
+        "battery",
+        "main_pcb"
+      ],
+      "min_clearance": 0.25,
+      "animation_clip": "open_lid",
+      "duration_s": 2.0
+    },
+    {
+      "id": "extract_earbuds",
+      "kind": "slide",
+      "part_ids": [
+        "earbud_left",
+        "earbud_left_tip",
+        "earbud_left_ring",
+        "earbud_left_vent",
+        "earbud_right",
+        "earbud_right_tip",
+        "earbud_right_ring",
+        "earbud_right_vent"
+      ],
+      "pivot": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "axis": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "range": [
+        0.0,
+        24.0
+      ],
+      "lift": 0.0,
+      "obstacles": [
+        "battery",
+        "main_pcb",
+        "usb_c_port"
+      ],
+      "min_clearance": 0.3,
+      "animation_clip": "extract_earbuds",
+      "duration_s": 1.6
+    },
+    {
+      "id": "press_pairing",
+      "kind": "slide",
+      "part_ids": [
+        "pairing_button"
+      ],
+      "pivot": [
+        0.0,
+        18.8,
+        -11.035
+      ],
+      "axis": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "range": [
+        0.0,
+        0.55
+      ],
+      "lift": 0.0,
+      "motion_profile": "momentary",
+      "obstacles": [
+        "battery",
+        "main_pcb",
+        "usb_c_port",
+        "earbud_left",
+        "earbud_right"
+      ],
+      "min_clearance": 0.1,
+      "animation_clip": null,
+      "duration_s": 0.35
+    }
+  ],
+  "constraints": [
+    {
+      "index": 0,
+      "kind": "grounded",
+      "summary": "grounded(lower_shell, y=0 ± 0.05)",
+      "passed": true,
+      "margin": 0.05,
+      "detail": "lower_shell bottom y = 0.000",
+      "suggestion": null
+    },
+    {
+      "index": 1,
+      "kind": "inside",
+      "summary": "battery inside envelope (wall >= 1.60)",
+      "passed": true,
+      "margin": 1.5,
+      "detail": "worst corner (-17.00, 3.10, -7.40) has wall clearance 3.10 vs required 1.60",
+      "suggestion": null
+    },
+    {
+      "index": 2,
+      "kind": "inside",
+      "summary": "main_pcb inside envelope (wall >= 1.60)",
+      "passed": true,
+      "margin": 3.035,
+      "detail": "worst corner (-20.50, 9.20, -7.10) has wall clearance 4.63 vs required 1.60",
+      "suggestion": null
+    },
+    {
+      "index": 3,
+      "kind": "inside",
+      "summary": "earbud_left inside envelope (wall >= 1.60)",
+      "passed": true,
+      "margin": 4.035,
+      "detail": "worst corner (-14.40, 17.40, -6.10) has wall clearance 5.63 vs required 1.60",
+      "suggestion": null
+    },
+    {
+      "index": 4,
+      "kind": "inside",
+      "summary": "earbud_right inside envelope (wall >= 1.60)",
+      "passed": true,
+      "margin": 4.035,
+      "detail": "worst corner (14.40, 17.40, -6.10) has wall clearance 5.63 vs required 1.60",
+      "suggestion": null
+    },
+    {
+      "index": 5,
+      "kind": "clear",
+      "summary": "clear(battery, main_pcb) >= 0.40",
+      "passed": true,
+      "margin": 0.9,
+      "detail": "actual separation 1.30 vs min_gap 0.40",
+      "suggestion": null
+    },
+    {
+      "index": 6,
+      "kind": "clear",
+      "summary": "clear(earbud_left_tip, earbud_right_tip) >= 2.50",
+      "passed": true,
+      "margin": 0.5,
+      "detail": "actual separation 3.00 vs min_gap 2.50",
+      "suggestion": null
+    },
+    {
+      "index": 7,
+      "kind": "clear",
+      "summary": "clear(lower_shell, upper_lid) >= 0.25",
+      "passed": true,
+      "margin": 0.07,
+      "detail": "actual separation 0.32 vs min_gap 0.25",
+      "suggestion": null
+    },
+    {
+      "index": 8,
+      "kind": "port_align",
+      "summary": "port_align(shell_usbc_aperture, pcb_usbc_receptacle) <= 0.20",
+      "passed": true,
+      "margin": 0.2,
+      "detail": "port center offset 0.000 vs max 0.200",
+      "suggestion": null
+    },
+    {
+      "index": 9,
+      "kind": "port_align",
+      "summary": "port_align(front_led_aperture, led_lightpipe) <= 0.20",
+      "passed": true,
+      "margin": 0.2,
+      "detail": "port center offset 0.000 vs max 0.200",
+      "suggestion": null
+    },
+    {
+      "index": 10,
+      "kind": "sweep_clear",
+      "summary": "sweep_clear(open_lid, 0..102) >= 0.25",
+      "passed": true,
+      "margin": 0.07,
+      "detail": "min swept clearance 0.32 at state 0.0 (upper_lid vs lower_shell)",
+      "suggestion": null
+    },
+    {
+      "index": 11,
+      "kind": "sweep_clear",
+      "summary": "sweep_clear(extract_earbuds, 0..24) >= 0.30",
+      "passed": true,
+      "margin": 5.7,
+      "detail": "min swept clearance 6.00 at state 0.0 (earbud_left vs main_pcb)",
+      "suggestion": null
+    },
+    {
+      "index": 12,
+      "kind": "stable_com",
+      "summary": "stable_com(base=lower_shell) >= 2.00",
+      "passed": true,
+      "margin": 6.133,
+      "detail": "CoM support margin 8.13 at state open_lid=102.0 (closed CoM=(0.00,22.53,-0.64))",
+      "suggestion": null
+    }
+  ],
+  "mass_balance": {
+    "total_mass_g": 90.819,
+    "com_closed": [
+      0.0,
+      22.532,
+      -0.639
+    ],
+    "support_xz_bounds": [
+      -26.263,
+      26.263,
+      -8.919,
+      8.919
+    ],
+    "closed_margin": 8.279,
+    "worst_joint_state": "open_lid=102.0",
+    "worst_open_com": [
+      0.0,
+      22.701,
+      -3.602
+    ],
+    "worst_open_margin": 5.317,
+    "stable": true
+  },
+  "passed": true,
+  "fail_count": 0,
+  "solver_iterations": 0,
+  "contours": {},
+  "sim": {
+    "vars": [
+      {
+        "id": "lid_open",
+        "kind": "bool",
+        "initial": false,
+        "wrap": false
+      },
+      {
+        "id": "earbuds_docked",
+        "kind": "bool",
+        "initial": true,
+        "wrap": false
+      },
+      {
+        "id": "bt_state",
+        "kind": "enum",
+        "initial": "CHARGING",
+        "wrap": false,
+        "values": [
+          "STANDBY",
+          "CHARGING",
+          "READY",
+          "PAIRING",
+          "CONNECTED"
+        ]
+      },
+      {
+        "id": "case_batt",
+        "kind": "number",
+        "initial": 86.0,
+        "min": 0.0,
+        "max": 100.0,
+        "wrap": false,
+        "unit": "%"
+      },
+      {
+        "id": "buds_batt",
+        "kind": "number",
+        "initial": 78.0,
+        "min": 0.0,
+        "max": 100.0,
+        "wrap": false,
+        "unit": "%"
+      },
+      {
+        "id": "pairing_timer",
+        "kind": "timer",
+        "initial": 0.0,
+        "min": 0.0,
+        "max": 12.0,
+        "wrap": false,
+        "unit": "s"
+      },
+      {
+        "id": "wake_timer",
+        "kind": "timer",
+        "initial": 4.0,
+        "min": 0.0,
+        "max": 10.0,
+        "wrap": false
+      }
+    ],
+    "rules": [
+      {
+        "trigger": "joint_value",
+        "source": "open_lid",
+        "target_var": "lid_open",
+        "op": "eval_expr",
+        "expr": "open_lid > 12.0"
+      },
+      {
+        "trigger": "joint_press",
+        "source": "open_lid",
+        "target_var": "wake_timer",
+        "op": "set",
+        "value": 8.0
+      },
+      {
+        "trigger": "joint_release",
+        "source": "open_lid",
+        "target_var": "wake_timer",
+        "op": "set",
+        "value": 5.0
+      },
+      {
+        "trigger": "joint_value",
+        "source": "extract_earbuds",
+        "target_var": "earbuds_docked",
+        "op": "eval_expr",
+        "expr": "extract_earbuds < 8.0"
+      },
+      {
+        "trigger": "joint_press",
+        "source": "press_pairing",
+        "target_var": "pairing_timer",
+        "op": "set",
+        "value": 10.0
+      },
+      {
+        "trigger": "joint_press",
+        "source": "press_pairing",
+        "target_var": "wake_timer",
+        "op": "set",
+        "value": 10.0
+      },
+      {
+        "trigger": "tick",
+        "target_var": "pairing_timer",
+        "op": "countdown"
+      },
+      {
+        "trigger": "tick",
+        "target_var": "wake_timer",
+        "op": "countdown"
+      },
+      {
+        "trigger": "tick",
+        "target_var": "buds_batt",
+        "op": "approach",
+        "expr": "if(earbuds_docked && case_batt > 5.0, 100.0, 0.0)",
+        "rate_up": 1.8,
+        "rate_down": 0.4
+      },
+      {
+        "trigger": "tick",
+        "condition": "earbuds_docked && buds_batt < 99.8 && case_batt > 5.0",
+        "target_var": "case_batt",
+        "op": "integrate",
+        "scale": -0.3
+      },
+      {
+        "trigger": "tick",
+        "target_var": "bt_state",
+        "op": "eval_expr",
+        "expr": "if(pairing_timer > 0.1, 'PAIRING', if(!earbuds_docked, 'CONNECTED', if(lid_open, 'READY', if(buds_batt < 99.5, 'CHARGING', 'STANDBY'))))"
+      }
+    ],
+    "indicators": [
+      {
+        "id": "led_charging",
+        "target_part": "led_lens",
+        "color": "#f59e0b",
+        "off_color": "#544736",
+        "intensity": 2.4,
+        "behavior": "pulse",
+        "hz": 0.65,
+        "active_if": "earbuds_docked && buds_batt < 99.5 && !lid_open && pairing_timer <= 0.1"
+      },
+      {
+        "id": "led_ready_green",
+        "target_part": "led_lens",
+        "color": "#22c55e",
+        "off_color": "#544736",
+        "intensity": 2.8,
+        "behavior": "solid",
+        "hz": 1.5,
+        "active_if": "(lid_open || wake_timer > 0.1) && case_batt >= 25.0 && pairing_timer <= 0.1"
+      },
+      {
+        "id": "led_low_batt",
+        "target_part": "led_lens",
+        "color": "#f59e0b",
+        "off_color": "#544736",
+        "intensity": 2.8,
+        "behavior": "blink",
+        "hz": 1.8,
+        "active_if": "(lid_open || wake_timer > 0.1) && case_batt < 25.0 && pairing_timer <= 0.1"
+      },
+      {
+        "id": "led_pairing_ble",
+        "target_part": "led_lens",
+        "color": "#38bdf8",
+        "off_color": "#544736",
+        "intensity": 3.2,
+        "behavior": "pulse",
+        "hz": 2.2,
+        "active_if": "pairing_timer > 0.1"
+      }
+    ],
+    "audio": [
+      {
+        "trigger": "joint_press",
+        "source": "open_lid",
+        "kind": "detent_snap",
+        "gain": 0.7
+      },
+      {
+        "trigger": "joint_release",
+        "source": "open_lid",
+        "kind": "detent_snap",
+        "gain": 0.85
+      },
+      {
+        "trigger": "joint_press",
+        "source": "press_pairing",
+        "kind": "switch_click",
+        "gain": 0.7
+      },
+      {
+        "trigger": "state_change",
+        "condition": "pairing_timer > 0.1",
+        "kind": "chime",
+        "gain": 0.65
+      },
+      {
+        "trigger": "state_change",
+        "condition": "!earbuds_docked",
+        "kind": "chime",
+        "gain": 0.55
+      }
+    ]
+  }
+}

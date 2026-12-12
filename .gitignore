@@ -1,0 +1,11 @@
+node_modules/
+dist/
+__pycache__/
+*.so
+*.dylib
+.DS_Store
+samples/**/review_notes.json
+live/
+/baker
+.env*
+.cache/

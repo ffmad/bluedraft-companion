@@ -1,0 +1,19 @@
+{
+  "name": "@bluedraft/viewer",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    "./stageMeshes.ts": "./stageMeshes.ts",
+    "./stageJoints.ts": "./stageJoints.ts",
+    "./ProjectView.vue": "./ProjectView.vue",
+    "./opticalViewfinder.ts": "./opticalViewfinder.ts",
+    "./explodeLayout.ts": "./explodeLayout.ts"
+  },
+  "dependencies": {
+    "@bluedraft/project-runtime": "workspace:*"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "three": "^0.180.0"
+  }
+}

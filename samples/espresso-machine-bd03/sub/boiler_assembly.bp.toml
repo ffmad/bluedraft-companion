@@ -1,0 +1,127 @@
+joints = []
+material_rules = []
+
+[meta]
+name = "espresso_machine_bd03_boiler_assembly"
+category = "product"
+units = "mm"
+description = "L2 Russian-doll grandchild blueprint: 0.55L spun brass brew boiler cylinder, bolted flanges, helical copper heat-exchanger coil, immersion heater, safety valve, and pressure transducer"
+
+[meta.budget]
+max_tris = 18000
+max_draw_calls = 8
+max_materials = 6
+max_vram_mb = 24.0
+max_texel_density_ratio = 2.5
+
+[envelope]
+shape = "box"
+width = "W"
+height = "H"
+depth = "D"
+corner_radius = 0.0
+wall_thickness = "wall_t"
+origin = [0.0, 0.0, 0.0]
+loft_stations = []
+parent_blueprint = "internal_core.bp.toml"
+parent_part_id = "boiler_assembly"
+
+[vars.W]
+expr = "92"
+provenance = "MEASURED"
+
+[vars.H]
+expr = "132"
+provenance = "MEASURED"
+
+[vars.D]
+expr = "66.3"
+provenance = "MEASURED"
+
+[vars.wall_t]
+expr = "3.0"
+provenance = "INFERRED"
+
+[[ports]]
+id = "core_brew_outlet"
+kind = "fluid_outlet"
+pos = [10.0, 64.0, 31.5]
+normal = [0.0, 0.0, 1.0]
+size = [14.0, 14.0, 4.0]
+part_id = "boiler_brass_drum"
+tolerance = 0.25
+
+[[parts]]
+id = "boiler_heater_flange"
+label = "Bottom Brass Immersion Heating Flange & Terminals"
+role = "port_hardware"
+layer = "sub_boiler"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 8.0, 0.0]
+size = [62.0, 16.0, 62.0]
+material_class = "copper_gold"
+color = "#C49545"
+density_g_cm3 = 8.5
+fill_factor = 0.70
+mesh_patterns = ["*boiler_heater*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[parts]]
+id = "boiler_brass_drum"
+label = "0.55L Heavy Spun Brass Brew Boiler & Bolted Flanges"
+role = "structure"
+layer = "sub_boiler"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 62.0, 0.0]
+size = [58.0, 92.0, 58.0]
+material_class = "copper_gold"
+color = "#CFA455"
+density_g_cm3 = 8.5
+fill_factor = 0.38
+mesh_patterns = ["*boiler_drum*", "*boiler_flange*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[parts]]
+id = "boiler_copper_coil"
+label = "Helical Copper Heat-Exchanger Coil & Compression Nuts"
+role = "port_hardware"
+layer = "sub_boiler"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 66.0, 0.0]
+size = [62.0, 74.0, 62.0]
+material_class = "copper_gold"
+color = "#C97546"
+density_g_cm3 = 8.9
+fill_factor = 0.16
+mesh_patterns = ["*boiler_coil*", "*boiler_pipe*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[parts]]
+id = "boiler_top_valves"
+label = "Top Brass Safety Relief Valve & Pressure Transducer"
+role = "port_hardware"
+layer = "sub_boiler"
+detail_level = "shell"
+shape = "box"
+pos = [0.0, 119.0, 0.0]
+size = [54.0, 24.0, 44.0]
+material_class = "copper_gold"
+color = "#D1AA5D"
+density_g_cm3 = 8.5
+fill_factor = 0.45
+mesh_patterns = ["*boiler_valve*", "*boiler_transducer*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[constraints]]
+kind = "grounded"
+part = "boiler_heater_flange"
+tolerance = 0.05
+
+[contours]

@@ -1,0 +1,11 @@
+{
+  "name": "@bluedraft/project-runtime",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    "./project-runner.cjs": "./project-runner.cjs",
+    "./project-assist.cjs": "./project-assist.cjs",
+    "./compatibility.mjs": "./compatibility.mjs",
+    "./blueprint.ts": "./blueprint.ts"
+  }
+}

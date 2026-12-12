@@ -1,0 +1,263 @@
+joints = []
+material_rules = []
+
+[meta]
+name = "espresso_machine_bd03_internal_core"
+category = "product"
+units = "mm"
+description = "L1 Russian-doll blueprint: Stainless chassis subframe, Ulka red vibratory pump, 3-way solenoid OPV manifold, PID controller PCB & heatsink, and L2 expandable Brass Boiler Assembly"
+
+[meta.budget]
+max_tris = 32000
+max_draw_calls = 14
+max_materials = 10
+max_vram_mb = 32.0
+max_texel_density_ratio = 2.5
+
+[envelope]
+shape = "box"
+width = "W"
+height = "H"
+depth = "D"
+corner_radius = 0.0
+wall_thickness = "wall_t"
+origin = [
+    0.0,
+    0.0,
+    0.0,
+]
+loft_stations = []
+parent_blueprint = "espresso_machine.bp.toml"
+parent_part_id = "internal_core"
+
+[vars.D]
+expr = "66.3"
+provenance = "MEASURED"
+
+[vars.H]
+expr = "214"
+provenance = "MEASURED"
+
+[vars.W]
+expr = "196"
+provenance = "MEASURED"
+
+[vars.wall_t]
+expr = "3.0"
+provenance = "INFERRED"
+
+[[ports]]
+id = "core_brew_outlet"
+kind = "fluid_outlet"
+pos = [
+    0.0,
+    150.0,
+    31.5,
+]
+normal = [
+    0.0,
+    0.0,
+    1.0,
+]
+size = [
+    14.0,
+    14.0,
+    4.0,
+]
+part_id = "boiler_assembly"
+tolerance = 0.25
+
+[[parts]]
+id = "core_subframe"
+label = "Stainless Steel Internal Subframe & Base Deck"
+role = "structure"
+layer = "sub_internal_core"
+detail_level = "shell"
+shape = "box"
+pos = [
+    0.0,
+    5.0,
+    0.0,
+]
+size = [
+    196.0,
+    10.0,
+    60.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "brushed_steel"
+color = "#9EA0A2"
+density_g_cm3 = 7.9
+fill_factor = 0.25
+explode_vec = [
+    0.0,
+    0.0,
+    0.0,
+]
+mesh_patterns = ["*core_subframe*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[parts]]
+id = "ulka_pump"
+label = "Ulka-Style Red Vibratory Espresso Pump (15 Bar)"
+role = "internal"
+layer = "sub_internal_core"
+detail_level = "shell"
+shape = "box"
+pos = [
+    -62.0,
+    44.0,
+    -2.0,
+]
+size = [
+    54.0,
+    66.0,
+    50.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "matte_polymer"
+color = "#B8342A"
+density_g_cm3 = 3.2
+fill_factor = 0.65
+explode_vec = [
+    0.0,
+    0.0,
+    0.0,
+]
+mesh_patterns = ["*ulka_pump*"]
+provenance = "INFERRED"
+inside_envelope = true
+
+[[parts]]
+id = "solenoid_opv"
+label = "3-Way Brass Solenoid Valve & OPV Manifold"
+role = "internal"
+layer = "sub_internal_core"
+detail_level = "shell"
+shape = "box"
+pos = [
+    68.0,
+    134.0,
+    2.0,
+]
+size = [
+    44.0,
+    56.0,
+    44.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "copper_gold"
+color = "#C49A48"
+density_g_cm3 = 6.2
+fill_factor = 0.55
+explode_vec = [
+    0.0,
+    0.0,
+    0.0,
+]
+mesh_patterns = ["*solenoid*"]
+provenance = "INFERRED"
+inside_envelope = true
+
+[[parts]]
+id = "pid_controller_pcb"
+label = "PID Temperature Controller PCB, SSR & Copper Heatsink"
+role = "internal"
+layer = "sub_internal_core"
+detail_level = "shell"
+shape = "box"
+pos = [
+    62.0,
+    46.0,
+    -4.0,
+]
+size = [
+    58.0,
+    68.0,
+    38.0,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "pcb_fr4"
+color = "#1F6E43"
+density_g_cm3 = 2.0
+fill_factor = 0.45
+explode_vec = [
+    0.0,
+    0.0,
+    0.0,
+]
+mesh_patterns = ["*pid_pcb*"]
+provenance = "INFERRED"
+inside_envelope = true
+
+[[parts]]
+id = "boiler_assembly"
+label = "0.55L Spun Brass Brew Boiler, Copper Coil & Transducer (L2)"
+role = "internal"
+layer = "sub_boiler"
+detail_level = "expanded"
+sub_blueprint = "boiler_assembly.bp.toml"
+shape = "box"
+pos = [
+    -10.0,
+    152.0,
+    0.0,
+]
+size = [
+    92.0,
+    132.0,
+    66.3,
+]
+rot_deg = [
+    0.0,
+    0.0,
+    0.0,
+]
+material_class = "copper_gold"
+color = "#C99F52"
+density_g_cm3 = 8.4
+fill_factor = 0.42
+explode_vec = [
+    0.0,
+    0.0,
+    0.0,
+]
+mesh_patterns = ["*boiler*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[constraints]]
+kind = "grounded"
+part = "core_subframe"
+tolerance = 0.05
+
+[[constraints]]
+kind = "clear"
+a = "ulka_pump"
+b = "pid_controller_pcb"
+min_gap = 10.0
+
+[[constraints]]
+kind = "clear"
+a = "boiler_assembly"
+b = "solenoid_opv"
+min_gap = 4.0
+
+[contours]

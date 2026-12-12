@@ -1,0 +1,87 @@
+{
+  "reference_path": "refs/ref_front.jpg",
+  "candidate_path": "espresso_baked.glb",
+  "view": "front",
+  "resolution": 768,
+  "silhouette_iou": 0.9512,
+  "edge_f1_2px": 0.5233,
+  "edge_f1_4px": 0.7226,
+  "chamfer_px": 4.026,
+  "chamfer_units": 2.287,
+  "ref_edge_pixels": 19032,
+  "cand_edge_pixels": 14476,
+  "worst_drift_clusters": [
+    {
+      "quadrant": "bottom-right (3,2)",
+      "norm_center": [
+        0.375,
+        0.376
+      ],
+      "units_center": [
+        89.929,
+        124.255
+      ],
+      "unmatched_ref_edge_px": 785,
+      "unmatched_cand_edge_px": 292,
+      "severity": 7.389
+    },
+    {
+      "quadrant": "top-left (1,1)",
+      "norm_center": [
+        -0.126,
+        0.626
+      ],
+      "units_center": [
+        -30.355,
+        207.092
+      ],
+      "unmatched_ref_edge_px": 673,
+      "unmatched_cand_edge_px": 180,
+      "severity": 5.852
+    },
+    {
+      "quadrant": "top-right (3,1)",
+      "norm_center": [
+        0.375,
+        0.626
+      ],
+      "units_center": [
+        89.929,
+        207.092
+      ],
+      "unmatched_ref_edge_px": 619,
+      "unmatched_cand_edge_px": 194,
+      "severity": 5.578
+    },
+    {
+      "quadrant": "top-right (2,1)",
+      "norm_center": [
+        0.124,
+        0.626
+      ],
+      "units_center": [
+        29.787,
+        207.092
+      ],
+      "unmatched_ref_edge_px": 615,
+      "unmatched_cand_edge_px": 191,
+      "severity": 5.53
+    },
+    {
+      "quadrant": "top-left (0,1)",
+      "norm_center": [
+        -0.376,
+        0.626
+      ],
+      "units_center": [
+        -90.213,
+        207.092
+      ],
+      "unmatched_ref_edge_px": 472,
+      "unmatched_cand_edge_px": 290,
+      "severity": 5.228
+    }
+  ],
+  "overlay_path": "diff_front.png",
+  "passed": true
+}

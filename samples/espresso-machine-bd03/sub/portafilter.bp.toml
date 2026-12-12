@@ -1,0 +1,131 @@
+joints = []
+material_rules = []
+
+[meta]
+name = "espresso_machine_bd03_portafilter"
+category = "product"
+units = "mm"
+description = "L1 Russian-doll blueprint: Commercial 58mm stainless portafilter with bayonet ears, twin crescent spouts, machined ferrule, and ergonomic turned walnut handle"
+
+[meta.budget]
+max_tris = 18000
+max_draw_calls = 8
+max_materials = 6
+max_vram_mb = 32.0
+max_texel_density_ratio = 2.5
+
+[envelope]
+shape = "box"
+width = "W"
+height = "H"
+depth = "D"
+corner_radius = 0.0
+wall_thickness = "wall_t"
+origin = [0.0, 0.0, 0.0]
+loft_stations = []
+parent_blueprint = "espresso_machine.bp.toml"
+parent_part_id = "portafilter"
+
+[vars.W]
+expr = "73.6"
+provenance = "MEASURED"
+
+[vars.H]
+expr = "61.0"
+provenance = "MEASURED"
+
+[vars.D]
+expr = "180.5"
+provenance = "MEASURED"
+
+[vars.wall_t]
+expr = "3.0"
+provenance = "INFERRED"
+
+[vars.head_z]
+expr = "-53.5"
+provenance = "MEASURED"
+
+[[ports]]
+id = "grouphead_bayonet"
+kind = "bayonet_mount"
+pos = [0.0, 61.0, -53.5]
+normal = [0.0, 1.0, 0.0]
+size = [68.0, 4.0, 68.0]
+part_id = "pf_basket_head"
+tolerance = 0.25
+
+[[parts]]
+id = "pf_basket_head"
+label = "58mm Machined Stainless Head & Bayonet Ears"
+role = "structure"
+layer = "sub_portafilter"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 49.0, "head_z"]
+size = [78.0, 26.0, 68.0]
+material_class = "brushed_steel"
+color = "#C8C9C6"
+density_g_cm3 = 7.9
+fill_factor = 0.45
+mesh_patterns = ["*pf_head*", "*pf_basket*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "pf_twin_spouts"
+label = "Twin Curved Chrome Espresso Spouts"
+role = "port_hardware"
+layer = "sub_portafilter"
+detail_level = "shell"
+shape = "box"
+pos = [0.0, 18.0, "head_z"]
+size = [54.0, 36.0, 20.0]
+material_class = "brushed_steel"
+color = "#CFD0CD"
+density_g_cm3 = 7.9
+fill_factor = 0.30
+mesh_patterns = ["*pf_spout*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "pf_ferrule"
+label = "Stepped Machined Stainless Neck Collar"
+role = "structure"
+layer = "sub_portafilter"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 46.0, -12.0]
+size = [24.0, 24.0, 26.0]
+material_class = "brushed_steel"
+color = "#CFD0CD"
+density_g_cm3 = 7.9
+fill_factor = 0.65
+mesh_patterns = ["*pf_ferrule*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "pf_walnut_handle"
+label = "Turned Ergonomic Walnut Handle & Stainless End-Cap"
+role = "shell_outer"
+layer = "sub_portafilter"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 38.0, 44.0]
+size = [34.0, 34.0, 87.0]
+material_class = "matte_polymer"
+color = "#6E4326"
+density_g_cm3 = 0.72
+fill_factor = 0.80
+mesh_patterns = ["*pf_handle*", "*pf_endcap*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[constraints]]
+kind = "grounded"
+part = "pf_twin_spouts"
+tolerance = 0.2
+
+[contours]

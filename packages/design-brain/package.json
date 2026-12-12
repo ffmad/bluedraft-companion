@@ -1,0 +1,11 @@
+{
+  "name": "@bluedraft/design-brain",
+  "version": "0.2.0",
+  "type": "module",
+  "exports": {
+    "./brain.mjs": "./brain.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

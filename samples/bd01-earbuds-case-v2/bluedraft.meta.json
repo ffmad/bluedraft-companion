@@ -1,0 +1,6 @@
+{
+  "workspace": "samples",
+  "taxonomy": ["products", "audio"],
+  "order": 10,
+  "tags": ["earbuds", "clamshell", "anodized-metal", "usb-c"]
+}

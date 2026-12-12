@@ -1,0 +1,87 @@
+{
+  "reference_path": "refs/ref_earbud.jpg",
+  "candidate_path": "bd01_v2_raw.glb",
+  "view": "front",
+  "resolution": 768,
+  "silhouette_iou": 0.897,
+  "edge_f1_2px": 0.2236,
+  "edge_f1_4px": 0.3824,
+  "chamfer_px": 7.689,
+  "chamfer_units": 0.362,
+  "ref_edge_pixels": 4656,
+  "cand_edge_pixels": 4567,
+  "worst_drift_clusters": [
+    {
+      "quadrant": "top-right (2,1)",
+      "norm_center": [
+        0.124,
+        0.626
+      ],
+      "units_center": [
+        2.495,
+        17.181
+      ],
+      "unmatched_ref_edge_px": 367,
+      "unmatched_cand_edge_px": 863,
+      "severity": 8.439
+    },
+    {
+      "quadrant": "top-right (2,0)",
+      "norm_center": [
+        0.124,
+        0.876
+      ],
+      "units_center": [
+        2.495,
+        24.031
+      ],
+      "unmatched_ref_edge_px": 434,
+      "unmatched_cand_edge_px": 270,
+      "severity": 4.83
+    },
+    {
+      "quadrant": "bottom-left (0,3)",
+      "norm_center": [
+        -0.376,
+        0.125
+      ],
+      "units_center": [
+        -7.555,
+        3.436
+      ],
+      "unmatched_ref_edge_px": 303,
+      "unmatched_cand_edge_px": 281,
+      "severity": 4.007
+    },
+    {
+      "quadrant": "bottom-left (1,2)",
+      "norm_center": [
+        -0.126,
+        0.376
+      ],
+      "units_center": [
+        -2.542,
+        10.309
+      ],
+      "unmatched_ref_edge_px": 243,
+      "unmatched_cand_edge_px": 327,
+      "severity": 3.911
+    },
+    {
+      "quadrant": "top-left (0,0)",
+      "norm_center": [
+        -0.376,
+        0.876
+      ],
+      "units_center": [
+        -7.555,
+        24.031
+      ],
+      "unmatched_ref_edge_px": 422,
+      "unmatched_cand_edge_px": 128,
+      "severity": 3.774
+    }
+  ],
+  "overlay_path": "diff_earbud.png",
+  "passed": true
+}

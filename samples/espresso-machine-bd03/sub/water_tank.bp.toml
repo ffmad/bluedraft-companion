@@ -1,0 +1,111 @@
+joints = []
+material_rules = []
+
+[meta]
+name = "espresso_machine_bd03_water_tank"
+category = "product"
+units = "mm"
+description = "L1 Russian-doll blueprint: 2.0L top-lift frosted smoked water tank with chrome wire carry bail, removable cream lid, and brass bottom check valve"
+
+[meta.budget]
+max_tris = 10000
+max_draw_calls = 6
+max_materials = 4
+max_vram_mb = 24.0
+max_texel_density_ratio = 2.5
+
+[envelope]
+shape = "box"
+width = "W"
+height = "H"
+depth = "D"
+corner_radius = 4.0
+wall_thickness = "wall_t"
+origin = [0.0, 0.0, 0.0]
+loft_stations = []
+parent_blueprint = "espresso_machine.bp.toml"
+parent_part_id = "water_tank"
+
+[vars.W]
+expr = "186"
+provenance = "MEASURED"
+
+[vars.H]
+expr = "228"
+provenance = "MEASURED"
+
+[vars.D]
+expr = "46"
+provenance = "MEASURED"
+
+[vars.wall_t]
+expr = "2.5"
+provenance = "INFERRED"
+
+[[ports]]
+id = "tank_check_valve"
+kind = "fluid_valve"
+pos = [0.0, 0.0, 0.0]
+normal = [0.0, -1.0, 0.0]
+size = [18.0, 4.0, 18.0]
+part_id = "tank_valve_boss"
+tolerance = 0.25
+
+[[parts]]
+id = "tank_vessel"
+label = "2.0L Frosted Polycarbonate Water Reservoir"
+role = "shell_outer"
+layer = "sub_water_tank"
+detail_level = "shell"
+shape = "rounded_box"
+pos = [0.0, 110.0, 0.0]
+size = ["W", 214.0, "D"]
+corner_radius = 4.0
+material_class = "matte_polymer"
+color = "#A9BCC4"
+density_g_cm3 = 1.2
+fill_factor = 0.14
+mesh_patterns = ["*tank_vessel*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[parts]]
+id = "tank_valve_boss"
+label = "Spring-Loaded Brass Bottom Check Valve"
+role = "port_hardware"
+layer = "sub_water_tank"
+detail_level = "shell"
+shape = "cylinder"
+pos = [0.0, 4.0, 0.0]
+size = [18.0, 8.0, 18.0]
+material_class = "copper_gold"
+color = "#C69F54"
+density_g_cm3 = 8.5
+fill_factor = 0.70
+mesh_patterns = ["*tank_valve*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[parts]]
+id = "tank_top_lid"
+label = "Top Access Handle Bail & Flush Tank Collar"
+role = "structure"
+layer = "sub_water_tank"
+detail_level = "shell"
+shape = "box"
+pos = [0.0, 222.0, 0.0]
+size = [182.0, 12.0, 42.0]
+material_class = "brushed_steel"
+color = "#CFD0CD"
+density_g_cm3 = 7.9
+fill_factor = 0.18
+mesh_patterns = ["*tank_lid*", "*tank_bail*"]
+provenance = "INFERRED"
+inside_envelope = false
+
+[[constraints]]
+kind = "grounded"
+part = "tank_valve_boss"
+tolerance = 0.05
+
+[contours]

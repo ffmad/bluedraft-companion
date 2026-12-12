@@ -1,0 +1,50 @@
+{
+  "name": "bluedraft-companion",
+  "version": "0.2.0",
+  "bluedraft": {
+    "cliRange": ">=0.10.0 <0.11.0",
+    "bakerRange": ">=0.2.0 <0.3.0",
+    "projectFormat": 1
+  },
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "repository": { "type": "git", "url": "https://github.com/ffmad/bluedraft-companion.git" },
+  "type": "module",
+  "description": "Local project workbench, interactive 3D viewer, Design Brain and tool integrations for BlueDraft",
+  "bin": {
+    "bluedraft-companion": "./bin/bluedraft-companion.mjs"
+  },
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5177",
+    "serve": "node bin/bluedraft-companion.mjs serve",
+    "build": "vite build",
+    "typecheck": "vue-tsc --noEmit",
+    "doctor": "node bin/bluedraft-companion.mjs doctor",
+    "test": "node --test tests/*.test.mjs",
+    "verify": "node bin/bluedraft-companion.mjs verify --all --strict"
+  },
+  "dependencies": {
+    "@bluedraft/design-brain": "workspace:*",
+    "@bluedraft/project-runtime": "workspace:*",
+    "@bluedraft/project-ui": "workspace:*",
+    "@bluedraft/simulation": "workspace:*",
+    "@bluedraft/viewer": "workspace:*",
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
+    "@gltf-transform/functions": "4.5.1",
+    "esbuild": "0.28.2",
+    "three": "^0.180.0",
+    "vue": "^3.5.21"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/three": "^0.180.0",
+    "@vitejs/plugin-vue": "^6.0.1",
+    "typescript": "~5.9.2",
+    "vite": "^7.1.7",
+    "vue-tsc": "3.3.11"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

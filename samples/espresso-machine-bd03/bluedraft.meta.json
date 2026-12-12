@@ -1,0 +1,6 @@
+{
+  "workspace": "samples",
+  "taxonomy": ["products", "appliances"],
+  "order": 20,
+  "tags": ["espresso", "russian-doll", "kitchen", "brushed-steel", "walnut", "boiler"]
+}

@@ -1,0 +1,231 @@
+{
+  "glb_path": "espresso_animated.glb",
+  "blueprint_name": "espresso_machine_bd03",
+  "units": "mm",
+  "mesh_count": 45,
+  "total_tris": 20574,
+  "watertight_meshes": 45,
+  "non_watertight_meshes": [],
+  "layer_connectivity": [
+    {
+      "layer": "chassis",
+      "mesh_count": 20,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "sub_boiler",
+      "mesh_count": 4,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "sub_drip_tray",
+      "mesh_count": 3,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "sub_internal_core",
+      "mesh_count": 8,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "sub_portafilter",
+      "mesh_count": 5,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "sub_steam_wand",
+      "mesh_count": 2,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    },
+    {
+      "layer": "sub_water_tank",
+      "mesh_count": 3,
+      "components": 1,
+      "passed": true,
+      "detached_groups": []
+    }
+  ],
+  "zfight_total_area": 0.0,
+  "sweep_checks": [
+    {
+      "joint_id": "slide_drip_tray",
+      "steps": 36,
+      "moving_meshes": 3,
+      "obstacle_meshes": 42,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    },
+    {
+      "joint_id": "lift_water_tank",
+      "steps": 36,
+      "moving_meshes": 3,
+      "obstacle_meshes": 42,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    },
+    {
+      "joint_id": "unlock_portafilter",
+      "steps": 36,
+      "moving_meshes": 5,
+      "obstacle_meshes": 40,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    },
+    {
+      "joint_id": "pivot_steam_wand",
+      "steps": 36,
+      "moving_meshes": 2,
+      "obstacle_meshes": 43,
+      "passed": true,
+      "first_collision_state": null,
+      "first_collision_pair": null,
+      "first_collision_point": null
+    }
+  ],
+  "parting_gap_measured": null,
+  "exterior_sharp_edge_ratio": 0.592,
+  "blueprint_drift_max": 182.0,
+  "p0_count": 0,
+  "p1_count": 15,
+  "passed": true,
+  "defects": [
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "pf_basket_head",
+      "message": "compiled GLB size [73.60,37.10,71.00] drifts 11.10 mm from blueprint [78.00,26.00,68.00]",
+      "value": 11.1,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "pf_twin_spouts",
+      "message": "compiled GLB size [52.18,25.06,16.40] drifts 10.94 mm from blueprint [54.00,36.00,20.00]",
+      "value": 10.938,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "pf_ferrule",
+      "message": "compiled GLB size [26.40,28.77,30.09] drifts 4.77 mm from blueprint [24.00,24.00,26.00]",
+      "value": 4.765,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "pf_walnut_handle",
+      "message": "compiled GLB size [24.40,24.00,8.01] drifts 78.99 mm from blueprint [34.00,34.00,87.00]",
+      "value": 78.988,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "drip_grate",
+      "message": "compiled GLB size [227.90,2.80,118.90] drifts 3.90 mm from blueprint [224.00,3.00,115.00]",
+      "value": 3.9,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "tank_vessel",
+      "message": "compiled GLB size [186.00,212.00,46.00] drifts 2.00 mm from blueprint [186.00,214.00,46.00]",
+      "value": 2.0,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "tank_top_lid",
+      "message": "compiled GLB size [185.00,10.80,45.00] drifts 3.00 mm from blueprint [182.00,12.00,42.00]",
+      "value": 3.0,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "core_subframe",
+      "message": "compiled GLB size [196.00,192.00,56.00] drifts 182.00 mm from blueprint [196.00,10.00,60.00]",
+      "value": 182.0,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "ulka_pump",
+      "message": "compiled GLB size [53.00,91.80,36.00] drifts 25.80 mm from blueprint [54.00,66.00,50.00]",
+      "value": 25.8,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "solenoid_opv",
+      "message": "compiled GLB size [43.00,152.64,40.53] drifts 96.64 mm from blueprint [44.00,56.00,44.00]",
+      "value": 96.641,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "pid_controller_pcb",
+      "message": "compiled GLB size [54.00,73.00,26.90] drifts 11.10 mm from blueprint [58.00,68.00,38.00]",
+      "value": 11.1,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "boiler_heater_flange",
+      "message": "compiled GLB size [61.00,12.00,61.00] drifts 4.00 mm from blueprint [62.00,16.00,62.00]",
+      "value": 4.0,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "boiler_brass_drum",
+      "message": "compiled GLB size [61.00,100.50,61.00] drifts 8.50 mm from blueprint [58.00,92.00,58.00]",
+      "value": 8.5,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "boiler_copper_coil",
+      "message": "compiled GLB size [64.10,107.71,66.27] drifts 33.71 mm from blueprint [62.00,74.00,62.00]",
+      "value": 33.71,
+      "location": null
+    },
+    {
+      "severity": "P1",
+      "category": "blueprint_drift",
+      "part": "boiler_top_valves",
+      "message": "compiled GLB size [39.50,22.50,12.12] drifts 31.88 mm from blueprint [54.00,24.00,44.00]",
+      "value": 31.876,
+      "location": null
+    }
+  ]
+}

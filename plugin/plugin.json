@@ -1,0 +1,15 @@
+{
+  "name": "bluedraft-companion",
+  "displayName": "BlueDraft Companion Studio",
+  "version": "0.2.0",
+  "description": "Blueprint-first 3D engineering workbench, live 3D/2D studio visualizer, Red/Blue edge-diff inspector, BlueDraft Baker integration, and unified Sculta/Jolteon/BlueDraft MCP workflow.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "Quentin"
+  },
+  "suggestedPrompts": [
+    "Run `bluedraft-companion doctor` and inspect our BlueDraft ecosystem tools",
+    "Blueprint and sculpt a new mechanical product from a reference image, then open it in BlueDraft Companion",
+    "Read `review_notes.json` from the active BlueDraft project and apply the pinned 3D fixes"
+  ]
+}

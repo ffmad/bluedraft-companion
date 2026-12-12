@@ -1,0 +1,111 @@
+joints = []
+material_rules = []
+
+[meta]
+name = "espresso_machine_bd03_drip_tray"
+category = "product"
+units = "mm"
+description = "L1 Russian-doll blueprint: Removable brushed satin stainless drip tray basin, dark inner sump, and 3-column slotted stainless cup grate"
+
+[meta.budget]
+max_tris = 14000
+max_draw_calls = 6
+max_materials = 4
+max_vram_mb = 24.0
+max_texel_density_ratio = 2.5
+
+[envelope]
+shape = "box"
+width = "W"
+height = "H"
+depth = "D"
+corner_radius = 3.0
+wall_thickness = "wall_t"
+origin = [0.0, 0.0, 0.0]
+loft_stations = []
+parent_blueprint = "espresso_machine.bp.toml"
+parent_part_id = "drip_tray"
+
+[vars.W]
+expr = "240"
+provenance = "MEASURED"
+
+[vars.H]
+expr = "29"
+provenance = "MEASURED"
+
+[vars.D]
+expr = "131"
+provenance = "MEASURED"
+
+[vars.wall_t]
+expr = "1.8"
+provenance = "INFERRED"
+
+[[ports]]
+id = "drip_bay_seat"
+kind = "slide_rail"
+pos = [0.0, 0.0, 0.0]
+normal = [0.0, -1.0, 0.0]
+size = [240.0, 2.0, 131.0]
+part_id = "drip_basin"
+tolerance = 0.25
+
+[[parts]]
+id = "drip_basin"
+label = "Brushed Stainless Drip Tray Outer Basin"
+role = "shell_outer"
+layer = "sub_drip_tray"
+detail_level = "shell"
+shape = "rounded_box"
+pos = [0.0, 14.5, 0.0]
+size = ["W", "H", "D"]
+corner_radius = 3.0
+material_class = "brushed_steel"
+color = "#C4C5C1"
+density_g_cm3 = 7.9
+fill_factor = 0.07
+mesh_patterns = ["*drip_basin*"]
+provenance = "MEASURED"
+inside_envelope = false
+
+[[parts]]
+id = "drip_sump"
+label = "Dark Matte Interior Catch Sump Liner"
+role = "internal"
+layer = "sub_drip_tray"
+detail_level = "shell"
+shape = "box"
+pos = [0.0, 12.0, 0.0]
+size = [226.0, 20.0, 117.0]
+material_class = "matte_polymer"
+color = "#282A2C"
+density_g_cm3 = 1.2
+fill_factor = 0.12
+mesh_patterns = ["*drip_sump*"]
+provenance = "INFERRED"
+inside_envelope = true
+
+[[parts]]
+id = "drip_grate"
+label = "Removable 3-Column Slotted Stainless Cup Grate"
+role = "structure"
+layer = "sub_drip_tray"
+detail_level = "shell"
+shape = "box"
+pos = [0.0, 27.0, 0.0]
+size = [224.0, 3.0, 115.0]
+material_class = "brushed_steel"
+color = "#CECFCC"
+density_g_cm3 = 7.9
+fill_factor = 0.60
+mesh_patterns = ["*drip_grate*"]
+provenance = "MEASURED"
+inside_envelope = true
+
+[[constraints]]
+kind = "grounded"
+part = "drip_basin"
+tolerance = 0.05
+
+[contours]

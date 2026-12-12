@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 820" width="1280" height="820">
+<defs>
+  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#183354" stroke-width="0.6"/>
+  </pattern>
+  <pattern id="gridBig" width="100" height="100" patternUnits="userSpaceOnUse">
+    <rect width="100" height="100" fill="url(#grid)"/>
+    <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#224975" stroke-width="1.0"/>
+  </pattern>
+</defs>
+<rect width="1280" height="820" fill="#0c1b2e"/>
+<rect x="16" y="16" width="1248" height="788" fill="url(#gridBig)" stroke="#4ea8de" stroke-width="1.8"/>
+<text x="34" y="46" fill="#e6f4ff" font-family="ui-monospace, Menlo, monospace" font-size="18" font-weight="bold">BLUEDRAFT ENGINEERING BLUEPRINT // ESPRESSO_MACHINE_BD03_PORTAFILTER</text>
+<text x="34" y="66" fill="#7ec8ff" font-family="ui-monospace, Menlo, monospace" font-size="12">ENVELOPE: 80.0 × 62.0 × 175.0 mm  |  WALL: 3.00 mm  |  MASS: 501.4 g  |  CONSTRAINTS: ALL 1 PASS</text>
+<text x="38" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">A. FRONT ELEVATION + INTERNAL CUTAWAY (X-Y)</text>
+<text x="500" y="96" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">B. SIDE SECTION + KINEMATIC ARC (Z-Y)</text>
+<text x="38" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">C. TOP PLAN VIEW (X-Z)</text>
+<text x="500" y="485" fill="#7ec8ff" font-family="monospace" font-size="12" font-weight="bold">D. BILL OF MATERIALS &amp; CLEARANCE PROOFS</text>
+<rect x="212.9" y="306.4" width="114.3" height="88.6" rx="0.0" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="217.1" y="310.7" width="105.7" height="80.0" rx="1.0" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="565.0" y="306.4" width="250.0" height="88.6" rx="35.0" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="569.3" y="310.7" width="241.4" height="80.0" rx="2" fill="none" stroke="#4ea8de" stroke-width="1.0" stroke-dasharray="5,4"/>
+<rect x="212.9" y="505.0" width="114.3" height="250.0" rx="62.5" fill="#142d4c" fill-opacity="0.35" stroke="#8fd3ff" stroke-width="2.0"/>
+<rect x="214.3" y="306.4" width="111.4" height="37.1" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="565.0" y="306.4" width="97.1" height="37.1" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="214.3" y="505.0" width="111.4" height="97.1" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="231.4" y="343.6" width="77.1" height="51.4" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="599.3" y="343.6" width="28.6" height="51.4" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="231.4" y="539.3" width="77.1" height="28.6" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#ffd166" stroke-width="1.3"/>
+<rect x="252.9" y="312.1" width="34.3" height="34.3" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="654.3" y="312.1" width="37.1" height="34.3" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<rect x="252.9" y="594.3" width="34.3" height="37.1" rx="2" fill="#48bfe3" fill-opacity="0.22" stroke="#72efdd" stroke-width="1.3"/>
+<circle cx="625.1" cy="334.2" r="4.5" fill="none" stroke="#00f5d4" stroke-width="1.5"/>
+<line x1="617.1" y1="334.2" x2="633.1" y2="334.2" stroke="#00f5d4" stroke-width="1.2"/>
+<line x1="625.1" y1="326.2" x2="625.1" y2="342.2" stroke="#00f5d4" stroke-width="1.2"/>
+<text x="270.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">W = 80.0 mm</text>
+<text x="690.0" y="417.0" text-anchor="middle" fill="#b8e2ff" font-family="monospace" font-size="11">D = 175.0 mm</text>
+<text x="339.1" y="350.7" fill="#b8e2ff" font-family="monospace" font-size="11">H = 62.0 mm</text>
+<text x="504" y="510.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• pf_basket_head        78.0× 26.0× 68.0 mm  [335.7g]  (BrushedSteel)</text>
+<text x="504" y="526.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• pf_twin_spouts        54.0× 36.0× 20.0 mm  [ 92.1g]  (BrushedSteel)</text>
+<text x="504" y="542.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• pf_ferrule            24.0× 24.0× 26.0 mm  [ 55.8g]  (BrushedSteel)</text>
+<text x="504" y="558.0" fill="#d8f0ff" font-family="monospace" font-size="10.5">• pf_walnut_handle      34.0× 34.0× 87.0 mm  [ 17.8g]  (MattePolymer)</text>
+<text x="504" y="582.0" fill="#7ec8ff" font-family="monospace" font-size="11" font-weight="bold">VERIFIED CONSTRAINTS (1/1 PASS) · CoM OPEN MARGIN: +21.07 mm</text>
+<text x="504" y="598.0" fill="#38ef7d" font-family="monospace" font-size="10">[PASS] grounded(pf_twin_spouts, y=0 ± 0.20) (margin +0.20 mm)</text>
+</svg>
