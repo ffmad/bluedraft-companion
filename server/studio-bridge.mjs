@@ -195,30 +195,64 @@ function resolveProjectRelFile(proj, relOrUrl) {
   return null;
 }
 
+function coverCandidateScore(filePath) {
+  const base = path.basename(filePath).toLowerCase();
+  let score = 0;
+  if (/^cover\./.test(base)) score += 120;
+  if (/(^|[_-])hero([_.-]|$)/.test(base)) score += 100;
+  if (/(^|[_-])(beauty|studio|showcase|front|34|render)([_.-]|$)/.test(base)) score += 50;
+  if (/jolteon/.test(base)) score += 25;
+  if (/(4view|4state|sheet|grid|proof|contact|diff|trace|exploded|webgl|screenshot|raw[_-])/.test(base)) score -= 90;
+  return score;
+}
+
 function pickLocalCoverFile(proj) {
   const dir = proj.dir;
+  const seen = new Set();
   const candidates = [];
+  const push = (p) => {
+    const resolved = path.resolve(p);
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      candidates.push(resolved);
+    }
+  };
+  for (const name of ["cover.webp", "cover.png", "cover.jpg", "hero.webp", "hero.png", "hero.jpg"]) {
+    push(path.join(dir, name));
+  }
   if (Array.isArray(proj.renders)) {
     for (const r of proj.renders) {
-      if (r.name) candidates.push(path.join(dir, "renders", r.name), path.join(dir, r.name));
+      if (r.name) {
+        push(path.join(dir, "renders", r.name));
+        push(path.join(dir, r.name));
+      }
     }
+  }
+  const rendersDir = path.join(dir, "renders");
+  if (fs.existsSync(rendersDir)) {
+    try {
+      for (const f of fs.readdirSync(rendersDir).sort()) {
+        if (/\.(webp|png|jpe?g)$/i.test(f)) push(path.join(rendersDir, f));
+      }
+    } catch {}
+  }
+  if (candidates.length) {
+    candidates.sort((a, b) => coverCandidateScore(b) - coverCandidateScore(a));
+    return candidates[0];
   }
   if (Array.isArray(proj.refs)) {
     for (const r of proj.refs) {
-      if (r.name) candidates.push(path.join(dir, "refs", r.name), path.join(dir, r.name));
+      if (r.name) {
+        push(path.join(dir, "refs", r.name));
+        push(path.join(dir, r.name));
+      }
     }
   }
-  candidates.push(
-    path.join(dir, "cover.webp"),
-    path.join(dir, "cover.png"),
-    path.join(dir, "cover.jpg"),
-    path.join(dir, "preview.png"),
-    path.join(dir, "preview_4view.png")
-  );
-  for (const p of candidates) {
-    if (fs.existsSync(p) && fs.statSync(p).isFile()) return p;
+  for (const name of ["preview.png", "preview_4view.png"]) {
+    push(path.join(dir, name));
   }
-  return null;
+  return candidates[0] || null;
 }
 
 function pickLocalConceptFile(proj) {
@@ -703,6 +737,7 @@ export async function handleStudioBridgeRequest({
       const visibility =
         body.visibility === "private" ? "private" : body.visibility === "unlisted" ? "unlisted" : "public";
       const allowDownload = body.allowDownload !== false;
+      const allowFork = allowDownload && body.allowFork !== false;
 
       const fd = new FormData();
       fd.set("name", name);
@@ -717,7 +752,7 @@ export async function handleStudioBridgeRequest({
         fd.set("versionSummary", body.versionSummary.trim().slice(0, 140));
       }
       const withSources=body.includeSource===true && allowDownload && Boolean(proj.tomlFile);
-      fd.set("allowFork",String(withSources));
+      fd.set("allowFork",String(allowFork));
       if(withSources) {
         const pkg=await projectRunner.pack(path.join(proj.dir,proj.tomlFile));
         fd.append("package",new Blob([JSON.stringify(pkg)],{type:"application/json"}),"source.bdproject");

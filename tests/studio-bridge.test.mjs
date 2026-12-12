@@ -469,7 +469,10 @@ test("Companion studio-bridge bundles declared firmware/*.mjs on publish and res
   writeStudioCredentials({ studioUrl, token: "bd_tok_fw", handle: "ffmad", displayName: "Quentin" });
 
   fs.mkdirSync(path.join(tmpProjDir, "firmware"), { recursive: true });
+  fs.mkdirSync(path.join(tmpProjDir, "renders"), { recursive: true });
   fs.writeFileSync(path.join(tmpProjDir, "baked.glb"), glbBytes);
+  fs.writeFileSync(path.join(tmpProjDir, "renders", "baked_pt_4view.png"), makeFakePng());
+  fs.writeFileSync(path.join(tmpProjDir, "renders", "qa_jolteon_hero.png"), makeFakePng());
   fs.writeFileSync(path.join(tmpProjDir, "firmware", "fold_sp_os.mjs"), fwCode);
   const bp = {
     parts: [{ id: "lcd" }],
@@ -483,6 +486,7 @@ test("Companion studio-bridge bundles declared firmware/*.mjs on publish and res
     dir: tmpProjDir,
     displayName: "Fold Test",
     glbs: [{ name: "baked.glb", url: "/api/file/fold-test/baked.glb" }],
+    renders: [{ name: "baked_pt_4view.png" }, { name: "qa_jolteon_hero.png" }],
     blueprint: bp,
   };
 
@@ -493,6 +497,8 @@ test("Companion studio-bridge bundles declared firmware/*.mjs on publish and res
     body: JSON.stringify({ name: "Fold Test", slug: "fold-test", visibility: "public" }),
   });
   assert.equal(pub.statusCode, 200, pub.body);
+  assert.match(receivedPublishBody, /name="allowFork"\r\n\r\ntrue/);
+  assert.match(receivedPublishBody, /name="cover"; filename="qa_jolteon_hero\.png"/);
   assert.match(receivedPublishBody, /name="fw_0"; filename="fold_sp_os\.mjs"/);
   assert.match(receivedPublishBody, /name="firmwareMeta"\r\n\r\n\[\{"field":"fw_0","path":"firmware\/fold_sp_os\.mjs"\}\]/);
   assert.doesNotMatch(receivedPublishBody, /name="fw_1"/);

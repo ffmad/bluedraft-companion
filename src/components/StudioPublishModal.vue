@@ -298,10 +298,18 @@
                   <input v-model="form.allowDownload" type="checkbox" class="sh-toggle" />
                 </label>
 
+                <label v-if="form.allowDownload" class="sh-switch-row">
+                  <div>
+                    <strong>Allow reuse in projects</strong>
+                    <small>Enables &ldquo;Use in my project&rdquo; for scenes &amp; Companion imports</small>
+                  </div>
+                  <input v-model="form.allowFork" type="checkbox" class="sh-toggle" />
+                </label>
+
                 <label v-if="form.allowDownload && project.tomlFile" class="sh-switch-row">
                   <div>
-                    <strong>Share editable .bdproject &amp; remixes</strong>
-                    <small>Includes parametric blueprints, child files &amp; firmware</small>
+                    <strong>Share editable .bdproject &amp; blueprint source</strong>
+                    <small>Includes parametric .bp.toml &amp; child files</small>
                   </div>
                   <input v-model="form.includeSource" type="checkbox" class="sh-toggle" />
                 </label>
@@ -427,6 +435,7 @@ const form = reactive({
   versionSummary: "",
   visibility: "public" as "public" | "unlisted" | "private",
   allowDownload: true,
+  allowFork: true,
   includeSource: false,
 });
 
@@ -499,6 +508,7 @@ interface LocalBundleInfo {
   coverFile: string | null;
   conceptFile: string | null;
   diffsCount: number;
+  firmwareFiles?: string[];
   localUpdatedAt: string | null;
 }
 
@@ -546,6 +556,7 @@ const bundleSummaryItems = computed(() => {
   if (b.hasSvg) items.push("2D SVG");
   if (b.coverFile) items.push("cover");
   if (b.conceptFile) items.push("concept");
+  if (b.firmwareFiles?.length) items.push(`${b.firmwareFiles.length} firmware`);
   if (b.diffsCount) items.push(`${b.diffsCount} diff${b.diffsCount > 1 ? "s" : ""}`);
   return items;
 });
@@ -553,7 +564,13 @@ const bundleSummaryItems = computed(() => {
 const detailsSummaryLine = computed(() => {
   const pieces = [
     domainLabels[form.domain] || form.category || "Products",
-    form.allowDownload ? (form.includeSource ? "Downloads + .bdproject" : "Downloads on") : "View-only",
+    form.allowDownload
+      ? form.includeSource
+        ? "Reusable + .bdproject"
+        : form.allowFork
+          ? "Use in projects on"
+          : "Download only"
+      : "View-only",
   ];
   if (localBundle.value?.hasSvg) pieces.push("GLB + SVG");
   else if (localBundle.value?.glbFile) pieces.push("GLB");
@@ -603,6 +620,7 @@ function applyRemoteDefaults(remote: RemoteProjectInfo | null | undefined) {
   if (remote.domain) form.domain = remote.domain;
   if (remote.category) form.category = remote.category;
   if (typeof remote.allowDownload === "boolean") form.allowDownload = remote.allowDownload;
+  if (typeof remote.allowFork === "boolean") form.allowFork = remote.allowFork;
 }
 
 const defaultNameForProject = ref("");
@@ -640,6 +658,8 @@ watch(
       showDetails.value = false;
       showEmbed.value = false;
       showLiveEmbed.value = false;
+      form.allowDownload = true;
+      form.allowFork = true;
       form.includeSource = false;
       form.versionSummary = "";
       errorMsg.value = "";
@@ -704,6 +724,7 @@ async function submitPublish() {
         versionSummary: form.versionSummary.trim() || undefined,
         visibility: form.visibility,
         allowDownload: form.allowDownload,
+        allowFork: form.allowDownload && form.allowFork,
         includeSource: form.allowDownload && form.includeSource,
       }),
     });
