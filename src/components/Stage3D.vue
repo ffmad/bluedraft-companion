@@ -5260,7 +5260,7 @@ function applySceneLighting(root: THREE.Object3D) {
 
   studioLightRig?.setVisible(false);
   prepareShadowReceivers(root, resolved.sun.enabled);
-  editorialLighting = createEditorialLightingRig(scene, renderer, resolved, modelBox, bpToWorld);
+  editorialLighting = createEditorialLightingRig(scene, renderer, resolved, modelBox, bpToWorld, () => requestRender(3));
 
   const w = Math.max(stageWrap.value.clientWidth, 1);
   const h = Math.max(stageWrap.value.clientHeight, 1);

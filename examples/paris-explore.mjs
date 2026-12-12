@@ -28,7 +28,7 @@ export function parisParts() {
       .map((i) => ({ ...i, baseMm: i.baseMm - 32, positionMm: [i.positionMm[0], i.positionMm[1] - 345] })),
     scene: [
       { id: "kitchen", asset: "room", positionMm: [0, -40] },
-      { id: "oak", asset: "table", support: "kitchen", positionMm: [0, 345], marginMm: 250 },
+      { id: "oak", asset: "table", support: "kitchen", positionMm: [0, 260], marginMm: 250 },
       ...parts.filter((i) => i.id.startsWith("stool")),
       ...parts.filter((i) => i.asset).map((i) => ({ ...i, support: "oak" })),
     ],

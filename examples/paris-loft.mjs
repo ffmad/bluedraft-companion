@@ -111,24 +111,28 @@ export function kitchen() {
       part("leg_" + (x + 1) + (z + 1), x * 654, 32, 345 + z * 265, 72, 708, 72, "#bb8753", oak);
   for (const z of [-1, 1]) part("rail_" + (z + 1), 0, 644, 345 + z * 265, 1236, 96, 32, "#b37a48", oak);
   for (const [i, [x, z]] of [
-    [-460, 960],
-    [340, 1120],
+    [-560, 980],
+    [380, 1110],
   ].entries()) {
-    round("stool" + i, x, 460, z, 380, 42, "#b57234", { ...oak, roughness: 0.48 });
+    round("stool" + i, x, 460, z, 416, 48, "#c88644", { ...oak, roughness: 0.42 });
+    round("stool" + i + "_ring", x, 442, z, 336, 18, "#1b2024", {
+      metal: 0.42,
+      roughness: 0.40,
+    });
     for (let j = 0; j < 4; j++)
-      round("stool" + i + "_" + j, x + (j % 2 ? 1 : -1) * 108, 32, z + (j < 2 ? 1 : -1) * 108, 28, 428, "#181c1f", {
-        metal: 0.35,
-        roughness: 0.42,
+      round("stool" + i + "_" + j, x + (j % 2 ? 1 : -1) * 108, 32, z + (j < 2 ? 1 : -1) * 108, 34, 410, "#181c1f", {
+        metal: 0.38,
+        roughness: 0.38,
       });
   }
   items.push(
-    { id: "machine", asset: "coffee", support: "tabletop", positionMm: [-160, 0], marginMm: 100 },
+    { id: "machine", asset: "coffee", support: "tabletop", positionMm: [-240, -50], marginMm: 100 },
     {
       id: "rangefinder",
       asset: "camera",
       support: "tabletop",
-      positionMm: [160, 100],
-      rotationDeg: 15,
+      positionMm: [210, 115],
+      rotationDeg: 24,
       marginMm: 100,
     },
   );

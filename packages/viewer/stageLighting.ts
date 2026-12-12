@@ -57,7 +57,17 @@ export interface LightingPortalSpec {
   color?: string;
   horizon_color?: string;
   foliage_tint?: string;
+  map?: string;
   intensity?: number;
+}
+
+export interface LightingDraftingSpec {
+  enabled?: boolean;
+  color?: string;
+  opacity?: number;
+  door_swing?: [number, number, number];
+  chamfer_corner?: [number, number];
+  wall_extensions?: boolean;
 }
 
 export interface LightingSpec {
@@ -68,6 +78,7 @@ export interface LightingSpec {
   environment?: LightingEnvironmentSpec;
   post?: LightingPostSpec;
   portals?: LightingPortalSpec[];
+  drafting_lines?: LightingDraftingSpec;
 }
 
 export interface ResolvedLightingSpec {
@@ -107,9 +118,10 @@ export interface ResolvedLightingSpec {
     bloom_radius: number;
   };
   portals: LightingPortalSpec[];
+  drafting_lines: LightingDraftingSpec | null;
 }
 
-const PRESET_DEFAULTS: Record<LightingPreset, Omit<ResolvedLightingSpec, "portals">> = {
+const PRESET_DEFAULTS: Record<LightingPreset, Omit<ResolvedLightingSpec, "portals" | "drafting_lines">> = {
   studio: {
     preset: "studio",
     tone_mapping: "agx",
@@ -351,6 +363,7 @@ export function resolveLightingSpec(
       bloom_radius: raw?.post?.bloom_radius ?? base.post.bloom_radius,
     },
     portals: Array.isArray(raw?.portals) ? raw!.portals.map((p) => ({ ...p })) : [],
+    drafting_lines: raw?.drafting_lines ? { ...raw.drafting_lines } : null,
   };
 }
 
@@ -903,23 +916,48 @@ function createDaylightPortalTexture(portal: LightingPortalSpec): THREE.CanvasTe
  */
 export function buildDaylightPortals(
   portals: LightingPortalSpec[],
-  bpToWorld: number
+  bpToWorld: number,
+  onAssetReady?: () => void
 ): { group: THREE.Group; dispose: () => void } {
   const group = new THREE.Group();
   group.name = "bluedraft_lighting_portals";
   const disposables: Array<{ dispose: () => void }> = [];
+  let disposed = false;
 
   for (const p of portals) {
     const w = Math.max(0.01, (p.size[0] || 1000) * bpToWorld);
     const h = Math.max(0.01, (p.size[1] || 1000) * bpToWorld);
-    const tex = createDaylightPortalTexture(p);
+    const fallbackTex = createDaylightPortalTexture(p);
     const gain = Math.max(0.2, Math.min(4.0, p.intensity ?? 1.55));
     const mat = new THREE.MeshBasicMaterial({
-      map: tex,
+      map: fallbackTex,
       color: new THREE.Color(1, 1, 1).multiplyScalar(gain),
       side: THREE.FrontSide,
       toneMapped: true,
     });
+    if (p.map && typeof p.map === "string") {
+      const loader = new THREE.TextureLoader();
+      loader.load(
+        p.map,
+        (loadedTex) => {
+          if (disposed) {
+            loadedTex.dispose();
+            return;
+          }
+          loadedTex.colorSpace = THREE.SRGBColorSpace;
+          loadedTex.anisotropy = 8;
+          loadedTex.needsUpdate = true;
+          mat.map = loadedTex;
+          mat.needsUpdate = true;
+          disposables.push(loadedTex);
+          onAssetReady?.();
+        },
+        undefined,
+        () => {
+          // Keep procedural daylight fallback on network/404 error
+        }
+      );
+    }
     const geo = new THREE.PlaneGeometry(w, h);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = `lighting_portal_${p.id}`;
@@ -939,14 +977,134 @@ export function buildDaylightPortals(
     mesh.userData.skipGTAO = true;
     mesh.userData.isLightingPortal = true;
     group.add(mesh);
-    disposables.push(geo, mat, tex);
+    disposables.push(geo, mat, fallbackTex);
   }
 
   return {
     group,
     dispose: () => {
+      disposed = true;
       group.removeFromParent();
       for (const d of disposables) d.dispose();
+    },
+  };
+}
+
+/**
+ * Optional 3D architectural blueprint drafting linework around cutaway rooms (`[lighting.drafting_lines]`).
+ * Draws crisp floorplan perimeter extensions, corner dimension ticks, door swing arc, and cutaway wall guides.
+ */
+export function buildDraftingLines(
+  draft: LightingDraftingSpec,
+  bounds: THREE.Box3,
+  bpToWorld: number
+): { group: THREE.Group; dispose: () => void } | null {
+  if (!draft.enabled || bounds.isEmpty()) return null;
+  const group = new THREE.Group();
+  group.name = "bluedraft_drafting_lines";
+
+  const pts: number[] = [];
+  const seg = (x1: number, y1: number, z1: number, x2: number, y2: number, z2: number) => {
+    pts.push(x1, y1, z1, x2, y2, z2);
+  };
+
+  const y0 = bounds.min.y + 0.036;
+  const yTop = bounds.max.y;
+  const x0 = bounds.min.x;
+  const x1 = bounds.max.x;
+  const z0 = bounds.min.z;
+  const z1 = bounds.max.z;
+  const pad = 0.055;
+  const ext = 0.30;
+  const ox0 = x0 - pad;
+  const ox1 = x1 + pad;
+  const oz0 = z0 - pad;
+  const oz1 = z1 + pad;
+
+  const chDx = draft.chamfer_corner ? draft.chamfer_corner[0] * bpToWorld : 0;
+  const chDz = draft.chamfer_corner ? draft.chamfer_corner[1] * bpToWorld : 0;
+
+  // Outer blueprint perimeter frame cleanly outside the floor slab
+  seg(ox0 - ext, y0, oz1, ox1 + 0.16, y0, oz1);
+  seg(ox0, y0, oz0 - 0.16, ox0, y0, oz1 + ext);
+  seg(ox0 - 0.16, y0, oz0, ox1 + ext, y0, oz0);
+  seg(ox1, y0, oz0 - 0.16, ox1, y0, oz1 + 0.16);
+  // Secondary parallel double plan-section line offset outward (with optional corner cut outside floor)
+  const off = 0.072;
+  if (chDx > 0.05 && chDz > 0.05) {
+    seg(ox0 - 0.18, y0, oz1 + off, ox1 - chDx * 0.45, y0, oz1 + off);
+    seg(ox1 - chDx * 0.45, y0, oz1 + off, ox1 + off, y0, oz1 - chDz * 0.45);
+    seg(ox1 + off, y0, oz1 - chDz * 0.45, ox1 + off, y0, oz0 - 0.08);
+  } else {
+    seg(ox0 - 0.18, y0, oz1 + off, ox1 + off, y0, oz1 + off);
+    seg(ox1 + off, y0, oz1 + off, ox1 + off, y0, oz0 - 0.08);
+  }
+
+  // Architectural floor-level door swing quarter-arc (front-left, raised cleanly above floor slab!)
+  if (draft.door_swing && draft.door_swing.length === 3) {
+    const hx = draft.door_swing[0] * bpToWorld;
+    const hz = draft.door_swing[1] * bpToWorld;
+    const r = Math.max(0.2, draft.door_swing[2] * bpToWorld);
+    const steps = 20;
+    const aStart = 0;
+    const aEnd = -Math.PI * 0.46;
+    const leafX = hx + Math.cos(aEnd) * r;
+    const leafZ = hz + Math.sin(aEnd) * r;
+    seg(hx, y0 + 0.002, hz, leafX, y0 + 0.002, leafZ);
+    seg(hx + 0.020, y0 + 0.002, hz, leafX + 0.020, y0 + 0.002, leafZ);
+    for (let i = 0; i < steps; i++) {
+      const a0 = aStart + ((aEnd - aStart) * i) / steps;
+      const a1 = aStart + ((aEnd - aStart) * (i + 1)) / steps;
+      seg(
+        hx + Math.cos(a0) * r,
+        y0 + 0.002,
+        hz + Math.sin(a0) * r,
+        hx + Math.cos(a1) * r,
+        y0 + 0.002,
+        hz + Math.sin(a1) * r
+      );
+    }
+  }
+
+  // Subtle architectural wall cutaway elevation/extension guidelines (tight to cutaway wall top!)
+  if (draft.wall_extensions !== false) {
+    const wallTopY = y0 + (yTop - y0) * 0.96;
+    // West upper parapet guide
+    seg(x0 - 0.015, wallTopY + 0.06, z0 - 0.08, x0 - 0.015, wallTopY + 0.06, z0 + 2.86);
+    // North-East architectural elevation box & dimension extension ticks
+    seg(x0 + 1.05, wallTopY + 0.08, z0 - 0.015, x1 + 0.28, wallTopY + 0.08, z0 - 0.015);
+    seg(x1 + 0.015, wallTopY + 0.08, z0 - 0.015, x1 + 0.015, wallTopY + 0.08, z0 + 0.85);
+    seg(x1 + 0.16, y0, z0 - 0.015, x1 + 0.16, wallTopY + 0.16, z0 - 0.015);
+    seg(x1 + 0.015, y0, z0 + 0.65, x1 + 0.015, wallTopY + 0.10, z0 + 0.65);
+    seg(x1 + 0.015, y0 + 0.89, z0 - 0.015, x1 + 0.16, y0 + 0.89, z0 - 0.015);
+    seg(x1 + 0.015, y0 + 0.89, z0 - 0.015, x1 + 0.015, y0 + 0.89, z0 + 0.65);
+    for (const tx of [x0 + 1.15, x0 + 2.4, x1 - 0.35, x1 + 0.16]) {
+      seg(tx, wallTopY + 0.04, z0 - 0.015, tx, wallTopY + 0.12, z0 - 0.015);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const mat = new THREE.LineBasicMaterial({
+    color: new THREE.Color(draft.color || "#d6ecff"),
+    transparent: true,
+    opacity: Math.max(0.08, Math.min(0.95, draft.opacity ?? 0.42)),
+    depthWrite: false,
+  });
+  const lines = new THREE.LineSegments(geo, mat);
+  lines.name = "architectural_drafting_lines";
+  lines.castShadow = false;
+  lines.receiveShadow = false;
+  lines.userData.skipGTAO = true;
+  lines.userData.isDraftingLine = true;
+  group.add(lines);
+
+  return {
+    group,
+    dispose: () => {
+      group.removeFromParent();
+      geo.dispose();
+      mat.dispose();
     },
   };
 }
@@ -1084,7 +1242,8 @@ export function createEditorialLightingRig(
   renderer: THREE.WebGLRenderer,
   spec: ResolvedLightingSpec,
   bounds: THREE.Box3,
-  bpToWorld = 0.001
+  bpToWorld = 0.001,
+  onAssetReady?: () => void
 ): EditorialLightingHandle {
   const group = new THREE.Group();
   group.name = "bluedraft_editorial_lighting";
@@ -1218,8 +1377,15 @@ export function createEditorialLightingRig(
   // 5. Optional FrontSide-only daylight portals
   let portalHandle: { group: THREE.Group; dispose: () => void } | null = null;
   if (spec.portals.length > 0) {
-    portalHandle = buildDaylightPortals(spec.portals, bpToWorld);
+    portalHandle = buildDaylightPortals(spec.portals, bpToWorld, onAssetReady);
     group.add(portalHandle.group);
+  }
+
+  // 6. Optional 3D architectural blueprint drafting lines
+  let draftingHandle: { group: THREE.Group; dispose: () => void } | null = null;
+  if (spec.drafting_lines?.enabled) {
+    draftingHandle = buildDraftingLines(spec.drafting_lines, bounds, bpToWorld);
+    if (draftingHandle) group.add(draftingHandle.group);
   }
 
   // Sync sun direction & color into any upgraded botanical alpha-cutout materials in the scene
@@ -1241,6 +1407,7 @@ export function createEditorialLightingRig(
     sunLight,
     dispose: () => {
       portalHandle?.dispose();
+      draftingHandle?.dispose();
       group.removeFromParent();
       for (const d of disposables) d.dispose();
     },

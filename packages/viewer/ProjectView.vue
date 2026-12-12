@@ -194,7 +194,7 @@ function applyPreviewLighting(modelRoot: Group) {
   } else {
     if (defaultLights) defaultLights.visible = false;
     prepareShadowReceivers(modelRoot, resolved.sun.enabled);
-    editorialHandle = createEditorialLightingRig(scene, renderer, resolved, box, bpToWorld);
+    editorialHandle = createEditorialLightingRig(scene, renderer, resolved, box, bpToWorld, () => draw());
   }
 }
 watch(spread, explode);

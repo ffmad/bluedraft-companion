@@ -44,7 +44,7 @@ test("a table carries its contents in local coordinates, including rotated edge 
 test("Paris fixtures fit, allow true edge contact, and reject overlaps", () => {
   const { report } = layout(kitchen(), assets);
   assert.equal(report.valid, true);
-  assert.equal(report.gaps[0].axisGapMm, 118.87);
+  assert.equal(report.gaps[0].axisGapMm, 247.236);
   const box = { id: "box", sizeMm: [200, 120, 200], support: "table" };
   assert.equal(
     layout([table, box, { ...box, id: "other", positionMm: [200, 0] }], assets).report.valid,
