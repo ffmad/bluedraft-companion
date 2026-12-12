@@ -217,39 +217,48 @@ textarea:focus-visible,
   min-height: 18px;
 }
 .app-bar .share {
-  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-strong));
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--primary-bg) 50%, var(--border-strong));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--primary-bg) 22%, var(--bg-panel)),
+    color-mix(in srgb, var(--primary-bg) 14%, var(--bg-panel))
+  );
   color: var(--text-main);
   font-size: 13.5px;
   font-weight: 600;
-  padding: 0 12px;
-  min-height: 34px;
+  padding: 0 13px;
+  min-height: 36px;
   border-radius: 999px;
   gap: 7px;
   white-space: nowrap;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
 }
 .app-bar .share:hover {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 20%, var(--bg-panel));
+  border-color: var(--cyan);
+  background: color-mix(in srgb, var(--primary-bg) 28%, var(--bg-panel));
+}
+.app-bar .share:active {
+  transform: scale(0.98);
 }
 .app-bar .share.studio-synced {
   border-color: rgba(52, 211, 153, 0.45);
   background: rgba(52, 211, 153, 0.12);
 }
 .app-bar .share.studio-ahead {
-  border-color: rgba(251, 191, 36, 0.55);
-  background: rgba(251, 191, 36, 0.14);
+  border-color: rgba(251, 191, 36, 0.6);
+  background: rgba(251, 191, 36, 0.16);
 }
 .studio-sync-dot {
-  width: 8px;
-  height: 8px;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   background: #34d399;
   flex-shrink: 0;
 }
 .app-bar .share.studio-ahead .studio-sync-dot {
   background: #fbbf24;
-  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.22);
+  box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.24);
 }
 .studio-shell .btn {
   font-size: 14px;
@@ -1240,7 +1249,7 @@ body .bdp.bdp .viewport .camera label {
   }
   .switch-thumb,
   .project-parent,
-  .app-bar .share span {
+  .app-bar .share .share-label {
     display: none;
   }
   .app-bar .mode-switch {

@@ -55,9 +55,9 @@
             @click="studioPublishOpen=true"
             :title="studioActionTooltip"
           >
-            <span v-if="studioRemote?.remote?.exists && studioRemote.remote.isOwner" class="studio-sync-dot" aria-hidden="true" />
-            <StudioIcon v-else name="upload" :size="16" />
-            <span>{{ studioActionLabel }}</span>
+            <i v-if="studioRemote?.remote?.exists && studioRemote.remote.isOwner" class="studio-sync-dot" aria-hidden="true" />
+            <StudioIcon :name="studioRemote?.remote?.exists && studioRemote.remote.isOwner && !studioRemote.localAhead ? 'globe' : 'share'" :size="15" />
+            <span class="share-label">{{ studioActionLabel }}</span>
           </button>
           <DropdownMenu :label="tr('More')">
             <button v-if="canIterate && activeProject && !activeProject.archived" type="button" role="menuitem"
@@ -283,6 +283,7 @@
       :open="studioPublishOpen"
       :project="activeProject"
       :status="studioStatus"
+      :initial-remote="studioRemote"
       @close="studioPublishOpen = false"
       @open-connect="studioPublishOpen = false; studioConnectOpen = true"
       @published="refreshStudioRemoteStatus()"
@@ -514,12 +515,29 @@ interface StudioRemoteStatus {
   handle?: string;
   slug?: string;
   localAhead?: boolean;
+  local?: {
+    glbFile: string | null;
+    glbSizeKb: number | null;
+    hasBlueprint: boolean;
+    hasToml: boolean;
+    hasSvg: boolean;
+    coverFile: string | null;
+    conceptFile: string | null;
+    diffsCount: number;
+    localUpdatedAt: string | null;
+  } | null;
   remote?: {
     exists: boolean;
     isOwner: boolean;
     slug: string;
     ownerHandle?: string;
-    visibility?: string;
+    name?: string;
+    tagline?: string;
+    domain?: string;
+    category?: string;
+    visibility?: "public" | "unlisted" | "private";
+    allowDownload?: boolean;
+    allowFork?: boolean;
     versionNum?: number;
     versionSummary?: string | null;
     glbSizeKb?: number | null;
@@ -533,9 +551,9 @@ const studioActionLabel = computed(() => {
   const r = studioRemote.value?.remote;
   if (studioStatus.value.connected && r?.exists && r.isOwner) {
     const v = r.versionNum || 1;
-    return studioRemote.value?.localAhead ? `Update Studio v${v}` : `Studio v${v}`;
+    return studioRemote.value?.localAhead ? `Push v${v + 1}` : `Studio v${v}`;
   }
-  return tr("Publish to Studio");
+  return tr("Publish");
 });
 
 const studioActionTooltip = computed(() => {

@@ -20,6 +20,7 @@ export function readStudioCredentials() {
       token: String(raw.token),
       handle: String(raw.handle || ""),
       displayName: String(raw.displayName || raw.handle || ""),
+      avatarUrl: raw.avatarUrl ? String(raw.avatarUrl) : null,
       connectedAt: raw.connectedAt || new Date().toISOString(),
     };
   } catch {
@@ -34,6 +35,7 @@ export function writeStudioCredentials(creds) {
     token: String(creds.token),
     handle: String(creds.handle || ""),
     displayName: String(creds.displayName || creds.handle || ""),
+    avatarUrl: creds.avatarUrl ? String(creds.avatarUrl) : null,
     connectedAt: new Date().toISOString(),
   };
   fs.writeFileSync(CRED_PATH, JSON.stringify(payload, null, 2), { mode: 0o600 });
@@ -262,11 +264,20 @@ export async function handleStudioBridgeRequest({
       });
       return true;
     }
+    let currentCreds = creds;
     if (urlObj.searchParams.get("verify") === "1") {
       try {
         const user = await verifyTokenRemote(creds.studioUrl, creds.token);
-        if (user?.handle && user.handle !== creds.handle) {
-          writeStudioCredentials({ ...creds, handle: user.handle, displayName: user.displayName || user.handle });
+        const nextHandle = user?.handle || creds.handle;
+        const nextName = user?.displayName || nextHandle;
+        const nextAvatar = user?.avatarUrl || null;
+        if (nextHandle !== creds.handle || nextName !== creds.displayName || nextAvatar !== creds.avatarUrl) {
+          currentCreds = writeStudioCredentials({
+            ...creds,
+            handle: nextHandle,
+            displayName: nextName,
+            avatarUrl: nextAvatar,
+          });
         }
       } catch (err) {
         sendJson(req, res, 200, {
@@ -281,11 +292,12 @@ export async function handleStudioBridgeRequest({
     }
     sendJson(req, res, 200, {
       connected: true,
-      studioUrl: creds.studioUrl,
-      handle: creds.handle,
-      displayName: creds.displayName,
-      tokenPrefix: creds.token.slice(0, 15),
-      connectedAt: creds.connectedAt,
+      studioUrl: currentCreds.studioUrl,
+      handle: currentCreds.handle,
+      displayName: currentCreds.displayName,
+      avatarUrl: currentCreds.avatarUrl || null,
+      tokenPrefix: currentCreds.token.slice(0, 15),
+      connectedAt: currentCreds.connectedAt,
       defaultStudioUrl: DEFAULT_STUDIO_URL,
     });
     return true;
@@ -337,9 +349,9 @@ export async function handleStudioBridgeRequest({
       if(!response.ok) throw Error("Invalid code");
       const {token}=await response.json();
       const user=await verifyTokenRemote(studioUrl,token);
-      handle=String(user.handle);
-      displayName=String(user.displayName||handle);
-      writeStudioCredentials({studioUrl,token,handle,displayName});
+      handle = String(user.handle);
+      displayName = String(user.displayName || handle);
+      writeStudioCredentials({ studioUrl, token, handle, displayName, avatarUrl: user.avatarUrl || null });
     } catch {
       res.writeHead(401);res.end("Connection failed. Authorize again in Companion.");return true;
     }
@@ -382,6 +394,7 @@ export async function handleStudioBridgeRequest({
         token,
         handle: user.handle,
         displayName: user.displayName || user.handle,
+        avatarUrl: user.avatarUrl || null,
       });
       broadcast({ type: "studio_connected", handle: saved.handle, displayName: saved.displayName, studioUrl });
       sendJson(req, res, 200, {
@@ -389,6 +402,7 @@ export async function handleStudioBridgeRequest({
         studioUrl: saved.studioUrl,
         handle: saved.handle,
         displayName: saved.displayName,
+        avatarUrl: saved.avatarUrl || null,
         tokenPrefix: saved.token.slice(0, 15),
       });
     } catch (err) {
