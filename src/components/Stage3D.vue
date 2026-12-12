@@ -1064,11 +1064,18 @@ import { tactileAudio } from "@bluedraft/simulation/tactileAudio.ts";
 import { clearGizmoGroup, populateJointGizmo } from "../utils/interactGizmo";
 import { computeLayeredExplodeVectors } from "@bluedraft/viewer/explodeLayout.ts";
 import {
+  createEditorialLightingRig,
+  createStagePostPipeline,
   createStudioLightRig,
   createStudioLightTentEnv,
+  prepareShadowReceivers,
+  resolveLightingSpec,
+  toThreeToneMapping,
+  type EditorialLightingHandle,
+  type StagePostHandle,
   type StudioLightRig,
   type StudioLightingMode,
-} from "../utils/studioLighting";
+} from "@bluedraft/viewer/stageLighting.ts";
 import { evalSimBool, MechatronicsSim, type IndicatorEvalState } from "@bluedraft/simulation/simEngine.ts";
 import type { FirmwareInstance } from "../utils/firmwareHost";
 import {
@@ -1892,6 +1899,8 @@ const lastExplodeTargetOffset = new THREE.Vector3();
 let sectionHelper: THREE.Mesh | null = null;
 let groundGrid: THREE.GridHelper | null = null;
 let envTexture: THREE.Texture | null = null;
+let editorialLighting: EditorialLightingHandle | null = null;
+let stagePost: StagePostHandle | null = null;
 let backdropBgTexture: THREE.Texture | null = null;
 let simEngine: MechatronicsSim | null = null;
 let mountedDisplays: MountedDisplay[] = [];
@@ -3281,9 +3290,8 @@ function initThree() {
   scene = new THREE.Scene();
   updateBackdropBackground();
 
-  // 360° Seamless Procedural Softbox Light-Tent PMREM (zero black reflection holes!)
-  envTexture = createStudioLightTentEnv(renderer);
-  scene.environment = envTexture;
+  // Lazy 360° Softbox Light-Tent PMREM (only built when a "studio" preset project needs it!)
+  scene.environment = null;
   scene.environmentIntensity = 1.26;
 
   const w = stageWrap.value.clientWidth || 800;
@@ -3372,6 +3380,7 @@ function handleResize() {
   if(w<=1 || h<=1)return;
   const oldAspect=camera.aspect;
   renderer.setSize(w, h, false);
+  stagePost?.resize(w, h, renderer.getPixelRatio());
   camera.aspect = w / h;
   applyCompareViewOffset(w, h);
   camera.updateProjectionMatrix();
@@ -3851,6 +3860,8 @@ function finalizeLoadedRoot(root: THREE.Object3D, preserveCamera: boolean, previ
   modelCenter = modelBox.getCenter(new THREE.Vector3());
   modelRadius = Math.max(size.length() * 0.5, 0.01);
 
+  applySceneLighting(root);
+
   if (!previewOnly) {
     setupJoints(root);
   }
@@ -3912,12 +3923,14 @@ function finalizeLoadedRoot(root: THREE.Object3D, preserveCamera: boolean, previ
 
 function buildBlueprintBlockout(bp: SolvedBlueprint, preserveCamera: boolean, previewOnly = false) {
   if (!scene || !modelContainer) return;
-  disposeModel(false);
-  for (const entry of parsedModelCache.values()) {
-    disposeCachedEntry(entry);
+  disposeModel(previewOnly);
+  if (!previewOnly) {
+    for (const entry of parsedModelCache.values()) {
+      disposeCachedEntry(entry);
+    }
+    parsedModelCache.clear();
+    glbBufferCache.clear();
   }
-  parsedModelCache.clear();
-  glbBufferCache.clear();
   isBlockoutMode.value = true;
   const { root, bpToWorld: scale, totalTris, meshes } = createBlockout(bp);
   bpToWorld = scale;
@@ -4030,6 +4043,7 @@ async function fetchGlbWithProgress(url: string, signal: AbortSignal): Promise<A
 }
 
 async function syncStageContent() {
+  if (props.switchingLabel) return;
   const needs3D = Boolean(props.glbUrl) || Boolean(props.blueprint && props.blueprint.parts.length > 0);
   if (!needs3D) {
     if (glbFetchAbort) {
@@ -4136,6 +4150,7 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     explodedLayeredBox = warmHit.explodedLayeredBox ? warmHit.explodedLayeredBox.clone() : modelBox.clone();
     explodedRawBox = warmHit.explodedRawBox ? warmHit.explodedRawBox.clone() : modelBox.clone();
     updateGridTheme();
+    applySceneLighting(warmHit.root);
     if (camera) {
       camera.near = Math.max(modelRadius * 0.008, 0.0002);
       camera.far = Math.max(modelRadius * 120, 10);
@@ -4186,8 +4201,10 @@ async function loadGlb(url: string, preserveCamera: boolean) {
   loadStatusText.value = isCached ? "Switching 3D…" : "Streaming 3D…";
 
   // Instant <15ms 3D CAD blockout silhouette while uncached PBR GLB streams over mobile/Tailscale!
+  // Skip for organic/botanical projects whose blueprint parts are coarse canopy bounding boxes.
   let showedPreviewBlockout = false;
-  if (!isCached && !preserveCamera && props.blueprint && props.blueprint.parts.length > 0) {
+  const isOrganicCat = (props.blueprint?.category || "").toLowerCase() === "botanical";
+  if (!isCached && !preserveCamera && !isOrganicCat && props.blueprint && props.blueprint.parts.length > 0) {
     buildBlueprintBlockout(props.blueprint, false, true);
     showedPreviewBlockout = true;
   }
@@ -4279,7 +4296,8 @@ async function loadGlb(url: string, preserveCamera: boolean) {
 
     meshCount.value = managedMeshes.length;
     triCount.value = Math.round(totalTris);
-    finalizeLoadedRoot(root, preserveCamera || showedPreviewBlockout);
+    // Always re-frame to the real GLB bounds (never stay locked to a coarse blockout preview box!)
+    finalizeLoadedRoot(root, preserveCamera);
 
     // Store GPU-warm scene graph + subsystems in bounded LRU cache (last 4 models) for instant repeat switching!
     const cacheEntry: CachedParsedModel = {
@@ -5215,8 +5233,52 @@ function setCameraPreset(preset: CameraPreset) {
   requestRender(6);
 }
 
+function applySceneLighting(root: THREE.Object3D) {
+  if (!renderer || !scene || !camera || !stageWrap.value) return;
+  stagePost?.dispose();
+  stagePost = null;
+  editorialLighting?.dispose();
+  editorialLighting = null;
+
+  const size = modelBox.isEmpty() ? new THREE.Vector3() : modelBox.getSize(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z);
+  const resolved = resolveLightingSpec(props.blueprint?.lighting, {
+    maxDim,
+    category: props.blueprint?.category,
+  });
+
+  if (resolved.preset === "studio") {
+    studioLightRig?.setVisible(true);
+    renderer.toneMapping = toThreeToneMapping(resolved.tone_mapping);
+    renderer.shadowMap.enabled = false;
+    if (!envTexture) envTexture = createStudioLightTentEnv(renderer);
+    scene.environment = envTexture;
+    prepareShadowReceivers(root, false);
+    syncStudioLighting();
+    return;
+  }
+
+  studioLightRig?.setVisible(false);
+  prepareShadowReceivers(root, resolved.sun.enabled);
+  editorialLighting = createEditorialLightingRig(scene, renderer, resolved, modelBox, bpToWorld);
+
+  const w = Math.max(stageWrap.value.clientWidth, 1);
+  const h = Math.max(stageWrap.value.clientHeight, 1);
+  const allowPost = !isBlockoutMode.value && window.innerWidth >= 768;
+  stagePost = createStagePostPipeline(renderer, scene, camera, resolved.post, w, h, { allowPost });
+  syncStudioLighting();
+}
+
 function syncStudioLighting() {
   if (!studioLightRig || !camera || !controls || !renderer || !scene) return;
+  if (editorialLighting) {
+    const baseExp = editorialLighting.spec.exposure;
+    const brightBoost = lightingMode.value === "bright" ? 1.16 : 1.0;
+    const paperAdjust = backdrop.value === "paper" ? 0.96 : 1.0;
+    renderer.toneMappingExposure = baseExp * brightBoost * paperAdjust;
+    scene.environmentIntensity = editorialLighting.spec.environment.intensity * brightBoost;
+    return;
+  }
   const { exposure, envIntensity } = studioLightRig.updateForCamera(
     camera,
     controls.target,
@@ -5943,7 +6005,14 @@ function animate() {
 
   const moved = controls?.update() ?? false;
   if (renderer && scene && camera) {
-    renderer.render(scene, camera);
+    const usePost =
+      Boolean(stagePost) &&
+      !xrayShell.value &&
+      !wireframe.value &&
+      !densityHeatmap.value &&
+      sectionAxis.value === "off";
+    if (usePost && stagePost) stagePost.render();
+    else renderer.render(scene, camera);
     if(controls && canvasEl.value)stageAxes.value?.sync(camera,controls.target,canvasEl.value.clientHeight,bpToWorld);
     if (measuring.value) drawRuler();
     updateProjectedCallouts();
@@ -5975,7 +6044,7 @@ function animate() {
 }
 
 watch(
-  [() => props.projectId, () => props.glbUrl, () => props.blueprint?.spec_hash, () => props.blueprint?.parts.length,forceBlockout],
+  [() => props.projectId, () => props.glbUrl, () => props.blueprint?.spec_hash, () => props.blueprint?.parts.length, () => props.switchingLabel, forceBlockout],
   () => {
     syncStageContent();
   }
@@ -6296,6 +6365,8 @@ onBeforeUnmount(() => {
   }
   parsedModelCache.clear();
   glbBufferCache.clear();
+  stagePost?.dispose();
+  editorialLighting?.dispose();
   envTexture?.dispose();
   backdropBgTexture?.dispose();
   controls?.dispose();

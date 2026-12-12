@@ -662,6 +662,10 @@ async function openProjectRoute(id: string, exact = false) {
   drawerOpen.value = false;
   userPinnedGlb.value = false;
   compareConcept.value = false;
+  if (activeProjectId.value !== id) {
+    const sum = projects.value.find((p) => p.id === id);
+    switchingProjectLabel.value = sum?.displayName || humanizeLabel(sum?.name || id);
+  }
   activeRoute.value = "project";
   const item = !exact && library.value.find(p => p.id === id);
   pushUrl(projectLink(item || { id }));
@@ -1375,11 +1379,15 @@ function installWindowBridge() {
 }
 
 function scheduleIdleSiblingPrefetch() {
-  if (activeRoute.value !== "project") return;
+  if (activeRoute.value !== "project" || isMobileViewport.value) return;
   if (prefetchTimer) clearTimeout(prefetchTimer);
   prefetchTimer = setTimeout(async () => {
-    if (activeRoute.value !== "project") return;
-    const others = library.value.filter((p) => !p.archived && p.id !== activeProjectId.value);
+    if (activeRoute.value !== "project" || isMobileViewport.value) return;
+    const activeCat = activeProject.value?.category || "";
+    const others = library.value
+      .filter((p) => !p.archived && p.id !== activeProjectId.value)
+      .sort((a, b) => Number(b.category === activeCat) - Number(a.category === activeCat))
+      .slice(0, 3);
     const glbUrls: string[] = [];
     for (const p of others) {
       let m = manifestCache.get(p.id) || null;
@@ -1402,7 +1410,7 @@ function scheduleIdleSiblingPrefetch() {
     if (glbUrls.length > 0 && activeRoute.value === "project") {
       stageRef.value?.prefetchGlbUrls(glbUrls);
     }
-  }, 900);
+  }, 2400);
 }
 
 function hydrateFromServerBoot(): boolean {

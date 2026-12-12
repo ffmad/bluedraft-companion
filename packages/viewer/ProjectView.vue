@@ -46,7 +46,16 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { decode } from "@bluedraft/project-runtime/blueprint.ts";
-const props = defineProps<{ model: string; thumbnail?: boolean }>();
+import {
+  createEditorialLightingRig,
+  createStudioLightTentEnv,
+  prepareShadowReceivers,
+  resolveLightingSpec,
+  toThreeToneMapping,
+  type EditorialLightingHandle,
+  type LightingSpec,
+} from "@bluedraft/viewer/stageLighting.ts";
+const props = defineProps<{ model: string; thumbnail?: boolean; lighting?: LightingSpec | null; units?: string }>();
 const emit=defineEmits<{thumbnail:[url:string]}>();
 const holder = ref<HTMLElement>(),
   error = ref(""),
@@ -59,6 +68,9 @@ const camera = new PerspectiveCamera(34, 1, 0.001, 1000),
 let renderer: WebGLRenderer | undefined,
   controls: OrbitControls | undefined,
   resize: ResizeObserver | undefined;
+let studioEnv: Texture | undefined;
+let defaultLights: Group | undefined;
+let editorialHandle: EditorialLightingHandle | undefined;
 let root: Group | undefined,
   serial = 0,
   extent = 1;
@@ -152,6 +164,7 @@ async function load(data: string) {
     });
     count.value = parts.length;
     paths.value = Array.from(nodes).sort();
+    applyPreviewLighting(root);
     inspect(scope.value, !initial);
     if(props.thumbnail) {
       draw();
@@ -161,17 +174,53 @@ async function load(data: string) {
     error.value = e.message;
   }
 }
+function applyPreviewLighting(modelRoot: Group) {
+  if (!renderer) return;
+  editorialHandle?.dispose();
+  editorialHandle = undefined;
+  const box = new Box3().setFromObject(modelRoot);
+  const sz = box.isEmpty() ? new Vector3() : box.getSize(new Vector3());
+  const maxDim = Math.max(sz.x, sz.y, sz.z);
+  const resolved = resolveLightingSpec(props.lighting, { maxDim });
+  const bpToWorld = props.units === "cm" ? 0.01 : props.units === "m" ? 1.0 : 0.001;
+  if (resolved.preset === "studio") {
+    if (defaultLights) defaultLights.visible = true;
+    renderer.toneMapping = toThreeToneMapping(resolved.tone_mapping);
+    renderer.toneMappingExposure = resolved.exposure;
+    renderer.shadowMap.enabled = false;
+    if (studioEnv) scene.environment = studioEnv;
+    scene.environmentIntensity = 0.95;
+    prepareShadowReceivers(modelRoot, false);
+  } else {
+    if (defaultLights) defaultLights.visible = false;
+    prepareShadowReceivers(modelRoot, resolved.sun.enabled);
+    editorialHandle = createEditorialLightingRig(scene, renderer, resolved, box, bpToWorld);
+  }
+}
 watch(spread, explode);
 watch(() => props.model, load);
+watch(() => props.lighting, () => {
+  if (root) {
+    applyPreviewLighting(root);
+    draw();
+  }
+});
 onMounted(() => {
   const el = holder.value!;
   try {
     renderer = new WebGLRenderer({ alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.toneMapping = toThreeToneMapping("agx");
+    renderer.toneMappingExposure = 1.08;
     el.appendChild(renderer.domElement);
-    const sun = new DirectionalLight(0xfff1d1, 2.2);
+    studioEnv = createStudioLightTentEnv(renderer);
+    scene.environment = studioEnv;
+    scene.environmentIntensity = 0.95;
+    defaultLights = new Group();
+    const sun = new DirectionalLight(0xfff1d1, 2.0);
     sun.position.set(3, 7, 4);
-    scene.add(sun, new HemisphereLight(0xddefff, 0x8498b8, 2.1));
+    defaultLights.add(sun, new HemisphereLight(0xddefff, 0x8498b8, 1.2));
+    scene.add(defaultLights);
     controls = new OrbitControls(camera, renderer.domElement);
     controls.addEventListener("change", draw);
     const size = () => {
@@ -193,6 +242,8 @@ onBeforeUnmount(() => {
   serial++;
   resize?.disconnect();
   controls?.dispose();
+  editorialHandle?.dispose();
+  studioEnv?.dispose();
   if (root) dispose(root);
   renderer?.dispose();
 });

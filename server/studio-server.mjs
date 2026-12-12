@@ -338,13 +338,15 @@ export function buildCatalogTree(projects, workspaces = []) {
 
 function glbTierRank(name) {
   const l = name.toLowerCase();
+  if (l.includes("_png.") || l.includes("_qa.")) return 5;
   if (l.includes("baked")) return 0;
   if (l.includes("animated")) return 1;
   if (l.includes("section")) return 2;
-  if (l.includes("assembled") || l.includes("raw")) return 3;
-  if (l.startsWith("sub/")) return 5;
-  if (l === "layout.glb") return 6;
-  return 4;
+  if (l.includes("raw")) return 5;
+  if (l.includes("assembled")) return 3;
+  if (l.startsWith("sub/")) return 6;
+  if (l === "layout.glb") return 7;
+  return 3;
 }
 
 function buildPipelineStatus({

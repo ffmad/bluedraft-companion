@@ -43,7 +43,12 @@
           </div>
           <div class="canvas">
             <template v-if="result?.model">
-              <ProjectView v-if="!drawing" :model="(showSnapshot && registrySnapshot) || result.model" />
+              <ProjectView
+                v-if="!drawing"
+                :model="(showSnapshot && registrySnapshot) || result.model"
+                :lighting="result?.blueprint?.lighting"
+                :units="result?.blueprint?.units"
+              />
               <img v-else :src="svgUrl" :alt="tr('Solved blueprint')" />
               <span class="pending" v-if="dirty || pkg?.revision !== report?.revision || busy"
                 >{{ tr('Earlier preview') }}</span

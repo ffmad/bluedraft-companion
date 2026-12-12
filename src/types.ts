@@ -1,5 +1,13 @@
 import type { BlueprintJoint, SimSpec } from "@bluedraft/simulation/types.ts";
+import type { LightingSpec } from "@bluedraft/viewer/stageLighting.ts";
 export * from "@bluedraft/simulation/types.ts";
+export type {
+  LightingSpec,
+  LightingSunSpec,
+  LightingEnvironmentSpec,
+  LightingPostSpec,
+  LightingPortalSpec,
+} from "@bluedraft/viewer/stageLighting.ts";
 
 export interface ProjectSummaryInfo {
   parts: number;
@@ -316,6 +324,7 @@ export interface SolvedBlueprint {
   joints: BlueprintJoint[];
   sequences?: BlueprintSequence[];
   sim?: SimSpec | null;
+  lighting?: LightingSpec | null;
   constraints: BlueprintConstraint[];
   mass_balance?: MassBalance;
   passed: boolean;

@@ -110,11 +110,16 @@ export function kitchen() {
     for (const z of [-1, 1])
       part("leg_" + (x + 1) + (z + 1), x * 654, 32, 345 + z * 265, 72, 708, 72, "#bb8753", oak);
   for (const z of [-1, 1]) part("rail_" + (z + 1), 0, 644, 345 + z * 265, 1236, 96, 32, "#b37a48", oak);
-  for (const [i, x] of [-470, 470].entries()) {
-    const z = 1080;
-    round("stool" + i, x, 480, z, 370, 40, "#a76b44", oak);
+  for (const [i, [x, z]] of [
+    [-460, 960],
+    [340, 1120],
+  ].entries()) {
+    round("stool" + i, x, 460, z, 380, 42, "#b57234", { ...oak, roughness: 0.48 });
     for (let j = 0; j < 4; j++)
-      round("stool" + i + "_" + j, x + (j % 2 ? 1 : -1) * 106, 32, z + (j < 2 ? 1 : -1) * 106, 28, 448, dark);
+      round("stool" + i + "_" + j, x + (j % 2 ? 1 : -1) * 108, 32, z + (j < 2 ? 1 : -1) * 108, 28, 428, "#181c1f", {
+        metal: 0.35,
+        roughness: 0.42,
+      });
   }
   items.push(
     { id: "machine", asset: "coffee", support: "tabletop", positionMm: [-160, 0], marginMm: 100 },

@@ -1,30 +1,31 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import {
+  createEditorialLightingRig,
+  prepareShadowReceivers,
+  resolveLightingSpec,
+} from "../../packages/viewer/stageLighting.ts";
 
 async function run() {
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-  renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMapping = T.AgXToneMapping;
+  renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
 
   document.body.prepend(renderer.domElement);
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(34, 1, 0.001, 1000);
-  const environment = new RoomEnvironment(),
-    pmrem = new T.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(environment, 0.045).texture;
-  scene.environmentIntensity = 0.53;
-  environment.dispose();
-  pmrem.dispose();
   const controls = new OrbitControls(camera, renderer.domElement);
   const raw = document.getElementById("model");
   const buf = Uint8Array.from(atob(raw.textContent), (ch) => ch.charCodeAt(0));
   raw.remove();
+  const lightingEl = document.getElementById("lighting");
+  const lightingSpec = lightingEl ? JSON.parse(lightingEl.textContent || "null") : null;
+  lightingEl?.remove();
   const manager = new T.LoadingManager();
   manager.setURLModifier((url) => {
     if (!url.startsWith("blob:")) throw Error("External assets disabled");
@@ -32,30 +33,15 @@ async function run() {
   });
   const { scene: root } = await new GLTFLoader(manager).parseAsync(buf.buffer, "");
   scene.add(root);
-  root.traverse((o) => {
-    if (o.isMesh) o.castShadow = o.receiveShadow = true;
-  });
   const assets = root.children.filter((n) => n.userData.bluedraft);
   const room = new T.Box3().setFromObject(root, true);
-  const span = room.getSize(new T.Vector3()).length();
+  const size = room.getSize(new T.Vector3());
+  const span = size.length();
   const center = room.getCenter(new T.Vector3());
-  const sun = new T.DirectionalLight(0xffe9c6, 3.0);
-  sun.target.position.copy(center);
-  sun.position.set(0.85, 0.93, 0.52).multiplyScalar(span).add(center);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, {
-    near: span * 0.2,
-    far: span * 3,
-    left: -span * 0.55,
-    right: span * 0.55,
-    top: span * 0.55,
-    bottom: -span * 0.55,
-  });
-  sun.shadow.normalBias = span * 0.00055;
-  sun.shadow.bias = -0.00013;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xfffdf5, 0xfde8d5, 0.5));
-  const floor = new T.Mesh(new T.PlaneGeometry(span * 8, span * 8), new T.ShadowMaterial({ opacity: 0.16 }));
+  const resolved = resolveLightingSpec(lightingSpec, { maxDim: Math.max(size.x, size.y, size.z), category: "scene" });
+  prepareShadowReceivers(root, resolved.sun.enabled);
+  createEditorialLightingRig(scene, renderer, resolved, room, 0.001);
+  const floor = new T.Mesh(new T.PlaneGeometry(span * 8, span * 8), new T.ShadowMaterial({ opacity: 0.14 }));
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(center.x, room.min.y - span * 0.001, center.z);
   floor.receiveShadow = true;

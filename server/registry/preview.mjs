@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 
 let bundle;
-export async function offlineViewer(project, model) {
+export async function offlineViewer(project, model, lighting = null) {
   // Only ship our bundled reader and the GLB. No CDN, remote tracking, or
   // executable content interpolated from the catalog. Project IDs are slugs.
   bundle ??= build({
@@ -16,6 +16,9 @@ export async function offlineViewer(project, model) {
   });
   const js = (await bundle).outputFiles[0].text;
   const title = project.replace(/[_-]/g, " ").replace(/^./, (c) => c.toUpperCase());
+  const lightingTag = lighting
+    ? `<script id="lighting" type="application/json">${JSON.stringify(lighting).replace(/<\/script/gi, "<\\/script")}</script>`
+    : "";
   return `<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src blob:;">
@@ -37,5 +40,5 @@ button:first-letter{text-transform:uppercase}button:hover{background:#e5eeeb}but
 @media(max-width:680px){header{left:17px;top:18px}aside{display:none}button{font-size:12px;padding:10px}nav{bottom:15px}}
 </style><body><header><div class="brand"><svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M11 1 21 6.5V17L11 23 1 17V6.5ZM1 6.5 11 12 21 6.5M11 12V23M6 4 16 9V14"/></svg>BlueDraft <small>Registry</small></div>
 <h1>${title}</h1><div id="source">Opening local scene…</div></header><aside>Drag to orbit · Scroll to zoom · Shift + drag to pan</aside>
-<nav aria-label="Camera views"></nav><script id="model" type="application/octet-stream">${model.toString("base64")}</script><script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
+<nav aria-label="Camera views"></nav><script id="model" type="application/octet-stream">${model.toString("base64")}</script>${lightingTag}<script>${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`;
 }

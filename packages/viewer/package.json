@@ -1,10 +1,11 @@
 {
   "name": "@bluedraft/viewer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "exports": {
     "./stageMeshes.ts": "./stageMeshes.ts",
     "./stageJoints.ts": "./stageJoints.ts",
+    "./stageLighting.ts": "./stageLighting.ts",
     "./ProjectView.vue": "./ProjectView.vue",
     "./opticalViewfinder.ts": "./opticalViewfinder.ts",
     "./explodeLayout.ts": "./explodeLayout.ts"
