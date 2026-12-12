@@ -81,12 +81,61 @@ async function verifyTokenRemote(studioUrl, token) {
   return data.user;
 }
 
+const MAX_FIRMWARE_BYTES = 512 * 1024;
+const MAX_FIRMWARE_FILES = 4;
+
+function normalizeFirmwareRelPath(raw) {
+  const rel = String(raw || "")
+    .trim()
+    .replace(/\\/g, "/")
+    .replace(/^\/+/, "");
+  if (!/^firmware\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(?:mjs|js)$/.test(rel)) return null;
+  if (rel.includes("..")) return null;
+  return rel;
+}
+
+function collectLocalFirmwareFiles(proj) {
+  if (!proj?.dir) return [];
+  let bp = proj.blueprint || null;
+  if (!bp) {
+    const bpPath = path.join(proj.dir, "blueprint.json");
+    if (fs.existsSync(bpPath)) {
+      try {
+        bp = JSON.parse(fs.readFileSync(bpPath, "utf8"));
+      } catch {}
+    }
+  }
+  const displays = Array.isArray(bp?.sim?.displays) ? bp.sim.displays : [];
+  if (!displays.length) return [];
+  const rootDir = path.resolve(proj.dir);
+  const seen = new Set();
+  const out = [];
+  for (const d of displays) {
+    if (out.length >= MAX_FIRMWARE_FILES) break;
+    const rel = normalizeFirmwareRelPath(d?.firmware);
+    if (!rel || seen.has(rel)) continue;
+    const full = path.resolve(rootDir, rel);
+    if (!full.startsWith(rootDir + path.sep)) continue;
+    try {
+      const st = fs.statSync(full);
+      if (!st.isFile() || st.size <= 0 || st.size > MAX_FIRMWARE_BYTES) continue;
+      const buf = fs.readFileSync(full);
+      if (buf.includes(0)) continue;
+      seen.add(rel);
+      out.push({ rel, full, buf, mtimeMs: st.mtimeMs });
+    } catch {}
+  }
+  return out;
+}
+
 function mimeForExt(filePath) {
   const ext = path.extname(filePath).toLowerCase();
   const map = {
     ".glb": "model/gltf-binary",
     ".json": "application/json",
     ".toml": "text/plain",
+    ".mjs": "text/plain; charset=utf-8",
+    ".js": "text/plain; charset=utf-8",
     ".svg": "image/svg+xml",
     ".webp": "image/webp",
     ".png": "image/png",
@@ -208,7 +257,8 @@ function summarizeLocalBundle(proj) {
   ].find((p) => fs.existsSync(p));
   const coverPath = pickLocalCoverFile(proj);
   const conceptPath = pickLocalConceptFile(proj);
-  const mtimes = [rawGlb, hasBlueprint ? bpPath : null, hasToml ? tomlPath : null, coverPath]
+  const firmwareFiles = collectLocalFirmwareFiles(proj);
+  const mtimes = [rawGlb, hasBlueprint ? bpPath : null, hasToml ? tomlPath : null, coverPath, ...firmwareFiles.map((f) => f.full)]
     .filter(Boolean)
     .map((p) => {
       try {
@@ -233,6 +283,7 @@ function summarizeLocalBundle(proj) {
     coverFile: coverPath ? path.basename(coverPath) : null,
     conceptFile: conceptPath && conceptPath !== coverPath ? path.basename(conceptPath) : null,
     diffsCount: Array.isArray(proj.diffs) ? proj.diffs.length : 0,
+    firmwareFiles: firmwareFiles.map((f) => f.rel),
     localUpdatedMs,
     localUpdatedAt: localUpdatedMs ? new Date(localUpdatedMs).toISOString() : null,
   };
@@ -755,9 +806,20 @@ export async function handleStudioBridgeRequest({
       }
       if (diffsMeta.length) fd.set("diffsMeta", JSON.stringify(diffsMeta));
 
+      // Attach declared display firmware modules (executed only inside Studio's opaque-origin sandbox)
+      const localFirmware = collectLocalFirmwareFiles(proj);
+      const firmwareMeta = [];
+      for (let i = 0; i < localFirmware.length; i++) {
+        const fw = localFirmware[i];
+        const field = `fw_${i}`;
+        fd.append(field, new Blob([fw.buf], { type: "text/plain; charset=utf-8" }), path.basename(fw.rel));
+        firmwareMeta.push({ field, path: fw.rel });
+      }
+      if (firmwareMeta.length) fd.set("firmwareMeta", JSON.stringify(firmwareMeta));
+
       const bp = proj.blueprint || null;
       const displays = bp?.sim?.displays || [];
-      const hasFirmware = displays.some((x) => Boolean(x.firmware));
+      const hasFirmware = displays.some((x) => Boolean(x.firmware)) || firmwareMeta.length > 0;
       const frontDiff = diffsMeta.find((x) => /front/i.test(x.id)) || diffsMeta[0];
       const stats = {
         parts: bp?.parts?.length ?? 0,
@@ -1009,6 +1071,22 @@ export async function handleStudioBridgeRequest({
           const ext = detectImageExt(coverBytes, ".png") || ".png";
           fs.writeFileSync(path.join(targetDir, `hero_front${ext}`), coverBytes);
         } catch {}
+      }
+
+      if (Array.isArray(proj.firmwareFiles) && proj.firmwareFiles.length > 0) {
+        for (const entry of proj.firmwareFiles.slice(0, MAX_FIRMWARE_FILES)) {
+          const rel = normalizeFirmwareRelPath(entry?.path);
+          const fwUrl = resolveSafeRelativeAssetUrl(studioUrl, entry?.url);
+          if (!rel || !fwUrl) continue;
+          const dest = path.resolve(targetDir, rel);
+          if (!dest.startsWith(targetDir + path.sep)) continue;
+          try {
+            const fwBytes = await downloadBoundedBytes(fwUrl, MAX_FIRMWARE_BYTES, headers);
+            if (fwBytes.includes(0)) continue;
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.writeFileSync(dest, fwBytes);
+          } catch {}
+        }
       }
 
       const meta = {

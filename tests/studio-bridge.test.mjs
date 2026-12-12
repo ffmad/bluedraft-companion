@@ -5,7 +5,12 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { handleStudioBridgeRequest } from "../server/studio-bridge.mjs";
+import {
+  clearStudioCredentials,
+  handleStudioBridgeRequest,
+  readStudioCredentials,
+  writeStudioCredentials,
+} from "../server/studio-bridge.mjs";
 
 function makeMinimalGlb() {
   const json = Buffer.from(JSON.stringify({ asset: { version: "2.0" }, buffers: [{ byteLength: 4 }] }));
@@ -384,4 +389,124 @@ test("Companion studio-bridge inspect and import enforce origin allowlist, permi
   const origin = JSON.parse(fs.readFileSync(path.join(liveDir, "oak-copy", "source_origin.json"), "utf8"));
   assert.equal(origin.slug, "oak-table");
   assert.equal(origin.handle, "ffmad");
+});
+
+test("Companion studio-bridge bundles declared firmware/*.mjs on publish and restores it on workspace import", async (t) => {
+  const prevCreds = readStudioCredentials();
+  t.after(() => {
+    if (prevCreds) writeStudioCredentials(prevCreds);
+    else clearStudioCredentials();
+  });
+
+  const fwCode = "export function init(){return {};}\nexport function render(){}\n";
+  let receivedPublishBody = "";
+  const glbBytes = makeMinimalGlb();
+  const liveDir = fs.mkdtempSync(path.join(os.tmpdir(), "bd-fw-live-"));
+  const tmpProjDir = fs.mkdtempSync(path.join(os.tmpdir(), "bd-fw-proj-"));
+  t.after(() => {
+    fs.rmSync(liveDir, { recursive: true, force: true });
+    fs.rmSync(tmpProjDir, { recursive: true, force: true });
+  });
+
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://127.0.0.1");
+    if (u.pathname === "/api/cli/publish/bundle" && req.method === "POST") {
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
+      req.on("end", () => {
+        receivedPublishBody = Buffer.concat(chunks).toString("latin1");
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(
+          JSON.stringify({
+            project: { slug: "fold-test", versions: [{ version_num: 1 }] },
+            shortUrl: "/p/fold-test",
+            vanityUrl: "/@ffmad/fold-test",
+            embedUrl: "/embed/fold-test",
+          })
+        );
+      });
+      return;
+    }
+    if (u.pathname === "/api/projects/fold-test") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          slug: "fold-test",
+          handle: "ffmad",
+          name: "Fold Test",
+          visibility: "public",
+          published: true,
+          allowDownload: true,
+          allowFork: true,
+          glbUrl: "/api/media/id1/model/v1",
+          firmwareFiles: [
+            { path: "firmware/fold_sp_os.mjs", url: "/api/media/id1/fw-0/v1" },
+            { path: "../escape.mjs", url: "/api/media/id1/fw-1/v1" },
+          ],
+          stats: { hasFirmware: true },
+        })
+      );
+      return;
+    }
+    if (u.pathname === "/api/media/id1/model/v1") {
+      res.writeHead(200, { "Content-Type": "model/gltf-binary" });
+      res.end(glbBytes);
+      return;
+    }
+    if (u.pathname === "/api/media/id1/fw-0/v1") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(fwCode);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const studioUrl = `http://127.0.0.1:${port}`;
+  t.after(() => server.close());
+
+  writeStudioCredentials({ studioUrl, token: "bd_tok_fw", handle: "ffmad", displayName: "Quentin" });
+
+  fs.mkdirSync(path.join(tmpProjDir, "firmware"), { recursive: true });
+  fs.writeFileSync(path.join(tmpProjDir, "baked.glb"), glbBytes);
+  fs.writeFileSync(path.join(tmpProjDir, "firmware", "fold_sp_os.mjs"), fwCode);
+  const bp = {
+    parts: [{ id: "lcd" }],
+    joints: [],
+    sim: { displays: [{ id: "lcd", firmware: "firmware/fold_sp_os.mjs" }, { id: "bad", firmware: "../outside.mjs" }] },
+  };
+  fs.writeFileSync(path.join(tmpProjDir, "blueprint.json"), JSON.stringify(bp));
+
+  const proj = {
+    id: "fold-test",
+    dir: tmpProjDir,
+    displayName: "Fold Test",
+    glbs: [{ name: "baked.glb", url: "/api/file/fold-test/baked.glb" }],
+    blueprint: bp,
+  };
+
+  const pub = await invokeBridge({
+    method: "POST",
+    url: "/api/studio/publish/fold-test",
+    projects: [proj],
+    body: JSON.stringify({ name: "Fold Test", slug: "fold-test", visibility: "public" }),
+  });
+  assert.equal(pub.statusCode, 200, pub.body);
+  assert.match(receivedPublishBody, /name="fw_0"; filename="fold_sp_os\.mjs"/);
+  assert.match(receivedPublishBody, /name="firmwareMeta"\r\n\r\n\[\{"field":"fw_0","path":"firmware\/fold_sp_os\.mjs"\}\]/);
+  assert.doesNotMatch(receivedPublishBody, /name="fw_1"/);
+  assert.doesNotMatch(receivedPublishBody, /filename="outside\.mjs"/);
+
+  const imp = await invokeBridge({
+    method: "POST",
+    url: "/api/studio/import",
+    liveDir,
+    body: JSON.stringify({ slug: "fold-test", studioUrl, mode: "workspace", folderName: "fold-imported" }),
+  });
+  assert.equal(imp.statusCode, 200, imp.body);
+  const restoredPath = path.join(liveDir, "fold-imported", "firmware", "fold_sp_os.mjs");
+  assert.equal(fs.existsSync(restoredPath), true);
+  assert.equal(fs.readFileSync(restoredPath, "utf8"), fwCode);
+  assert.equal(fs.existsSync(path.join(liveDir, "escape.mjs")), false);
 });
