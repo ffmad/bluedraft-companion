@@ -41,6 +41,17 @@
       </nav>
       <div class="app-actions">
         <span class="watch-state" :class="{online:sseConnected}" :title="lastReloadLabel"><i/>{{tr(sseConnected?'Live':'Offline')}}</span>
+        <button
+          v-if="updates?.hasUpdate"
+          type="button"
+          class="btn update-pill"
+          :title="updateActionTooltip"
+          @click="openUpdateModal(false)"
+        >
+          <i class="update-dot" aria-hidden="true" />
+          <StudioIcon name="update" :size="15" />
+          <span class="update-pill-label">{{ updateActionLabel }}</span>
+        </button>
         <Preferences :theme="theme" @toggle="toggleTheme"/>
         <button v-if="activeRoute!=='project'" class="icon-action" :class="{chosen:activeRoute==='system'}" :title="tr('Settings')" @click="navigateTo('system')">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4l1-2h4l1 2 2 1 2-.1 2.2 3.6-1 2V13l1 2.2-2.2 3.7-2-.1-2 1.1-1 2.1h-4l-1-2.1-2-1-2 .1-2.2-3.8 1-2.2v-2.5l-1-2L5 4.9 7 5z"/><circle cx="12" cy="12" r="3.6"/></svg>
@@ -71,6 +82,11 @@
             <button type="button" role="menuitem" tabindex="-1" @click="openCreation"><StudioIcon name="clock"/> {{ tr('Build history') }}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="autoFollowLive=!autoFollowLive"><StudioIcon name="bolt"/>{{tr(autoFollowLive?'Pause live updates':'Follow live builds')}}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="studioConnectOpen=true"><StudioIcon name="link"/>{{studioStatus.connected?'@'+studioStatus.handle:tr('Connect Studio')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="openUpdateModal(!updates)">
+              <StudioIcon name="update"/>
+              <span>{{ updates?.hasUpdate ? updateActionLabel : tr('Check for updates') }}</span>
+              <i v-if="updates?.hasUpdate" class="update-dot" aria-hidden="true" style="margin-left: auto;" />
+            </button>
             <span :title="lastReloadLabel">{{tr(sseConnected?'Connected':'Offline')}}</span>
           </DropdownMenu>
         </template>
@@ -108,9 +124,13 @@
     <main v-else-if="activeRoute === 'system'" class="studio-main studio-page-main">
       <SystemHubView :connected="studioStatus.connected" :handle="studioStatus.handle" @connect="studioConnectOpen=true"
         :doctor="doctor"
+        :updates="updates"
+        :checking-updates="checkingUpdates"
         :projects="library"
         :workspaces="workspaces"
         @refresh-doctor="fetchDoctor(true)"
+        @check-updates="fetchUpdates(true)"
+        @open-updates="openUpdateModal(false)"
         @open-project="openProjectRoute"
         @open-setup="setupModalOpen = true"
         @unlink-workspace="unlinkWorkspace"
@@ -189,8 +209,10 @@
         <div id="model-panel" v-show="inspectorTab==='details'"></div>
         <InspectorDrawer v-if="panelTool" v-show="inspectorTab!=='details'" ref="inspectorRef"
           mode="model" :tab="panelTool" @set-tab="openTool" :note-id="contextNote"
-          :project="activeProject" :workspaces="workspaces" :doctor="doctor" :selected-part-id="selectedPartId"
-          @refresh-doctor="fetchDoctor(true)" @open-model="returnFromBrain" />
+          :project="activeProject" :workspaces="workspaces" :doctor="doctor"
+          :updates="updates" :checking-updates="checkingUpdates" :selected-part-id="selectedPartId"
+          @refresh-doctor="fetchDoctor(true)" @check-updates="fetchUpdates(true)"
+          @open-updates="openUpdateModal(false)" @open-model="returnFromBrain" />
       </InspectorDock>
 
       <!-- Slide-Over Left Drawer (Focused Assembly Parts + Compact Quick Switcher) -->
@@ -287,6 +309,14 @@
       @close="studioPublishOpen = false"
       @open-connect="studioPublishOpen = false; studioConnectOpen = true"
       @published="refreshStudioRemoteStatus()"
+    />
+
+    <UpdateModal
+      :open="updateModalOpen"
+      :updates="updates"
+      :checking="checkingUpdates"
+      @close="updateModalOpen = false"
+      @refresh="fetchUpdates(true)"
     />
   </div>
 </template>
@@ -443,6 +473,7 @@ const SystemHubView = defineAsyncComponent(() => import("./components/SystemHubV
 const MediaLightbox = defineAsyncComponent(() => import("./components/MediaLightbox.vue"));
 const StudioConnectModal = defineAsyncComponent(() => import("./components/StudioConnectModal.vue"));
 const StudioPublishModal = defineAsyncComponent(() => import("./components/StudioPublishModal.vue"));
+const UpdateModal = defineAsyncComponent(() => import("./components/UpdateModal.vue"));
 import type { LightboxItem } from "./components/MediaLightbox.vue";
 import type { StudioStatus } from "./components/StudioConnectModal.vue";
 
@@ -455,6 +486,7 @@ import type {
   ProjectSummary,
   SetupWorkspaceResponse,
   StudioRoute,
+  UpdateCheckReport,
   WorkspaceEntry,
 } from "./types";
 
@@ -502,6 +534,23 @@ const autoFollowLive = ref(
 const liveNotice = ref("");
 const switchingProjectLabel = ref("");
 const doctor = ref<DoctorReport | null>(null);
+const updates = ref<UpdateCheckReport | null>(null);
+const checkingUpdates = ref(false);
+const updateModalOpen = ref(false);
+
+const updateActionLabel = computed(() => {
+  const n = updates.value?.updateCount || 0;
+  return n > 1 ? tr("{count} updates", { count: n }) : tr("Update available");
+});
+
+const updateActionTooltip = computed(() => {
+  if (!updates.value?.hasUpdate) return tr("Check for updates");
+  const names = updates.value.components
+    .filter((c) => c.status === "update-available" || c.status === "rebuild-needed")
+    .map((c) => c.name)
+    .join(", ");
+  return names ? `${names} — ${tr("Ask your AI to update")}` : tr("Update available");
+});
 
 const setupModalOpen = ref(false);
 const newAssetModalOpen = ref(false);
@@ -1232,6 +1281,26 @@ async function fetchDoctor(force = false) {
   if (res.ok) doctor.value = await res.json();
 }
 
+async function fetchUpdates(force = false) {
+  if (checkingUpdates.value && !force) return;
+  checkingUpdates.value = true;
+  try {
+    const res = await fetch(force ? "/api/updates?refresh=1" : "/api/updates");
+    if (res.ok) updates.value = await res.json();
+  } catch {
+    // non-fatal when server is unreachable
+  } finally {
+    checkingUpdates.value = false;
+  }
+}
+
+function openUpdateModal(forceRefresh = false) {
+  updateModalOpen.value = true;
+  if (forceRefresh || !updates.value) {
+    void fetchUpdates(forceRefresh);
+  }
+}
+
 function togglePart(partId: string) {
   const next = new Set(hiddenParts.value);
   if (next.has(partId)) next.delete(partId);
@@ -1575,6 +1644,7 @@ onMounted(() => {
     });
   }
   setTimeout(() => fetchDoctor(false), 600);
+  setTimeout(() => void fetchUpdates(false), 900);
   void fetchStudioStatus(true);
 });
 

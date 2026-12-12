@@ -603,6 +603,43 @@
 
       <!-- TAB 6: ECOSYSTEM DOCTOR & PUBLISH EXPORT -->
       <template v-else-if="activeTab === 'doctor'">
+        <!-- Software Updates Card -->
+        <div class="list-card" :style="updates?.hasUpdate ? { borderColor: 'rgba(245, 158, 11, 0.48)' } : undefined" style="margin-bottom: 12px;">
+          <div class="list-card-head">
+            <span style="display: inline-flex; align-items: center; gap: 6px;">
+              <i v-if="updates?.hasUpdate" class="update-dot" aria-hidden="true" />
+              <StudioIcon v-else name="update" :size="14" style="color: var(--cyan);" />
+              <span>{{ tr('Software updates') }}</span>
+            </span>
+            <span class="pill" :class="updates?.hasUpdate ? 'warn' : updates && !updates.offline ? 'pass' : ''">
+              {{ checkingUpdates ? tr('Checking…') : updates?.hasUpdate ? tr('Update available') : updates?.offline ? tr('Offline') : updates ? tr('Up to date') : '—' }}
+            </span>
+          </div>
+          <div v-if="updates?.components?.length" class="list-card-detail" style="margin-top: 5px; font-family: var(--font-mono); font-size: 10.5px; display: flex; flex-direction: column; gap: 2px;">
+            <div v-for="c in updates.components" :key="c.id" style="display: flex; justify-content: space-between; gap: 8px;">
+              <span style="color: var(--text-main);">{{ c.name }}</span>
+              <span :style="{ color: c.status === 'update-available' || c.status === 'rebuild-needed' ? 'var(--amber)' : 'var(--text-dim)' }">
+                {{ c.installedVersion ? 'v' + c.installedVersion : '—' }}
+                <template v-if="c.status === 'update-available' && (c.latestVersion || c.latestShortSha)">
+                  → {{ c.latestVersion ? 'v' + c.latestVersion : '' }} {{ c.latestShortSha || '' }}
+                </template>
+                <template v-else-if="c.installedShortSha"> · {{ c.installedShortSha }}</template>
+              </span>
+            </div>
+          </div>
+          <div class="panel-toolbar wrap" style="margin-top: 8px; margin-bottom: 0;">
+            <button v-if="updates?.hasUpdate" class="btn primary ctrl-sm" style="flex: 1;" @click="$emit('open-updates')">
+              <StudioIcon name="sparkles" :size="12" /> {{ tr('Ask your AI to update') }}
+            </button>
+            <button class="btn ctrl-sm" :style="{ flex: updates?.hasUpdate ? '0 0 auto' : '1' }" :disabled="checkingUpdates" @click="$emit('check-updates')">
+              <StudioIcon name="refresh" :size="12" /> {{ tr('Check now') }}
+            </button>
+            <button v-if="!updates?.hasUpdate && updates" class="btn ctrl-sm" @click="$emit('open-updates')">
+              {{ tr('Details') }}
+            </button>
+          </div>
+        </div>
+
         <div v-if="project" class="list-card" style="margin-bottom: 12px;">
           <div class="list-card-head">
             <span style="display: inline-flex; align-items: center; gap: 6px;">
@@ -735,7 +772,7 @@ function viewLabel(label: string) {
 
 const BrainPanel = defineAsyncComponent(() => import("./BrainPanel.vue"));
 const ElectronicsPanel = defineAsyncComponent(() => import("./ElectronicsPanel.vue"));
-import type { DoctorReport, InspectorTab, ProjectManifest, WorkspaceEntry } from "../types";
+import type { DoctorReport, InspectorTab, ProjectManifest, UpdateCheckReport, WorkspaceEntry } from "../types";
 
 const props = defineProps<{
   noteId?:string;
@@ -744,6 +781,8 @@ const props = defineProps<{
   project: ProjectManifest | null;
   workspaces: WorkspaceEntry[];
   doctor: DoctorReport | null;
+  updates?: UpdateCheckReport | null;
+  checkingUpdates?: boolean;
   selectedPartId: string | null;
 }>();
 
@@ -757,6 +796,8 @@ const emit = defineEmits<{
   (e: "toggle-review", id: string): void;
   (e: "delete-review", id: string): void;
   (e: "refresh-doctor"): void;
+  (e: "check-updates"): void;
+  (e: "open-updates"): void;
   (
     e: "open-lightbox",
     payload: {

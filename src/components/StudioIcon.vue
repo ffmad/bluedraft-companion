@@ -175,6 +175,11 @@
     <template v-else-if="name === 'arrow-up'">
       <path d="m18 15-6-6-6 6" />
     </template>
+    <template v-else-if="name === 'update'">
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="m8.5 11.5 3.5-3.5 3.5 3.5" />
+      <path d="M12 8v8" />
+    </template>
     <template v-else-if="name === 'arrow-down'">
       <path d="m6 9 6 6 6-6" />
     </template>

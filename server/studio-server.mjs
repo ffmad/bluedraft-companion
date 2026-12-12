@@ -12,6 +12,7 @@ import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { runDoctor } from "./doctor.mjs";
+import { checkForUpdates } from "./updates.mjs";
 import { DesignBrain, DEFAULT_BRAIN_DIR, slugify } from "./brain.mjs";
 import { handleStudioBridgeRequest } from "./studio-bridge.mjs";
 
@@ -1745,6 +1746,17 @@ export function createStudioServer(options = {}) {
     if (pathname === "/api/doctor") {
       const force = urlObj.searchParams.get("refresh") === "1";
       sendJson(req, res, 200, runDoctor(force));
+      return;
+    }
+
+    if (pathname === "/api/updates") {
+      const force = urlObj.searchParams.get("refresh") === "1";
+      try {
+        const report = await checkForUpdates({ force });
+        sendJson(req, res, 200, report);
+      } catch (err) {
+        sendJson(req, res, 500, { error: String(err) });
+      }
       return;
     }
 

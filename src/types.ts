@@ -586,6 +586,51 @@ export interface DoctorReport {
   tools: DoctorTool[];
 }
 
+export type UpdateComponentStatus =
+  | "up-to-date"
+  | "update-available"
+  | "rebuild-needed"
+  | "not-installed"
+  | "offline";
+
+export interface UpdateComponentInfo {
+  id: string;
+  name: string;
+  role: string;
+  repoUrl: string;
+  installed: boolean;
+  compatible: boolean;
+  compatMessage: string | null;
+  installedVersion: string | null;
+  installedSha: string | null;
+  installedShortSha: string | null;
+  branch: string | null;
+  repoDir: string | null;
+  binaryPath: string | null;
+  latestVersion: string | null;
+  latestSha: string | null;
+  latestShortSha: string | null;
+  latestCommitTitle: string | null;
+  latestCommitDate: string | null;
+  compareUrl: string | null;
+  localAhead: boolean;
+  rebuildNeeded: boolean;
+  status: UpdateComponentStatus;
+  reason: string | null;
+  error: string | null;
+}
+
+export interface UpdateCheckReport {
+  checkedAt: string;
+  cached: boolean;
+  offline: boolean;
+  hasUpdate: boolean;
+  updateCount: number;
+  components: UpdateComponentInfo[];
+  aiPrompt: string;
+  shellCommands: string;
+}
+
 export interface BrainEdge {
   rel: string;
   target: string;

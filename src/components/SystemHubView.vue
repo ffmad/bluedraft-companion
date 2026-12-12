@@ -20,6 +20,45 @@
         </div>
       </section>
 
+      <!-- Software Updates Status Strip -->
+      <section class="sys-section">
+        <div class="upd-strip" :class="{ outdated: updates?.hasUpdate }">
+          <div class="upd-strip-left">
+            <div class="upd-strip-title">
+              <i v-if="updates?.hasUpdate" class="update-dot" aria-hidden="true" />
+              <StudioIcon v-else :name="updates?.offline ? 'alert' : 'check-circle'" :size="15" :style="{ color: updates?.offline ? 'var(--text-dim)' : 'var(--green)' }" />
+              <span>
+                <template v-if="checkingUpdates && !updates">{{ tr('Checking GitHub for updates…') }}</template>
+                <template v-else-if="updates?.hasUpdate">
+                  {{ updates.updateCount > 1 ? tr('{count} updates available', { count: updates.updateCount }) : tr('Update available') }}
+                </template>
+                <template v-else-if="updates?.offline">{{ tr('Offline') }}</template>
+                <template v-else>{{ tr('Up to date') }}</template>
+              </span>
+            </div>
+            <div v-if="updates?.components?.length" class="upd-strip-meta">
+              <span v-for="c in updates.components" :key="c.id">
+                {{ c.name }}: {{ c.installedVersion ? 'v' + c.installedVersion : '—' }}<template v-if="c.installedShortSha"> ({{ c.installedShortSha }})</template>
+                <template v-if="c.status === 'update-available' && (c.latestVersion || c.latestShortSha)">
+                  → <strong style="color: var(--amber);">{{ c.latestVersion ? 'v' + c.latestVersion : '' }}<template v-if="c.latestShortSha"> {{ c.latestShortSha }}</template></strong>
+                </template>
+              </span>
+            </div>
+          </div>
+          <div class="upd-strip-actions">
+            <button v-if="updates?.hasUpdate" class="btn primary ctrl-sm" @click="$emit('open-updates')">
+              <StudioIcon name="sparkles" :size="13" /> {{ tr('Ask your AI to update') }}
+            </button>
+            <button class="btn ctrl-sm" @click="$emit('open-updates')">
+              {{ tr('Details') }}
+            </button>
+            <button class="btn ctrl-sm" :disabled="checkingUpdates" @click="$emit('check-updates')">
+              <StudioIcon name="refresh" :size="13" /> {{ tr('Check now') }}
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Ecosystem Doctor Grid -->
       <section class="sys-section">
         <div class="sys-section-head">
@@ -198,11 +237,13 @@
 import { tr } from "../i18n";
 import StudioIcon from "./StudioIcon.vue";
 import { humanizeLabel } from "../utils/format";
-import type { DoctorReport, ProjectSummary, WorkspaceEntry } from "../types";
+import type { DoctorReport, ProjectSummary, UpdateCheckReport, WorkspaceEntry } from "../types";
 
 defineProps<{
   connected:boolean; handle?: string;
   doctor: DoctorReport | null;
+  updates?: UpdateCheckReport | null;
+  checkingUpdates?: boolean;
   projects: ProjectSummary[];
   workspaces: WorkspaceEntry[];
 }>();
@@ -210,6 +251,8 @@ defineProps<{
 defineEmits<{
   (e:"connect"):void;
   (e: "refresh-doctor"): void;
+  (e: "check-updates"): void;
+  (e: "open-updates"): void;
   (e: "open-project", id: string): void;
   (e: "open-setup"): void;
   (e: "unlink-workspace", slug: string): void;

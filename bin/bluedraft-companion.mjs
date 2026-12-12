@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseIteration } from "../src/utils/iterations.ts";
 import { bake } from "../server/baker.mjs";
 import { runDoctor } from "../server/doctor.mjs";
+import { checkForUpdates } from "../server/updates.mjs";
 import { createStudioServer, discoverProjects, writeLiveStageFile } from "../server/studio-server.mjs";
 import { DesignBrain, DEFAULT_BRAIN_DIR } from "../server/brain.mjs";
 import { renderProjectScreens } from "../server/render-screens.mjs";
@@ -27,6 +28,8 @@ USAGE:
       Search Studio Explore and assemble portable scenes through six stdio MCP tools.
   bluedraft-companion doctor [--json]
       Audit bluedraft + sculta + jolteon + caulker + hullyeah + bonedry + gltf_validator + BlueDraft Baker (Rust).
+  bluedraft-companion check-updates [--refresh] [--json]
+      Check GitHub for newer releases or commits on BlueDraft Core, Companion, and Baker.
   bluedraft-companion bake --in <raw.glb> --config <bake.json> --out <out.glb> [--res 2048] [--no-webp]
       Run BlueDraft Baker with these options.
   bluedraft-companion brain <subcommand>
@@ -96,6 +99,33 @@ if (cmd === "doctor") {
     }
   }
   process.exit(rep.ready ? 0 : 1);
+}
+
+if (cmd === "check-updates") {
+  const rep = await checkForUpdates({ force: args.includes("--refresh") });
+  if (args.includes("--json")) {
+    console.log(JSON.stringify(rep, null, 2));
+  } else {
+    console.log(`BlueDraft Update Check (${rep.checkedAt}${rep.cached ? ", cached" : ""})`);
+    console.log(
+      rep.offline
+        ? "Status: OFFLINE (could not reach GitHub)\n"
+        : rep.hasUpdate
+          ? `Status: ${rep.updateCount} UPDATE(S) AVAILABLE\n`
+          : "Status: ALL UP TO DATE\n"
+    );
+    for (const c of rep.components) {
+      const icon = c.status === "up-to-date" ? "✓" : c.status === "offline" ? "○" : "↑";
+      const cur = c.installedVersion ? `v${c.installedVersion}${c.installedShortSha ? " @" + c.installedShortSha : ""}` : "not installed";
+      const lat = c.latestVersion ? `v${c.latestVersion}${c.latestShortSha ? " @" + c.latestShortSha : ""}` : c.latestShortSha ? "@" + c.latestShortSha : "unknown";
+      console.log(`  ${icon} ${c.name.padEnd(22)} ${cur.padEnd(20)} → ${lat.padEnd(20)} [${c.status}]`);
+      if (c.reason && c.status !== "up-to-date") console.log(`      ${c.reason}`);
+    }
+    if (rep.hasUpdate) {
+      console.log("\nPrompt for your AI agent:\n" + rep.aiPrompt);
+    }
+  }
+  process.exit(0);
 }
 
 if (cmd === "bake") {
