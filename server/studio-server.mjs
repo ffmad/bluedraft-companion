@@ -2370,6 +2370,12 @@ export function createStudioServer(options = {}) {
         pathname,
         urlObj,
         projects,
+        liveDir: effectiveLiveDir,
+        scenesDir,
+        reloadProjects: () => {
+          projects = loadProjects();
+          return projects;
+        },
         readBody,
         sendJson,
         broadcast,

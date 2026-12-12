@@ -58,6 +58,9 @@ function invokeBridge(opts) {
       pathname: urlObj.pathname,
       urlObj,
       projects: opts.projects || [],
+      liveDir: opts.liveDir,
+      scenesDir: opts.scenesDir,
+      reloadProjects: opts.reloadProjects,
       readBody: async () => opts.body || "",
       sendJson: (_req, r, code, obj) => {
         r.writeHead(code, { "Content-Type": "application/json" });
@@ -253,4 +256,132 @@ test("Companion studio-bridge normalizes loopback hosts and completes PKCE conne
   assert.match(receivedPublishBody, /name="cover"; filename="hero\.jpg"/);
   assert.match(receivedPublishBody, /name="concept"; filename="concept\.jpg"/);
   assert.match(receivedPublishBody, /name="diff_front"; filename="front\.png"/);
+});
+
+test("Companion studio-bridge inspect and import enforce origin allowlist, permissions, and safe workspace download", async (t) => {
+  const glbBytes = makeMinimalGlb();
+  const coverBytes = makeFakePng();
+  const liveDir = fs.mkdtempSync(path.join(os.tmpdir(), "bd-import-live-"));
+  const scenesDir = fs.mkdtempSync(path.join(os.tmpdir(), "bd-import-scenes-"));
+
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://127.0.0.1");
+    if (u.pathname === "/api/projects/oak-table") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          slug: "oak-table",
+          handle: "ffmad",
+          authorName: "Quentin",
+          name: "Oak Table",
+          tagline: "Solid oak dining table",
+          visibility: "public",
+          published: true,
+          allowDownload: true,
+          allowFork: true,
+          glbUrl: "/projects/oak-table/model.glb",
+          glbSizeKb: 12,
+          blueprintUrl: "/projects/oak-table/blueprint.json",
+          inlineToml: '[meta]\nname = "oak-table"\n',
+          coverUrl: "/projects/oak-table/cover.png",
+          stats: { parts: 11, joints: 0, envelopeMm: "1920 × 750 × 900 mm" },
+        })
+      );
+      return;
+    }
+    if (u.pathname === "/api/projects/view-only-item") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(
+        JSON.stringify({
+          slug: "view-only-item",
+          handle: "ffmad",
+          name: "View Only",
+          visibility: "public",
+          published: true,
+          allowDownload: true,
+          allowFork: false,
+          glbUrl: "/projects/oak-table/model.glb",
+          stats: {},
+        })
+      );
+      return;
+    }
+    if (u.pathname === "/projects/oak-table/model.glb") {
+      res.writeHead(200, { "Content-Type": "model/gltf-binary" });
+      res.end(glbBytes);
+      return;
+    }
+    if (u.pathname === "/projects/oak-table/blueprint.json") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ name: "oak-table", parts: [] }));
+      return;
+    }
+    if (u.pathname === "/projects/oak-table/cover.png") {
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.end(coverBytes);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address();
+  const studioUrl = `http://127.0.0.1:${port}`;
+  t.after(() => {
+    server.close();
+    fs.rmSync(liveDir, { recursive: true, force: true });
+    fs.rmSync(scenesDir, { recursive: true, force: true });
+  });
+
+  // 1. Reject untrusted third-party origin (SSRF guard)
+  const blocked = await invokeBridge({
+    method: "GET",
+    url: "/api/studio/inspect?slug=oak-table&studio=https://evil.example.com",
+    liveDir,
+    scenesDir,
+  });
+  assert.equal(blocked.statusCode, 400);
+  assert.match(blocked.body, /not allowlisted/i);
+
+  // 2. Inspect valid project on loopback Studio
+  const inspected = await invokeBridge({
+    method: "GET",
+    url: `/api/studio/inspect?slug=oak-table&studio=${encodeURIComponent(studioUrl)}`,
+    liveDir,
+    scenesDir,
+  });
+  assert.equal(inspected.statusCode, 200, inspected.body);
+  const info = JSON.parse(inspected.body);
+  assert.equal(info.reusable, true);
+  assert.equal(info.suggestedFolder, "oak-table");
+  assert.match(info.aiPrompt, /studio_inspect/);
+
+  // 3. Enforce allowFork permission on POST /api/studio/import
+  const forbidden = await invokeBridge({
+    method: "POST",
+    url: "/api/studio/import",
+    liveDir,
+    scenesDir,
+    body: JSON.stringify({ slug: "view-only-item", studioUrl, mode: "workspace" }),
+  });
+  assert.equal(forbidden.statusCode, 403);
+
+  // 4. Explicit workspace import writes GLB, blueprint, TOML, cover, and source_origin.json
+  const imported = await invokeBridge({
+    method: "POST",
+    url: "/api/studio/import",
+    liveDir,
+    scenesDir,
+    body: JSON.stringify({ slug: "oak-table", studioUrl, mode: "workspace", folderName: "oak-copy" }),
+  });
+  assert.equal(imported.statusCode, 200, imported.body);
+  const imp = JSON.parse(imported.body);
+  assert.equal(imp.folder, "oak-copy");
+  assert.equal(fs.existsSync(path.join(liveDir, "oak-copy", "baked.glb")), true);
+  assert.equal(fs.existsSync(path.join(liveDir, "oak-copy", "blueprint.json")), true);
+  assert.equal(fs.existsSync(path.join(liveDir, "oak-copy", "oak_copy.bp.toml")), true);
+  assert.equal(fs.existsSync(path.join(liveDir, "oak-copy", "hero_front.png")), true);
+  const origin = JSON.parse(fs.readFileSync(path.join(liveDir, "oak-copy", "source_origin.json"), "utf8"));
+  assert.equal(origin.slug, "oak-table");
+  assert.equal(origin.handle, "ffmad");
 });

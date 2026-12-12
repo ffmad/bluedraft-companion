@@ -5795,5 +5795,148 @@
     "ja": "コマンドをコピー",
     "ko": "명령어 복사",
     "zh-Hant": "複製指令"
+  },
+  "Import from Studio": {
+    "fr": "Importer depuis Studio",
+    "de": "Aus Studio importieren",
+    "es": "Importar desde Studio",
+    "it": "Importa da Studio",
+    "pt-BR": "Importar do Studio",
+    "zh-Hans": "从 Studio 导入",
+    "ja": "Studio からインポート",
+    "ko": "Studio에서 가져오기",
+    "zh-Hant": "從 Studio 匯入"
+  },
+  "Inspecting Studio project…": {
+    "fr": "Inspection du projet Studio…",
+    "de": "Studio-Projekt wird geprüft…",
+    "es": "Inspeccionando proyecto de Studio…",
+    "it": "Ispezione del progetto Studio…",
+    "pt-BR": "Inspecionando projeto do Studio…",
+    "zh-Hans": "正在检查 Studio 项目…",
+    "ja": "Studio プロジェクトを確認中…",
+    "ko": "Studio 프로젝트 확인 중…",
+    "zh-Hant": "正在檢查 Studio 專案…"
+  },
+  "Could not load Studio project": {
+    "fr": "Impossible de charger le projet Studio",
+    "de": "Studio-Projekt konnte nicht geladen werden",
+    "es": "No se pudo cargar el proyecto de Studio",
+    "it": "Impossibile caricare il progetto Studio",
+    "pt-BR": "Não foi possível carregar o projeto do Studio",
+    "zh-Hans": "无法加载 Studio 项目",
+    "ja": "Studio プロジェクトを読み込めませんでした",
+    "ko": "Studio 프로젝트를 불러올 수 없습니다",
+    "zh-Hant": "無法載入 Studio 專案"
+  },
+  "This project does not allow importing or remixing.": {
+    "fr": "Ce projet n'autorise pas l'importation ni le remix.",
+    "de": "Dieses Projekt erlaubt weder Import noch Remix.",
+    "es": "Este proyecto no permite importar ni remezclar.",
+    "it": "Questo progetto non consente importazione o remix.",
+    "pt-BR": "Este projeto não permite importação ou remix.",
+    "zh-Hans": "此项目不允许导入或改编。",
+    "ja": "このプロジェクトはインポートまたはリミックスを許可していません。",
+    "ko": "이 프로젝트는 가져오기 또는 리믹스를 허용하지 않습니다.",
+    "zh-Hant": "此專案不允許匯入或改編。"
+  },
+  "Open as local project": {
+    "fr": "Ouvrir comme projet local",
+    "de": "Als lokales Projekt öffnen",
+    "es": "Abrir como proyecto local",
+    "it": "Apri come progetto locale",
+    "pt-BR": "Abrir como projeto local",
+    "zh-Hans": "作为本地项目打开",
+    "ja": "ローカルプロジェクトとして開く",
+    "ko": "로컬 프로젝트로 열기",
+    "zh-Hant": "作為本地專案開啟"
+  },
+  "Downloads GLB, blueprint and source into your local Companion workspace to inspect or edit.": {
+    "fr": "Télécharge le GLB, le plan et la source dans votre espace Companion local pour inspecter ou modifier.",
+    "de": "Lädt GLB, Bauplan und Quelldateien zum Prüfen oder Bearbeiten in Ihren lokalen Companion-Workspace.",
+    "es": "Descarga GLB, plano y código fuente en tu espacio local de Companion para inspeccionar o editar.",
+    "it": "Scarica GLB, progetto e sorgente nel workspace locale di Companion per ispezionare o modificare.",
+    "pt-BR": "Baixa GLB, planta e código-fonte para seu espaço local do Companion para inspecionar ou editar.",
+    "zh-Hans": "将 GLB、蓝图和源文件下载到本地 Companion 工作区以检查或编辑。",
+    "ja": "GLB、設計図、ソースをローカルの Companion ワークスペースにダウンロードして確認・編集します。",
+    "ko": "GLB, 청사진 및 소스를 로컬 Companion 작업 공간으로 다운로드해 검사하거나 편집합니다.",
+    "zh-Hant": "將 GLB、藍圖與原始檔下載到本地 Companion 工作區以檢視或編輯。"
+  },
+  "Pin into a local scene": {
+    "fr": "Épingler dans une scène locale",
+    "de": "In lokaler Szene anheften",
+    "es": "Fijar en una escena local",
+    "it": "Fissa in una scena locale",
+    "pt-BR": "Fixar em uma cena local",
+    "zh-Hans": "固定到本地场景",
+    "ja": "ローカルシーンに固定",
+    "ko": "로컬 씬에 고정",
+    "zh-Hant": "釘選到本地場景"
+  },
+  "Content-pins the immutable GLB into a portable .bdproject scene via BlueDraft Registry.": {
+    "fr": "Épingle le GLB immuable par empreinte dans une scène .bdproject portable via le registre BlueDraft.",
+    "de": "Heftet die unveränderliche GLB per Hash über die BlueDraft-Registry in einer portablen .bdproject-Szene an.",
+    "es": "Fija el GLB inmutable por hash en una escena .bdproject portátil mediante BlueDraft Registry.",
+    "it": "Fissa il GLB immutabile per hash in una scena .bdproject portatile tramite BlueDraft Registry.",
+    "pt-BR": "Fixa o GLB imutável por hash em uma cena .bdproject portátil via BlueDraft Registry.",
+    "zh-Hans": "通过 BlueDraft Registry 将不可变 GLB 按哈希固定到便携 .bdproject 场景中。",
+    "ja": "BlueDraft Registry 経由で不変 GLB をポータブル .bdproject シーンにピン留めします。",
+    "ko": "BlueDraft Registry를 통해 불변 GLB를 포터블 .bdproject 씬에 고정합니다.",
+    "zh-Hant": "透過 BlueDraft Registry 將不可變 GLB 釘選到可攜 .bdproject 場景中。"
+  },
+  "Local folder": {
+    "fr": "Dossier local",
+    "de": "Lokaler Ordner",
+    "es": "Carpeta local",
+    "it": "Cartella locale",
+    "pt-BR": "Pasta local",
+    "zh-Hans": "本地文件夹",
+    "ja": "ローカルフォルダ",
+    "ko": "로컬 폴더",
+    "zh-Hant": "本地資料夾"
+  },
+  "Scene ID (.bdproject)": {
+    "fr": "ID de scène (.bdproject)",
+    "de": "Szenen-ID (.bdproject)",
+    "es": "ID de escena (.bdproject)",
+    "it": "ID scena (.bdproject)",
+    "pt-BR": "ID da cena (.bdproject)",
+    "zh-Hans": "场景 ID (.bdproject)",
+    "ja": "シーン ID (.bdproject)",
+    "ko": "씬 ID (.bdproject)",
+    "zh-Hant": "場景 ID (.bdproject)"
+  },
+  "Importing…": {
+    "fr": "Importation…",
+    "de": "Importiere…",
+    "es": "Importando…",
+    "it": "Importazione…",
+    "pt-BR": "Importando…",
+    "zh-Hans": "正在导入…",
+    "ja": "インポート中…",
+    "ko": "가져오는 중…",
+    "zh-Hant": "正在匯入…"
+  },
+  "Pin to scene": {
+    "fr": "Épingler dans la scène",
+    "de": "An Szene anheften",
+    "es": "Fijar en la escena",
+    "it": "Fissa nella scena",
+    "pt-BR": "Fixar na cena",
+    "zh-Hans": "固定到场景",
+    "ja": "シーンに固定",
+    "ko": "씬에 고정",
+    "zh-Hant": "釘選到場景"
+  },
+  "Import & open": {
+    "fr": "Importer et ouvrir",
+    "de": "Importieren & öffnen",
+    "es": "Importar y abrir",
+    "it": "Importa e apri",
+    "pt-BR": "Importar e abrir",
+    "zh-Hans": "导入并打开",
+    "ja": "インポートして開く",
+    "ko": "가져오기 및 열기",
+    "zh-Hant": "匯入並開啟"
   }
 }

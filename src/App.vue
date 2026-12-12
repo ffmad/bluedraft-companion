@@ -318,6 +318,15 @@
       @close="updateModalOpen = false"
       @refresh="fetchUpdates(true)"
     />
+
+    <StudioImportModal
+      :open="studioImportOpen"
+      :slug="studioImportSlug"
+      :studio-url="studioImportUrl"
+      @close="closeStudioImportModal"
+      @imported-workspace="onStudioImportedWorkspace"
+      @imported-scene="onStudioImportedScene"
+    />
   </div>
 </template>
 
@@ -474,6 +483,7 @@ const MediaLightbox = defineAsyncComponent(() => import("./components/MediaLight
 const StudioConnectModal = defineAsyncComponent(() => import("./components/StudioConnectModal.vue"));
 const StudioPublishModal = defineAsyncComponent(() => import("./components/StudioPublishModal.vue"));
 const UpdateModal = defineAsyncComponent(() => import("./components/UpdateModal.vue"));
+const StudioImportModal = defineAsyncComponent(() => import("./components/StudioImportModal.vue"));
 import type { LightboxItem } from "./components/MediaLightbox.vue";
 import type { StudioStatus } from "./components/StudioConnectModal.vue";
 
@@ -557,6 +567,9 @@ const newAssetModalOpen = ref(false);
 const organizingProject = ref<ProjectSummary | null>(null);
 const studioConnectOpen = ref(false);
 const studioPublishOpen = ref(false);
+const studioImportOpen = ref(false);
+const studioImportSlug = ref("");
+const studioImportUrl = ref("");
 const studioStatus = ref<StudioStatus>({ connected: false });
 interface StudioRemoteStatus {
   connected: boolean;
@@ -1301,6 +1314,39 @@ function openUpdateModal(forceRefresh = false) {
   }
 }
 
+function checkDeepLinkImport() {
+  const pathname = window.location.pathname || "/";
+  const params = new URLSearchParams(window.location.search);
+  const slug = (pathname === "/import" ? params.get("slug") : params.get("import"))?.trim().toLowerCase() || "";
+  if (!slug || !/^[a-z0-9][a-z0-9-]{1,63}$/.test(slug)) return;
+  studioImportSlug.value = slug;
+  studioImportUrl.value = (params.get("studio") || "").trim();
+  studioImportOpen.value = true;
+}
+
+function closeStudioImportModal() {
+  studioImportOpen.value = false;
+  if (window.location.pathname === "/import" || new URLSearchParams(window.location.search).has("import")) {
+    window.history.replaceState({}, "", "/");
+  }
+}
+
+async function onStudioImportedWorkspace(payload: { projectId: string; folder: string }) {
+  studioImportOpen.value = false;
+  await fetchCatalog(true);
+  await openProjectRoute(payload.projectId, true);
+  flashNotice(`Imported ${payload.folder} from Studio`);
+}
+
+function onStudioImportedScene(payload: { sceneId: string }) {
+  studioImportOpen.value = false;
+  if (window.location.pathname === "/import") {
+    window.history.replaceState({}, "", "/");
+  }
+  openEditor(payload.sceneId);
+  flashNotice(`Pinned asset into scene ${payload.sceneId}`);
+}
+
 function togglePart(partId: string) {
   const next = new Set(hiddenParts.value);
   if (next.has(partId)) next.delete(partId);
@@ -1646,6 +1692,7 @@ onMounted(() => {
   setTimeout(() => fetchDoctor(false), 600);
   setTimeout(() => void fetchUpdates(false), 900);
   void fetchStudioStatus(true);
+  checkDeepLinkImport();
 });
 
 onBeforeUnmount(() => {

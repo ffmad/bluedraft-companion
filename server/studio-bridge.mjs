@@ -1,4 +1,5 @@
 import projectRunner from "./project-runner.cjs";
+import { registry as createRegistry } from "./registry/projects.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -237,6 +238,99 @@ function summarizeLocalBundle(proj) {
   };
 }
 
+function isLoopbackHost(hostname) {
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1" || hostname === "[::1]";
+}
+
+function resolveAllowedStudioUrl(raw, creds) {
+  const fallback = creds?.studioUrl || DEFAULT_STUDIO_URL;
+  const normalized = normalizeStudioUrl(raw || fallback);
+  const u = new URL(normalized);
+  const allowedOrigins = new Set([normalizeStudioUrl(DEFAULT_STUDIO_URL)]);
+  if (creds?.studioUrl) {
+    try {
+      allowedOrigins.add(normalizeStudioUrl(creds.studioUrl));
+    } catch {}
+  }
+  if (allowedOrigins.has(u.origin) || isLoopbackHost(u.hostname)) {
+    return u.origin;
+  }
+  throw new Error(`Studio origin ${u.origin} is not allowlisted. Connect it in Companion first or use bluedraft.studio.`);
+}
+
+const VALID_STUDIO_SLUG = /^[a-z0-9][a-z0-9-]{1,63}$/;
+
+function resolveSafeRelativeAssetUrl(studioUrl, relOrPath) {
+  if (typeof relOrPath !== "string" || !relOrPath.trim()) return null;
+  const trimmed = relOrPath.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//")) return null;
+  const u = new URL(trimmed, studioUrl);
+  if (u.origin !== new URL(studioUrl).origin) return null;
+  return u.toString();
+}
+
+async function downloadBoundedBytes(url, maxBytes, headers = {}) {
+  const res = await fetch(url, {
+    credentials: "omit",
+    redirect: "error",
+    headers,
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (!res.ok) throw new Error(`Download failed (${res.status}) for ${new URL(url).pathname}`);
+  const cl = Number(res.headers.get("content-length") || 0);
+  if (cl > maxBytes) throw new Error(`File exceeds ${Math.round(maxBytes / 1048576)} MB limit`);
+  if (!res.body) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`File exceeds ${Math.round(maxBytes / 1048576)} MB limit`);
+    return buf;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error(`File exceeds ${Math.round(maxBytes / 1048576)} MB limit`);
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks, total);
+}
+
+function listLocalSceneIds(scenesDir) {
+  if (!scenesDir || !fs.existsSync(scenesDir)) return [];
+  try {
+    return fs
+      .readdirSync(scenesDir, { withFileTypes: true })
+      .filter((f) => f.isFile() && /^[a-z][a-z0-9_-]{0,62}\.bdproject$/.test(f.name))
+      .map((f) => f.name.slice(0, -10))
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+function suggestAvailableFolder(liveDir, slug) {
+  const base = sanitizeSlug(slug);
+  if (!liveDir || !fs.existsSync(path.join(liveDir, base))) return base;
+  for (let n = 2; n < 99; n++) {
+    const cand = `${base}-${n}`;
+    if (!fs.existsSync(path.join(liveDir, cand))) return cand;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}
+
+function buildImportAiPrompt(studioUrl, proj) {
+  const canonical = `${studioUrl}/@${proj.handle}/${proj.slug}`;
+  return [
+    `Use "${proj.name}" (@${proj.handle}/${proj.slug}, ${canonical}) in my BlueDraft project.`,
+    `Inspect it with studio_inspect (slug: "${proj.slug}") and import it with studio_import, then place it cleanly with zero overlaps and verify the result.`,
+  ].join("\n");
+}
+
 /**
  * Handles /api/studio/* routes inside BlueDraft Companion's HTTP server.
  * Returns true if the request was handled, false otherwise.
@@ -247,6 +341,9 @@ export async function handleStudioBridgeRequest({
   pathname,
   urlObj,
   projects,
+  liveDir,
+  scenesDir,
+  reloadProjects,
   readBody,
   sendJson,
   broadcast,
@@ -698,6 +795,245 @@ export async function handleStudioBridgeRequest({
         shortUrl: `${creds.studioUrl}${upData.shortUrl}`,
         vanityUrl: `${creds.studioUrl}${upData.vanityUrl}`,
         embedUrl: `${creds.studioUrl}${upData.embedUrl}`,
+      });
+    } catch (err) {
+      sendJson(req, res, 500, { error: String(err?.message || err) });
+    }
+    return true;
+  }
+
+  // 7. GET /api/studio/inspect?slug=<slug>&studio=<origin> — read-only preview for "Open in Companion" deep links
+  if (pathname === "/api/studio/inspect" && req.method === "GET") {
+    try {
+      const rawSlug = String(urlObj.searchParams.get("slug") || "").trim().toLowerCase();
+      if (!VALID_STUDIO_SLUG.test(rawSlug)) {
+        sendJson(req, res, 400, { error: "Invalid Studio project slug" });
+        return true;
+      }
+      const creds = readStudioCredentials();
+      const studioUrl = resolveAllowedStudioUrl(urlObj.searchParams.get("studio"), creds);
+      const headers = {};
+      if (creds && creds.studioUrl === studioUrl && creds.token) {
+        headers.Authorization = `Bearer ${creds.token}`;
+      }
+      const r = await fetch(`${studioUrl}/api/projects/${encodeURIComponent(rawSlug)}`, {
+        headers,
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (r.status === 404) {
+        sendJson(req, res, 404, { error: `Project "${rawSlug}" not found on ${studioUrl}` });
+        return true;
+      }
+      if (!r.ok) {
+        sendJson(req, res, r.status, { error: `Studio returned HTTP ${r.status}` });
+        return true;
+      }
+      const proj = await r.json();
+      const kind = proj.stats?.kind === "scene" ? "scene" : "model";
+      const isOwner = Boolean(proj.isOwner);
+      const reusable = Boolean(
+        proj.glbUrl &&
+          ((proj.visibility === "public" && proj.published && proj.allowDownload && proj.allowFork) || isOwner)
+      );
+      const coverUrl = resolveSafeRelativeAssetUrl(studioUrl, proj.coverUrl || proj.ogImageUrl);
+      const localExists = Boolean(liveDir && fs.existsSync(path.join(liveDir, sanitizeSlug(proj.slug))));
+      sendJson(req, res, 200, {
+        studioUrl,
+        canonicalUrl: `${studioUrl}/@${proj.handle}/${proj.slug}`,
+        slug: proj.slug,
+        handle: proj.handle,
+        authorName: proj.authorName || proj.handle,
+        name: proj.name || proj.slug,
+        tagline: proj.tagline || "",
+        category: proj.category || "",
+        domain: proj.domain || "",
+        kind,
+        visibility: proj.visibility || "public",
+        published: Boolean(proj.published),
+        allowDownload: Boolean(proj.allowDownload),
+        allowFork: Boolean(proj.allowFork),
+        isOwner,
+        reusable,
+        hasGlb: Boolean(proj.glbUrl),
+        hasToml: Boolean(proj.tomlUrl || proj.inlineToml),
+        hasBlueprint: Boolean(proj.blueprintUrl),
+        glbSizeKb: proj.glbSizeKb ?? null,
+        coverUrl,
+        stats: proj.stats || {},
+        localExists,
+        suggestedFolder: suggestAvailableFolder(liveDir, proj.slug),
+        localScenes: listLocalSceneIds(scenesDir),
+        aiPrompt: buildImportAiPrompt(studioUrl, proj),
+      });
+    } catch (err) {
+      sendJson(req, res, 400, { error: String(err?.message || err) });
+    }
+    return true;
+  }
+
+  // 8. POST /api/studio/import — explicit user-confirmed import from Studio into local workspace or .bdproject scene
+  if (pathname === "/api/studio/import" && req.method === "POST") {
+    try {
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const rawSlug = String(body.slug || "").trim().toLowerCase();
+      if (!VALID_STUDIO_SLUG.test(rawSlug)) {
+        sendJson(req, res, 400, { error: "Invalid Studio project slug" });
+        return true;
+      }
+      const mode = body.mode === "scene" ? "scene" : "workspace";
+      const creds = readStudioCredentials();
+      const studioUrl = resolveAllowedStudioUrl(body.studioUrl, creds);
+      const headers = {};
+      if (creds && creds.studioUrl === studioUrl && creds.token) {
+        headers.Authorization = `Bearer ${creds.token}`;
+      }
+
+      const metaRes = await fetch(`${studioUrl}/api/projects/${encodeURIComponent(rawSlug)}`, {
+        headers,
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!metaRes.ok) {
+        sendJson(req, res, metaRes.status, { error: `Could not load "${rawSlug}" from Studio (${metaRes.status})` });
+        return true;
+      }
+      const proj = await metaRes.json();
+      const isOwner = Boolean(proj.isOwner);
+      const canImport = Boolean(
+        proj.glbUrl &&
+          ((proj.visibility === "public" && proj.published && proj.allowDownload && proj.allowFork) || isOwner)
+      );
+      if (!canImport) {
+        sendJson(req, res, 403, { error: "This Studio project does not allow importing or remixing." });
+        return true;
+      }
+
+      if (mode === "scene") {
+        if (!scenesDir) {
+          sendJson(req, res, 500, { error: "Local scenes directory is not configured." });
+          return true;
+        }
+        const rawSceneId = String(body.sceneId || `${rawSlug}-scene`).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+        const sceneId = /^[a-z]/.test(rawSceneId) ? rawSceneId.slice(0, 62) : `scene-${rawSceneId || rawSlug}`.slice(0, 62);
+        const call = createRegistry({ studio: studioUrl, dir: scenesDir });
+        const inspected = await call("studio_inspect", { slug: rawSlug });
+        const alias = rawSlug.replace(/-/g, "_");
+        const imported = await call("studio_import", {
+          project: sceneId,
+          slug: rawSlug,
+          alias,
+          sha256: inspected.sha256,
+          revision: inspected.revision,
+        });
+        const instanceId = `${alias}_1`;
+        try {
+          await call("project_place", {
+            project: sceneId,
+            expectedRevision: imported.revision,
+            items: [{ id: instanceId, asset: alias, support: "ground", positionMm: [0, 0], rotationDeg: 0 }],
+          });
+        } catch {
+          // If already placed or occupied in an existing scene, keep the pinned asset ready for placement
+        }
+        if (broadcast) broadcast("catalog_updated", { reason: "studio_import_scene", sceneId });
+        sendJson(req, res, 200, {
+          ok: true,
+          mode: "scene",
+          sceneId,
+          alias,
+          sha256: inspected.sha256,
+        });
+        return true;
+      }
+
+      // mode === "workspace": import editable local project copy into live/<folder>
+      if (!liveDir) {
+        sendJson(req, res, 500, { error: "Local live directory is not configured." });
+        return true;
+      }
+      const requestedFolder = body.folderName ? sanitizeSlug(body.folderName) : suggestAvailableFolder(liveDir, proj.slug);
+      const resolvedLive = path.resolve(liveDir);
+      let targetDir = path.resolve(resolvedLive, requestedFolder);
+      if (!targetDir.startsWith(resolvedLive + path.sep)) {
+        sendJson(req, res, 400, { error: "Invalid destination folder name." });
+        return true;
+      }
+      if (fs.existsSync(targetDir)) {
+        targetDir = path.resolve(resolvedLive, suggestAvailableFolder(resolvedLive, requestedFolder));
+      }
+
+      const glbFullUrl = resolveSafeRelativeAssetUrl(studioUrl, proj.glbUrl);
+      if (!glbFullUrl) {
+        sendJson(req, res, 400, { error: "Studio project has no safe downloadable GLB." });
+        return true;
+      }
+
+      const glbBytes = await downloadBoundedBytes(glbFullUrl, 48 * 1024 * 1024, headers);
+      const glbSha256 = crypto.createHash("sha256").update(glbBytes).digest("hex");
+
+      fs.mkdirSync(targetDir, { recursive: true });
+      fs.writeFileSync(path.join(targetDir, "baked.glb"), glbBytes);
+
+      const bpUrl = resolveSafeRelativeAssetUrl(studioUrl, proj.blueprintUrl);
+      if (bpUrl) {
+        try {
+          const bpBytes = await downloadBoundedBytes(bpUrl, 8 * 1024 * 1024, headers);
+          fs.writeFileSync(path.join(targetDir, "blueprint.json"), bpBytes);
+        } catch {}
+      }
+
+      const tomlName = `${path.basename(targetDir).replace(/-/g, "_")}.bp.toml`;
+      if (typeof proj.inlineToml === "string" && proj.inlineToml.trim()) {
+        fs.writeFileSync(path.join(targetDir, tomlName), proj.inlineToml, "utf8");
+      } else {
+        const tomlUrl = resolveSafeRelativeAssetUrl(studioUrl, proj.tomlUrl);
+        if (tomlUrl) {
+          try {
+            const tomlBytes = await downloadBoundedBytes(tomlUrl, 4 * 1024 * 1024, headers);
+            fs.writeFileSync(path.join(targetDir, tomlName), tomlBytes);
+          } catch {}
+        }
+      }
+
+      const svgUrl = resolveSafeRelativeAssetUrl(studioUrl, proj.svgUrl);
+      if (svgUrl) {
+        try {
+          const svgBytes = await downloadBoundedBytes(svgUrl, 8 * 1024 * 1024, headers);
+          fs.writeFileSync(path.join(targetDir, "blueprint_2d.svg"), svgBytes);
+        } catch {}
+      }
+
+      const coverUrl = resolveSafeRelativeAssetUrl(studioUrl, proj.coverUrl);
+      if (coverUrl) {
+        try {
+          const coverBytes = await downloadBoundedBytes(coverUrl, 12 * 1024 * 1024, headers);
+          const ext = detectImageExt(coverBytes, ".png") || ".png";
+          fs.writeFileSync(path.join(targetDir, `hero_front${ext}`), coverBytes);
+        } catch {}
+      }
+
+      const meta = {
+        studioUrl,
+        canonicalUrl: `${studioUrl}/@${proj.handle}/${proj.slug}`,
+        slug: proj.slug,
+        handle: proj.handle,
+        name: proj.name,
+        importedAt: new Date().toISOString(),
+        glbSha256,
+      };
+      fs.writeFileSync(path.join(targetDir, "source_origin.json"), JSON.stringify(meta, null, 2) + "\n", "utf8");
+
+      const refreshed = reloadProjects ? reloadProjects() : [];
+      const folderSlug = path.basename(targetDir);
+      const matched = refreshed.find((p) => path.resolve(p.dir) === targetDir || p.name === folderSlug);
+      if (broadcast) broadcast("catalog_updated", { reason: "studio_import_workspace", projectId: matched?.id || folderSlug });
+
+      sendJson(req, res, 200, {
+        ok: true,
+        mode: "workspace",
+        folder: folderSlug,
+        projectId: matched?.id || folderSlug,
+        dir: targetDir,
+        glbSha256,
       });
     } catch (err) {
       sendJson(req, res, 500, { error: String(err?.message || err) });
