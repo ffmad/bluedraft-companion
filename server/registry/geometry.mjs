@@ -44,9 +44,40 @@ export async function decodeAsset(bytes) {
       meta.nodes.length <= 4096,
     "Expected a single bounded scene",
   );
+  const skins = meta.skins || [];
+  const accessors = meta.accessors || [];
+  const animations = meta.animations || [];
   check(
-    !meta.skins?.length && !meta.extensionsUsed?.includes("EXT_mesh_gpu_instancing"),
-    "Skinned or GPU-instanced models require a baked pose",
+    !meta.extensionsUsed?.includes("EXT_mesh_gpu_instancing"),
+    "GPU-instanced models require a baked mesh",
+  );
+  check(
+    skins.length <= 16 &&
+      skins.every(
+        (s) =>
+          s &&
+          Array.isArray(s.joints) &&
+          s.joints.length > 0 &&
+          s.joints.length <= 256 &&
+          s.joints.every((j) => Number.isSafeInteger(j) && j >= 0 && j < meta.nodes.length) &&
+          (s.inverseBindMatrices === undefined ||
+            (Number.isSafeInteger(s.inverseBindMatrices) &&
+              s.inverseBindMatrices >= 0 &&
+              s.inverseBindMatrices < accessors.length)),
+      ),
+    "Skinned models must stay within bounded skeleton limits",
+  );
+  check(
+    animations.length <= 32 &&
+      animations.every(
+        (a) =>
+          a &&
+          Array.isArray(a.samplers) &&
+          a.samplers.length <= 512 &&
+          Array.isArray(a.channels) &&
+          a.channels.length <= 512,
+      ),
+    "Embedded animations exceed clip limits",
   );
   check(
     [...meta.buffers, ...(meta.images || [])].every((r) => r && r.uri === undefined),
@@ -83,7 +114,10 @@ export async function decodeAsset(bytes) {
     if (n.mesh !== undefined)
       for (const p of meta.meshes[n.mesh].primitives) {
         vertices += meta.accessors[p.indices ?? p.attributes.POSITION].count;
-        check(vertices <= 8e6 && !p.targets?.length, "Only bounded rigid models are supported");
+        check(
+          vertices <= 8e6 && !(p.targets && p.targets.length > 64),
+          "Only bounded rigid or skinned models are supported",
+        );
       }
     for (const child of n.children || []) visit(child, depth + 1);
   }
@@ -269,17 +303,47 @@ export async function compose(name, placed, assets) {
         .listTextures()
         .reduce((sum, t) => sum + (t.getImage()?.byteLength ?? 0), 0);
     check(decodedBudget <= 64 * MB, "Scene exceeds decoded geometry budget");
-    const imported = mergeDocuments(doc, source).get(source.getRoot().listScenes()[0]);
+    const merged = mergeDocuments(doc, source);
+    const imported = merged.get(source.getRoot().listScenes()[0]);
     const origin = doc.createNode(p.id + "-origin").setTranslation(pivot.map((x) => -x));
     root
       .setExtras({
         bluedraft: { slug: info.slug, creator: info.creator, sha256: info.sha256, license: info.license },
       })
       .addChild(origin);
+    const skeletalNodes = new Set();
+    for (const srcSkin of source.getRoot().listSkins()) {
+      const dstSkin = merged.get(srcSkin);
+      if (!dstSkin) continue;
+      if (dstSkin.getSkeleton()) skeletalNodes.add(dstSkin.getSkeleton());
+      for (const j of dstSkin.listJoints()) skeletalNodes.add(j);
+    }
+    for (const srcAnim of source.getRoot().listAnimations()) {
+      const dstAnim = merged.get(srcAnim);
+      if (!dstAnim) continue;
+      dstAnim.setName(p.id + "__" + (dstAnim.getName() || "anim"));
+      for (const ch of dstAnim.listChannels()) {
+        const tgt = ch.getTargetNode();
+        if (tgt) skeletalNodes.add(tgt);
+      }
+    }
+    const skinnedNodes = [];
     imported.traverse((n) => {
-      if (n.getMesh()) n.setName(p.id + "__" + (n.getName() || "mesh"));
+      if (n.getMesh() || skeletalNodes.has(n)) {
+        n.setName(p.id + "__" + (n.getName() || (n.getMesh() ? "mesh" : "joint")));
+      }
+      if (n.getSkin()) skinnedNodes.push(n);
     });
-    for (const n of imported.listChildren()) origin.addChild(n);
+    // Per glTF 2.0 §3.7.3.1, skinned mesh nodes MUST sit at scene root (parent transforms
+    // are ignored on skinned meshes; the skeleton hierarchy under `origin` carries placement).
+    const skinnedSet = new Set(skinnedNodes);
+    for (const n of imported.listChildren()) {
+      if (!skinnedSet.has(n)) origin.addChild(n);
+    }
+    for (const sn of skinnedNodes) {
+      sn.setTranslation([0, 0, 0]).setRotation([0, 0, 0, 1]).setScale([1, 1, 1]);
+      scene.addChild(sn);
+    }
     imported.dispose();
   }
   await doc.transform(unpartition());

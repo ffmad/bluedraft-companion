@@ -6,6 +6,9 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { upgradeFurMaterial } from "./stageFur";
+
+export { upgradeFurMaterial };
 
 export type StudioLightingMode = "studio" | "bright" | "fixed";
 export type LightingPreset = "studio" | "editorial_sunlit" | "overcast_daylight" | "gallery_dramatic";
@@ -1117,9 +1120,25 @@ interface BotanicalSssUniforms {
 
 function upgradeBotanicalCutoutMaterial(
   mat: THREE.Material,
-  opts?: { isWebGL2?: boolean; sunDir?: THREE.Vector3; sunColor?: THREE.Color; sssStrength?: number }
+  opts?: { isWebGL2?: boolean; sunDir?: THREE.Vector3; sunColor?: THREE.Color; sssStrength?: number; isSkinned?: boolean }
 ) {
   const std = mat as THREE.MeshStandardMaterial;
+  const matName = (std.name || "").toLowerCase();
+  const isFurOrHair =
+    Boolean(opts?.isSkinned) ||
+    Boolean((std as THREE.MeshPhysicalMaterial).sheen && (std as THREE.MeshPhysicalMaterial).sheen > 0.01) ||
+    Boolean(std.userData?.fur || std.userData?.hair || std.userData?.feather) ||
+    /fur|hair|whisker|eyelid|feather|coat|skin/.test(matName);
+
+  // Never route animal fur, hair cards, or skinned creature layers through botanical leaf backlighting.
+  if (isFurOrHair) {
+    if (std.alphaTest > 0 && opts?.isWebGL2 !== false && !std.alphaToCoverage) {
+      std.alphaToCoverage = true;
+      std.needsUpdate = true;
+    }
+    return;
+  }
+
   const metalness = typeof std.metalness === "number" ? std.metalness : 0;
   const isFoliageCard =
     (std.alphaTest > 0 && std.side === THREE.DoubleSide && metalness < 0.25) ||
@@ -1130,8 +1149,8 @@ function upgradeBotanicalCutoutMaterial(
     std.alphaToCoverage = true;
     std.needsUpdate = true;
   }
-  // Keep dielectric leaves deep & rich under bright PMREM studio/sky domes (no milky specular washout!)
-  if (typeof std.envMapIntensity !== "number" || std.envMapIntensity > 0.55) {
+  // Keep dielectric leaves deep and rich under bright PMREM studio/sky domes (no milky specular washout!)
+  if (typeof std.envMapIntensity !== "number" || std.envMapIntensity > 0.52) {
     std.envMapIntensity = 0.52;
   }
 
@@ -1210,12 +1229,21 @@ export function prepareShadowReceivers(
       const anyM = m as THREE.MeshStandardMaterial | undefined;
       return Boolean(anyM && typeof anyM.alphaTest === "number" && anyM.alphaTest > 0.05);
     });
-    for (const m of mats) {
-      if (m) upgradeBotanicalCutoutMaterial(m, opts);
+    const isSkinned = obj instanceof THREE.SkinnedMesh;
+    if (isSkinned) {
+      obj.frustumCulled = false;
     }
-    obj.castShadow = enableShadows && !isTransparent;
+    for (const m of mats) {
+      if (m) {
+        upgradeFurMaterial(m, obj, { isWebGL2: opts?.isWebGL2 });
+        upgradeBotanicalCutoutMaterial(m, opts ? { ...opts, isSkinned } : { isSkinned });
+      }
+    }
+    // Outer alpha-cutout skinned shells (fur layers, hair cards) skip castShadow to avoid
+    // multi-layer shadow-map acne while the solid skinned core body casts crisp grounded shadows.
+    obj.castShadow = enableShadows && !isTransparent && !(isSkinned && isCutout);
     obj.receiveShadow = enableShadows;
-    // Skip GTAOPass on transparent glazing AND alphaTest foliage cards (GTAOPass normal-override ignores alpha cutout!)
+    // Skip GTAOPass on transparent glazing AND alphaTest cutout layers (GTAOPass normal-override ignores alpha cutout!)
     if (isTransparent || isCutout) {
       obj.userData.skipGTAO = true;
     }

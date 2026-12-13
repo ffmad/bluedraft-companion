@@ -10,6 +10,7 @@ export const parisModels = [
   ["oak table", "table", "oak-table"],
   ["espresso machine", "coffee", "espresso-bd03"],
   ["rangefinder camera", "camera", "rangefinder-m35"],
+  ["ginger tabby cat", "cat", "paris-loft-cat"],
 ];
 
 // A continuous parquet support spans all boards. Zero the table's feet
@@ -29,6 +30,7 @@ export function parisParts() {
     scene: [
       { id: "kitchen", asset: "room", positionMm: [0, -40] },
       { id: "oak", asset: "table", support: "kitchen", positionMm: [0, 260], marginMm: 250 },
+      { id: "cat", asset: "cat", support: "kitchen", positionMm: [-1360, 560], rotationDeg: 38 },
       ...parts.filter((i) => i.id.startsWith("stool")),
       ...parts.filter((i) => i.asset).map((i) => ({ ...i, support: "oak" })),
     ],

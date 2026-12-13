@@ -4,9 +4,9 @@
 
 **One project keeps its design history.** Save a changed blueprint as the next iteration, or start a working iteration for geometry and finish work. The library opens the latest build. The version picker opens earlier builds with their original pins and checks. Each project keeps one Design Brain dossier.
 
-**Local 3D/2D engineering workbench, Design Brain, tool diagnostics and plugin for BlueDraft.**
+**Local 3D/2D blueprint design workbench, Design Brain, tool diagnostics and plugin for BlueDraft.**
 
-`bluedraft-companion` turns any directory containing a BlueDraft specification (`blueprint.json` / `*.bp.toml`), Sculta `.glb` builds, WrongNebula Red/Blue edge-diff reports, and `verify-geo` / `verify-tex` telemetry into an interactive hot-reloading engineering studio — without modifying or forking upstream `bluedraft`, `sculta`, `jolteon`, `caulker`, `hullyeah`, or `bonedry`.
+`bluedraft-companion` turns any directory containing a BlueDraft specification (`blueprint.json` / `*.bp.toml`), Sculta `.glb` builds, WrongNebula Red/Blue edge-diff reports, and `verify-geo` / `verify-tex` telemetry into an interactive hot-reloading 3D design studio — without modifying or forking upstream `bluedraft`, `sculta`, `jolteon`, `caulker`, `hullyeah`, or `bonedry`.
 
 ---
 

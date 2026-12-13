@@ -261,7 +261,7 @@ test(
     );
     assert.deepEqual(
       output.models.map((p) => p.baseCenterMm[1]),
-      [0, 32, 782, 782],
+      [0, 32, 32, 782, 782],
     );
     assert.ok(output.valid);
     assert.equal(output.issueCount, 0);
@@ -272,3 +272,77 @@ test(
     );
   },
 );
+
+test("bounded skinned and animated models decode and survive room composition intact", async () => {
+  const { Document, WebIO } = await import("@gltf-transform/core");
+  const io = new WebIO();
+  const src = new Document();
+  const buf = src.createBuffer();
+  const scene = src.createScene("creature");
+  src.getRoot().setDefaultScene(scene);
+
+  const pos = src
+    .createAccessor("pos")
+    .setType("VEC3")
+    .setArray(new Float32Array([0, 0, 0, 0.2, 0, 0, 0.1, 0.3, 0.2]))
+    .setBuffer(buf);
+  const norm = src
+    .createAccessor("norm")
+    .setType("VEC3")
+    .setArray(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]))
+    .setBuffer(buf);
+  const joints = src
+    .createAccessor("joints")
+    .setType("VEC4")
+    .setArray(new Uint8Array([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]))
+    .setBuffer(buf);
+  const weights = src
+    .createAccessor("weights")
+    .setType("VEC4")
+    .setArray(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]))
+    .setBuffer(buf);
+  const prim = src
+    .createPrimitive()
+    .setAttribute("POSITION", pos)
+    .setAttribute("NORMAL", norm)
+    .setAttribute("JOINTS_0", joints)
+    .setAttribute("WEIGHTS_0", weights);
+  const mesh = src.createMesh("body").addPrimitive(prim);
+
+  const rootBone = src.createNode("pelvis");
+  const ibm = src
+    .createAccessor("ibm")
+    .setType("MAT4")
+    .setArray(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]))
+    .setBuffer(buf);
+  const skin = src.createSkin("rig").addJoint(rootBone).setSkeleton(rootBone).setInverseBindMatrices(ibm);
+  const bodyNode = src.createNode("body").setMesh(mesh).setSkin(skin);
+  scene.addChild(rootBone).addChild(bodyNode);
+
+  const times = src.createAccessor("t").setType("SCALAR").setArray(new Float32Array([0, 1])).setBuffer(buf);
+  const rots = src
+    .createAccessor("r")
+    .setType("VEC4")
+    .setArray(new Float32Array([0, 0, 0, 1, 0, 0.1, 0, 0.994987]))
+    .setBuffer(buf);
+  const sampler = src.createAnimationSampler().setInput(times).setOutput(rots);
+  const channel = src.createAnimationChannel().setTargetNode(rootBone).setTargetPath("rotation").setSampler(sampler);
+  src.createAnimation("idle_breath").addSampler(sampler).addChannel(channel);
+
+  const glbBytes = await io.writeBinary(src);
+  const decoded = await decodeAsset(glbBytes);
+  assert.deepEqual(decoded.size, [200, 300, 200]);
+
+  const placedAssets = new Map([["pet", { ...decoded, info: { slug: "pet", creator: "test", sha256: "a".repeat(64), license: "CC-BY" } }]]);
+  const composed = await compose(
+    "room-with-pet",
+    layout([table, { id: "pet1", asset: "pet", support: "table", positionMm: [100, 0], rotationDeg: 30 }], placedAssets).placed,
+    placedAssets,
+  );
+  const redecoded = await decodeAsset(composed);
+  const root = redecoded.doc.getRoot();
+  assert.equal(root.listSkins().length, 1);
+  assert.equal(root.listAnimations().length, 1);
+  assert.equal(root.listAnimations()[0].getName(), "pet1__idle_breath");
+  assert.equal(root.listSkins()[0].listJoints()[0].getName(), "pet1__pelvis");
+});
