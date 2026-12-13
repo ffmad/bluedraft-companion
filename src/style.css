@@ -1408,6 +1408,26 @@ textarea.text-input {
   border-radius: 6px;
 }
 
+.stage-view-toggle {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-soft);
+}
+.stage-view-toggle .btn {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 .live-toast {
   position: absolute;
   bottom: 12px;

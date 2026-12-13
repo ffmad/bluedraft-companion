@@ -15,6 +15,17 @@ import { runDoctor } from "./doctor.mjs";
 import { checkForUpdates } from "./updates.mjs";
 import { DesignBrain, DEFAULT_BRAIN_DIR, slugify } from "./brain.mjs";
 import { handleStudioBridgeRequest } from "./studio-bridge.mjs";
+import {
+  CHECKPOINT_DIR,
+  parseProgressValue,
+  recordImmutableCheckpoint,
+  hydrateCheckpoints,
+  buildTraceRegistrations,
+  classifyRenders,
+  buildScopedChecks,
+  enrichSubParts,
+  computeIterationDiff,
+} from "./creation-v2.mjs";
 
 const blueDraftBin = process.env.BLUEDRAFT_BIN || "bluedraft";
 const execFileAsync = promisify(execFile);
@@ -68,6 +79,7 @@ const SKIP_DIRS = new Set([
   ".venv",
   "ecad",
   ".tscircuit",
+  CHECKPOINT_DIR,
 ]);
 
 function readJsonSafe(p) {
@@ -350,7 +362,56 @@ function glbTierRank(name) {
   return 3;
 }
 
+function isDebugGlbName(name) {
+  return /(?:^|[._-])(?:png|qa)(?=\.glb$)/i.test(String(name || ""));
+}
+
+const IDLE_GAP_CAP_MS = 15 * 60 * 1000;
+
+function normalizeStageId(rawStage, phase, isLegacy7 = false) {
+  const ph = String(phase || "").toLowerCase();
+  if (ph.includes("concept") || ph.includes("trace") || ph.includes("plan") || ph.includes("ref") || ph === "design") return 1;
+  if (ph.includes("blueprint") || ph.includes("solve") || ph === "layout") return 2;
+  if (
+    ph.includes("sculpt") ||
+    ph.includes("assembl") ||
+    ph.includes("geom") ||
+    ph.includes("diff") ||
+    ph.includes("geo") ||
+    ph.includes("dfm") ||
+    ph.includes("ecad") ||
+    ph.includes("pcb")
+  )
+    return 3;
+  if (
+    ph.includes("look") ||
+    ph.includes("motion") ||
+    ph.includes("bake") ||
+    ph.includes("pbr") ||
+    ph.includes("decal") ||
+    ph.includes("mat") ||
+    ph.includes("light") ||
+    ph.includes("anim") ||
+    ph.includes("sim") ||
+    ph.includes("firmware") ||
+    ph.includes("rig")
+  )
+    return 4;
+  if (ph.includes("verify") || ph.includes("qa") || ph.includes("final") || ph.includes("render") || ph.includes("publish"))
+    return 5;
+  const n = Number(rawStage) || 1;
+  if (isLegacy7) {
+    if (n <= 1) return 1;
+    if (n === 2) return 2;
+    if (n === 3 || n === 4) return 3;
+    if (n === 5 || n === 6) return 4;
+    return 5;
+  }
+  return Math.max(1, Math.min(5, n));
+}
+
 function buildPipelineStatus({
+  projectId = "",
   projectDir,
   liveStageRaw,
   refs,
@@ -360,23 +421,69 @@ function buildPipelineStatus({
   glbs,
   diffs,
   geoReport,
+  dfmReport = null,
   texReport,
+  renders = [],
+  ecad = null,
 }) {
+  const nonSubGlbs = glbs.filter((g) => !g.name.startsWith("sub/") && g.name !== "layout.glb");
+  const cleanGlbs = nonSubGlbs.filter((g) => !isDebugGlbName(g.name));
+  const displayGlbs = cleanGlbs.length ? cleanGlbs : nonSubGlbs;
+
   const hasRefs = refs.length > 0;
   const hasTraceOrPlan = traces.length > 0 || Boolean(planReport);
   const hasBlueprint = Boolean(blueprint && Array.isArray(blueprint.parts));
-  const hasAnyGlb = glbs.some(g => g.name !== "layout.glb");
-  const hasBaked = glbs.some((g) => g.name.toLowerCase().includes("baked"));
-  const hasAnimated = glbs.some((g) => g.name.toLowerCase().includes("animated"));
+  const hasAnyGlb = glbs.some((g) => g.name !== "layout.glb");
+  const hasRawGlb = displayGlbs.some((g) => /(?:^|[._-])(?:raw|assembled|root)(?=[._-])/i.test(g.name));
+  const hasBaked = displayGlbs.some((g) => /(?:^|[._-])baked?(?=[._-])/i.test(g.name));
+  const hasAnimated = displayGlbs.some((g) => /(?:^|[._-])animated?(?=[._-])/i.test(g.name));
   const hasDiffOrGeo = diffs.length > 0 || Boolean(geoReport);
   const hasTex = Boolean(texReport);
+  const hasEcad = Boolean(ecad?.report || ecad?.constraints);
+  const hasLiveSim = Boolean(blueprint?.sim?.displays?.length || blueprint?.sim?.variables?.length);
+  const jointCount = blueprint?.joints?.length || 0;
+  const seqCount = blueprint?.sequences?.length || 0;
+  const curatedRenders = renders.filter((r) => r.kind !== "debug");
+  const renderCount = curatedRenders.length || renders.length;
+  const dfmP1 = dfmReport
+    ? Number(
+        dfmReport.p1_count ??
+          (Array.isArray(dfmReport.parts)
+            ? dfmReport.parts.filter(
+                (p) => Number.isFinite(p.min_wall_mm) && p.min_wall_mm < Number(dfmReport.thresholds?.min_wall_mm ?? 1.2),
+              ).length
+            : 0),
+      )
+    : 0;
+
+  const geomDetailParts = [];
+  if (hasEcad) geomDetailParts.push("PCB");
+  if (diffs.length) geomDetailParts.push(`${diffs.length} diff(s)`);
+  if (geoReport) geomDetailParts.push(geoReport.passed ? "GEO PASS" : `${geoReport.p0_count} P0`);
+  if (dfmP1 > 0) geomDetailParts.push(`${dfmP1} DFM P1`);
+  if (!geomDetailParts.length && hasAnyGlb) geomDetailParts.push(`${displayGlbs.length || glbs.length} GLB(s)`);
+
+  const lookDetailParts = [];
+  if (hasBaked) lookDetailParts.push("PBR baked");
+  if (jointCount > 0) lookDetailParts.push(`${jointCount} joints`);
+  if (seqCount > 0) lookDetailParts.push(`${seqCount} seq`);
+  if (hasLiveSim) lookDetailParts.push("Live OS");
+
+  const verifyDetailParts = [];
+  if (hasTex) verifyDetailParts.push(texReport.passed ? "TEX PASS" : `${texReport.p0_count} P0`);
+  if (dfmP1 > 0) verifyDetailParts.push(`${dfmP1} DFM P1`);
+  if (renderCount > 0) verifyDetailParts.push(`${renderCount} render(s)`);
+
+  const verifyPassed = hasTex ? Boolean(texReport.passed) : renderCount > 0 && (hasBaked || hasAnimated || Boolean(geoReport?.passed));
+  const verifyError = hasTex && !texReport.passed;
+  const checkpoints = projectDir ? hydrateCheckpoints(projectId, projectDir, liveStageRaw?.checkpoints) : [];
 
   const stageDefs = [
     {
       id: 1,
       key: "concept",
       label: "Concept & Trace",
-      done: hasRefs || hasTraceOrPlan || hasBlueprint,
+      done: hasRefs || hasTraceOrPlan,
       detail:
         hasRefs || traces.length
           ? [refs.length ? `${refs.length} ref(s)` : "", traces.length ? `${traces.length} trace(s)` : ""]
@@ -384,9 +491,7 @@ function buildPipelineStatus({
               .join(" · ")
           : planReport
             ? "plan ready"
-            : hasBlueprint
-              ? "measured"
-              : "pending",
+            : "pending",
     },
     {
       id: 2,
@@ -397,95 +502,146 @@ function buildPipelineStatus({
     },
     {
       id: 3,
-      key: "sculpt",
-      label: "Sculpt",
-      done: hasAnyGlb,
-      detail: hasAnyGlb ? `${glbs.length} GLB(s)` : "pending",
+      key: "geometry",
+      label: "Geometry",
+      done: hasAnyGlb || hasDiffOrGeo,
+      error: Boolean(geoReport && !geoReport.passed && !hasBaked && !hasAnimated),
+      detail: geomDetailParts.length ? geomDetailParts.join(" · ") : "pending",
     },
     {
       id: 4,
-      key: "diff_geo",
-      label: "Diff/Geo",
-      done: hasDiffOrGeo,
-      detail: geoReport ? (geoReport.passed ? "GEO PASS" : `${geoReport.p0_count} P0`) : diffs.length ? `${diffs.length} diff(s)` : "pending",
+      key: "look_motion",
+      label: "Look & Motion",
+      done: hasBaked || hasAnimated,
+      detail: lookDetailParts.length ? lookDetailParts.join(" · ") : "pending",
     },
     {
       id: 5,
-      key: "bake",
-      label: "PBR Bake",
-      done: hasBaked,
-      detail: hasBaked ? "PBR baked" : "pending",
-    },
-    {
-      id: 6,
-      key: "animate",
-      label: "Animate",
-      done: hasAnimated,
-      detail: hasAnimated
-        ? `${blueprint?.joints?.length || 0} joints${blueprint?.sequences?.length ? ` · ${blueprint.sequences.length} seq` : ""}`
-        : blueprint?.joints?.length
-          ? `${blueprint.joints.length} joints ready`
-          : "pending",
-    },
-    {
-      id: 7,
       key: "verify",
-      label: "Final QA",
-      done: hasTex && (texReport?.passed ?? false),
-      detail: hasTex ? (texReport.passed ? "STRICT PASS" : `${texReport.p0_count} P0`) : "pending",
+      label: "Verify & Renders",
+      done: verifyPassed,
+      error: verifyError,
+      detail: verifyDetailParts.length ? verifyDetailParts.join(" · ") : "pending",
     },
   ];
 
   const rawEvents = Array.isArray(liveStageRaw?.events) ? liveStageRaw.events : [];
+  const isLegacy7 =
+    Number(liveStageRaw?.stage ?? liveStageRaw?.current_stage ?? 0) > 5 ||
+    rawEvents.some((e) => Number(e?.stage ?? 0) > 5);
 
-  // Phase-aware normalization keeps legacy logs (concept=1, trace=2, blueprint=3..verify=7) seamless!
-  const normalizeStageId = (rawStage, phase) => {
-    const ph = String(phase || "").toLowerCase();
-    if (ph.includes("concept") || ph.includes("trace") || ph.includes("plan") || ph.includes("ref")) return 1;
-    if (ph.includes("blueprint") || ph.includes("solve")) return 2;
-    if (ph.includes("sculpt") || ph.includes("assembl")) return 3;
-    if (ph.includes("diff") || ph.includes("geo")) return 4;
-    if (ph.includes("bake") || ph.includes("pbr") || ph.includes("decal")) return 5;
-    if (ph.includes("anim")) return 6;
-    if (ph.includes("verify") || ph.includes("qa") || ph.includes("final") || ph.includes("render")) return 7;
-    return Math.max(1, Math.min(7, Number(rawStage) || 1));
-  };
+  const events = rawEvents
+    .filter((e) => e && typeof e === "object")
+    .map((e) => ({
+      ...e,
+      time: typeof e.time === "string" ? e.time : "",
+      stage: normalizeStageId(e.stage, e.phase, isLegacy7),
+    }))
+    .sort((a, b) => (Date.parse(a.time) || 0) - (Date.parse(b.time) || 0));
 
-  // Reconcile legacy phase numbering once, including the event list shown in Creation.
-  const events = rawEvents.filter(e => e && typeof e === "object")
-    .map(e => ({ ...e, time: typeof e.time === "string" ? e.time : "", stage: normalizeStageId(e.stage, e.phase) }))
-    .sort((a,b) => (Date.parse(a.time)||0) - (Date.parse(b.time)||0));
-  const reportedStage = normalizeStageId(liveStageRaw?.stage ?? liveStageRaw?.current_stage, liveStageRaw?.phase);
+  const hasReportedStage = liveStageRaw?.stage != null || liveStageRaw?.current_stage != null || Boolean(liveStageRaw?.phase);
+  const reportedStage = hasReportedStage
+    ? normalizeStageId(liveStageRaw?.stage ?? liveStageRaw?.current_stage, liveStageRaw?.phase, isLegacy7)
+    : 0;
   const reportedStatus = String(liveStageRaw?.status || "");
   const isRunning = reportedStatus === "running";
   const isError = reportedStatus === "error";
 
-  let inferredStage = 0;
-  for (const s of stageDefs) {
-    if (s.done) inferredStage = s.id;
-  }
-  const currentStage = isRunning || isError ? reportedStage : Math.max(inferredStage, reportedStage);
-
+  // Continuous phase-transition clock:
+  // - Starting a new milestone auto-closes any previously open milestone (no lost S1-S3 runs).
+  // - Short authoring gaps (<= 15m) between one milestone's finish and the next milestone's event
+  //   are credited to the upcoming milestone so stage bars honestly sum to total build time.
+  // - Silence >= 15m starts a new session and is excluded from active build time.
   const stageTiming = new Map();
-  // Count separate runs instead of spanning the downtime between two visits to a stage.
-  // Repeated progress messages do not restart the clock. A lone "done" has no duration.
+  const ensureRec = (sid, ts) => {
+    let rec = stageTiming.get(sid);
+    if (!rec) {
+      rec = { startMs: ts, elapsedMs: 0, openMs: null, measured: false, finished: null, sawEvent: true };
+      stageTiming.set(sid, rec);
+    } else {
+      rec.sawEvent = true;
+    }
+    return rec;
+  };
+
+  let openStage = null;
+  let openMs = null;
+  let lastTs = null;
+  let sessions = 1;
+
   for (const ev of events) {
     const ts = Date.parse(ev.time);
     if (!Number.isFinite(ts)) continue;
-    const rec = stageTiming.get(ev.stage) || {startMs:ts, elapsedMs:0, measured:false};
-    stageTiming.set(ev.stage,rec);
-    if (ev.status === "running") rec.openMs ??= ts;
-    if (ev.status === "done" || ev.status === "error") {
-      if (rec.openMs != null) {
-        rec.elapsedMs += ts - rec.openMs;
-        rec.measured = true;
-        rec.openMs = null;
+    const rec = ensureRec(ev.stage, ts);
+    const gap = lastTs != null ? Math.max(0, ts - lastTs) : 0;
+
+    if (openStage != null && openMs != null) {
+      const openRec = stageTiming.get(openStage);
+      if (gap >= IDLE_GAP_CAP_MS) {
+        if (openRec && lastTs != null) {
+          openRec.elapsedMs += Math.max(0, lastTs - openMs);
+          openRec.measured = true;
+          openRec.openMs = null;
+        }
+        openStage = null;
+        openMs = null;
+        sessions += 1;
+      } else if (ev.stage === openStage) {
+        if (ev.status === "done" || ev.status === "error") {
+          openRec.elapsedMs += Math.max(0, ts - openMs);
+          openRec.measured = true;
+          openRec.openMs = null;
+          openRec.finished = ev.status;
+          openStage = null;
+          openMs = null;
+        }
+        lastTs = ts;
+        continue;
+      } else {
+        if (openRec) {
+          openRec.elapsedMs += Math.max(0, ts - openMs);
+          openRec.measured = true;
+          openRec.openMs = null;
+          if (!openRec.finished) openRec.finished = "done";
+        }
+        openStage = null;
+        openMs = null;
       }
+    } else if (lastTs != null) {
+      if (gap >= IDLE_GAP_CAP_MS) {
+        sessions += 1;
+      } else if (gap > 0 && ev.status !== "running") {
+        // Credit a short inter-stage delta ONLY for single-shot done/error markers that lacked
+        // an explicit "running" start. Never bill pre-start idle gaps into an explicitly timed run.
+        rec.elapsedMs += gap;
+        rec.measured = true;
+      }
+    }
+
+    if (ev.status === "running") {
+      openStage = ev.stage;
+      openMs = ts;
+      rec.openMs = ts;
+    } else if (ev.status === "done" || ev.status === "error") {
       rec.finished = ev.status;
     }
+    lastTs = ts;
   }
 
-  // Automatic on-disk birthtimeMs fallback when live_stage.json has no events[] (e.g. manual writes or new live builds)
+  // If the overall build is no longer running but an open stage never got a final "done", close it cleanly at lastTs.
+  if (!isRunning && openStage != null && openMs != null && lastTs != null) {
+    const openRec = stageTiming.get(openStage);
+    if (openRec) {
+      openRec.elapsedMs += Math.max(0, lastTs - openMs);
+      openRec.measured = true;
+      openRec.openMs = null;
+    }
+    openStage = null;
+    openMs = null;
+  }
+
+  // Automatic on-disk birthtime fallback ONLY when live_stage.json has no events,
+  // strictly for milestones that actually completed (`done === true`), capped per-step by IDLE_GAP_CAP_MS.
   let fallbackStartMs = NaN;
   let fallbackEndMs = NaN;
   if (events.length === 0 && projectDir && fs.existsSync(projectDir)) {
@@ -518,19 +674,25 @@ function buildPipelineStatus({
           recordBirth(1, ts);
         } else if (fl.endsWith(".bp.toml") || fl === "blueprint.json" || fl === "blueprint_2d.svg" || fl.includes("recursive")) {
           recordBirth(2, ts);
-        } else if (fl.endsWith(".sculta") || fl.endsWith("_raw.glb") || fl.endsWith("_root.glb") || fl.endsWith("_assembled.glb")) {
+        } else if (
+          fl.endsWith(".sculta") ||
+          fl.endsWith("_raw.glb") ||
+          fl.endsWith("_root.glb") ||
+          fl.endsWith("_assembled.glb") ||
+          /^diff_.*\.(json|png)$/i.test(fl) ||
+          fl === "verify_geo.json" ||
+          fl === "geo_verify.json" ||
+          fl === "dfm_report.json" ||
+          fl === "pcb_constraints.json"
+        ) {
           recordBirth(3, ts);
-        } else if (/^diff_.*\.(json|png)$/i.test(fl) || fl === "verify_geo.json" || fl === "dfm_report.json") {
+        } else if (fl === "bake_config.json" || fl.endsWith("_baked.glb") || fl.endsWith("_animated.glb")) {
           recordBirth(4, ts);
-        } else if (fl === "bake_config.json" || fl.endsWith("_baked.glb")) {
+        } else if (fl === "verify_tex.json" || fl === "tex_verify.json" || fl === "ecad_report.json") {
           recordBirth(5, ts);
-        } else if (fl.endsWith("_animated.glb")) {
-          recordBirth(6, ts);
-        } else if (fl === "verify_tex.json" || fl === "ecad_report.json") {
-          recordBirth(7, ts);
         }
       }
-      for (const [subName, sid] of [["refs", 1], ["sub", 3], ["decals", 5], ["firmware", 6], ["renders", 7]]) {
+      for (const [subName, sid] of [["refs", 1], ["sub", 3], ["decals", 4], ["firmware", 4], ["renders", 5]]) {
         const subPath = path.join(projectDir, subName);
         if (!fs.existsSync(subPath)) continue;
         try {
@@ -543,94 +705,181 @@ function buildPipelineStatus({
 
     if (!Number.isNaN(fallbackStartMs)) {
       let cursorMs = fallbackStartMs;
-      const maxWindowMs = 6 * 3600 * 1000; // cap single build window at 6h to ignore unrelated later re-exports
-      for (let sid = 1; sid <= 7; sid++) {
+      const doneById = new Map(stageDefs.map((s) => [s.id, Boolean(s.done)]));
+      for (let sid = 1; sid <= 5; sid++) {
+        if (!doneById.get(sid)) continue;
         const rawEnd = stageMaxBirth.get(sid);
-        if (rawEnd != null && rawEnd - fallbackStartMs <= maxWindowMs) {
-          const endMs = Math.max(cursorMs, rawEnd);
-          stageTiming.set(sid, { startMs: cursorMs, endMs, doneMs: endMs });
-          cursorMs = endMs;
-          fallbackEndMs = endMs;
+        if (rawEnd != null && rawEnd > cursorMs) {
+          const delta = rawEnd - cursorMs;
+          if (delta <= IDLE_GAP_CAP_MS) {
+            stageTiming.set(sid, { startMs: cursorMs, doneMs: rawEnd, elapsedMs: delta, measured: false, estimated: true });
+            fallbackEndMs = rawEnd;
+          }
+          cursorMs = rawEnd;
         }
       }
     }
   }
 
-  const firstDated = events.find(e => Number.isFinite(Date.parse(e.time)));
-  const firstEventMs = firstDated ? Date.parse(firstDated.time) : fallbackStartMs;
-  const lastEventMs = events.length ? Date.parse(events[events.length - 1].time) : fallbackEndMs;
-  const rawUpdatedStr = liveStageRaw?.updatedAt || liveStageRaw?.updated_at || null;
-  const updatedMs = rawUpdatedStr ? Math.max(Date.parse(rawUpdatedStr), lastEventMs) : lastEventMs;
-  const startedAt = !Number.isNaN(firstEventMs) ? new Date(firstEventMs).toISOString() : null;
-  const allDone = stageDefs.every((s) => s.done);
-  const completedAt =
-    !isRunning && (reportedStatus === "done" || allDone) && !Number.isNaN(lastEventMs)
-      ? new Date(events.length && !Number.isNaN(updatedMs) ? updatedMs : lastEventMs).toISOString()
-      : null;
-  const totalDurationSec =
-    !Number.isNaN(firstEventMs)
-      ? Math.max(
-          0,
-          Math.round(
-            ((completedAt ? Date.parse(completedAt) : !Number.isNaN(lastEventMs) ? lastEventMs : Date.now()) - firstEventMs) /
-              1000
-          )
-        )
-      : null;
-
-  const curTiming = stageTiming.get(currentStage);
-  const currentStageStartedAt = curTiming ? new Date(curTiming.openMs ?? curTiming.startMs).toISOString() : null;
-
-  const bakedGlb = glbs.find((g) => g.name.toLowerCase().includes("baked"));
-  const animGlb = glbs.find((g) => g.name.toLowerCase().includes("animated"));
-
-  const stages = stageDefs.map((s) => {
-    let state = s.done ? "done" : "pending";
+  const allBuiltStages = stageDefs.map((s) => {
+    const tInfo = stageTiming.get(s.id);
+    let state = s.error ? "error" : s.done ? "done" : "pending";
     if (isRunning && reportedStage === s.id) state = "running";
     else if (isError && reportedStage === s.id) state = "error";
-    else if (isRunning && reportedStage > s.id) state = "done";
-    const tInfo = stageTiming.get(s.id);
+    else if (isRunning && reportedStage > s.id && (s.done || tInfo?.sawEvent)) state = "done";
     if (state === "pending" && tInfo?.finished) state = tInfo.finished;
+    if (state === "pending" && tInfo?.sawEvent && !isRunning) state = "done";
+
     let estimated = false;
     let durationSec = null;
-    if (tInfo?.measured) durationSec = Math.round(tInfo.elapsedMs / 1000);
-    if (state === "running" && tInfo?.openMs != null) {
-      durationSec = Math.max(0,Math.floor((Date.now() - tInfo.openMs + tInfo.elapsedMs) / 1000));
-    } else if (tInfo?.doneMs != null && tInfo.doneMs>tInfo.startMs) {
-      estimated = true;
-      durationSec = Math.round((tInfo.doneMs - tInfo.startMs)/1000);
-    } else if (!tInfo && s.id === 6 && state === "done" && animGlb?.mtimeMs && bakedGlb?.mtimeMs) {
-      const delta = animGlb.mtimeMs-bakedGlb.mtimeMs;
-      if(delta>0 && delta<600_000) {
-        estimated = true;
-        durationSec = Math.round(delta / 1000);
-      }
+    if (tInfo?.measured) {
+      durationSec = Math.round(tInfo.elapsedMs / 1000);
     }
+    if (state === "running" && tInfo?.openMs != null) {
+      durationSec = Math.max(0, Math.floor((Date.now() - tInfo.openMs + (tInfo.elapsedMs || 0)) / 1000));
+    } else if (tInfo?.estimated && state === "done" && tInfo.elapsedMs >= 1000) {
+      estimated = true;
+      durationSec = Math.round(tInfo.elapsedMs / 1000);
+    }
+    const stageCheckpoints = checkpoints.filter((c) => c.stage === s.id);
+    const stageEvents = events.filter((e) => e.stage === s.id);
+    const latestStageEv = stageEvents.at(-1) || null;
+    const hasDistinctGlb =
+      s.id === 3
+        ? hasRawGlb || stageCheckpoints.some((c) => c.relPath.endsWith(".glb"))
+        : s.id === 4
+          ? hasBaked || hasAnimated || stageCheckpoints.some((c) => c.relPath.endsWith(".glb"))
+          : false;
+    const provenance = stageCheckpoints.length
+      ? "recorded"
+      : tInfo?.sawEvent
+        ? "recorded"
+        : s.done
+          ? "saved"
+          : "pending";
     return {
       id: s.id,
       key: s.key,
       label: s.label,
       state,
-      detail: s.detail !== "pending" ? s.detail : state === "running" ? "In progress…" : state,
-      startedAt: tInfo ? new Date(state==="running" ? tInfo.openMs ?? tInfo.startMs : tInfo.startMs).toISOString() : null,
-      previousSec: state==="running" ? Math.round((tInfo?.elapsedMs||0)/1000) : 0,
+      detail: s.detail !== "pending" ? s.detail : state === "running" ? "In progress…" : state === "done" ? "completed" : state,
+      startedAt: tInfo ? new Date(state === "running" ? (tInfo.openMs ?? tInfo.startMs) : tInfo.startMs).toISOString() : null,
+      previousSec: state === "running" ? Math.round((tInfo?.elapsedMs || 0) / 1000) : 0,
       estimated,
       durationSec,
+      provenance,
+      hasDistinctGlb,
+      checkpointCount: stageCheckpoints.length,
+      progress: parseProgressValue(latestStageEv?.progress) || (state === "running" ? parseProgressValue(liveStageRaw?.progress) : null),
+      activePartIds: Array.isArray(latestStageEv?.activePartIds)
+        ? latestStageEv.activePartIds
+        : state === "running" && Array.isArray(liveStageRaw?.activePartIds)
+          ? liveStageRaw.activePartIds
+          : [],
+      task: latestStageEv?.task || (state === "running" ? liveStageRaw?.task || null : null),
+      errorDetail:
+        state === "error"
+          ? latestStageEv?.errorDetail || liveStageRaw?.errorDetail || (latestStageEv?.message ? { message: latestStageEv.message } : null)
+          : null,
+      _sawEvent: Boolean(tInfo?.sawEvent),
     };
   });
 
+  // Settled builds show only milestones that actually ran or produced real artifacts (zero empty pending rows!).
+  // Live builds and brand-new drafts keep the full 5-milestone roadmap visible.
+  const isSettled = !isRunning && (reportedStatus === "done" || hasAnyGlb || hasBlueprint);
+  const filteredStages = isSettled
+    ? allBuiltStages.filter((s) => s.state !== "pending" || s._sawEvent)
+    : allBuiltStages;
+  const stages = (filteredStages.length ? filteredStages : allBuiltStages).map(({ _sawEvent, ...rest }) => rest);
+
+  let inferredStage = 0;
+  for (const s of stages) {
+    if (s.state === "done" || s.state === "error") inferredStage = s.id;
+  }
+  const currentStage = isRunning || isError
+    ? reportedStage || stages[0]?.id || 1
+    : stages.some((s) => s.id === reportedStage)
+      ? Math.max(inferredStage, reportedStage)
+      : inferredStage || stages.at(-1)?.id || 1;
+
+  const firstDated = events.find((e) => Number.isFinite(Date.parse(e.time)));
+  const firstEventMs = firstDated ? Date.parse(firstDated.time) : fallbackStartMs;
+  const lastEventMs = events.length ? Date.parse(events[events.length - 1].time) : fallbackEndMs;
+  const rawUpdatedStr = liveStageRaw?.updatedAt || liveStageRaw?.updated_at || null;
+  const updatedMs = rawUpdatedStr ? Math.max(Date.parse(rawUpdatedStr), lastEventMs || 0) : lastEventMs;
+  const startedAt = !Number.isNaN(firstEventMs) ? new Date(firstEventMs).toISOString() : null;
+  const allDone = stages.length > 0 && stages.every((s) => s.state === "done");
+  const completedAt =
+    !isRunning && (reportedStatus === "done" || allDone) && !Number.isNaN(lastEventMs)
+      ? new Date(events.length && !Number.isNaN(updatedMs) ? updatedMs : lastEventMs).toISOString()
+      : null;
+
+  const wallDurationSec =
+    !Number.isNaN(firstEventMs) && !Number.isNaN(lastEventMs)
+      ? Math.max(0, Math.round(((completedAt ? Date.parse(completedAt) : lastEventMs) - firstEventMs) / 1000))
+      : null;
+
+  // Active build time = sum of measured stage durations (excludes multi-hour sleep/idle breaks).
+  let activeBaseMs = 0;
+  let hasMeasuredAny = false;
+  for (const s of stages) {
+    const tInfo = stageTiming.get(s.id);
+    if (tInfo?.measured) {
+      activeBaseMs += tInfo.elapsedMs || 0;
+      hasMeasuredAny = true;
+    } else if (tInfo?.estimated && s.state === "done" && tInfo.elapsedMs >= 1000) {
+      activeBaseMs += tInfo.elapsedMs;
+      hasMeasuredAny = true;
+    }
+  }
+  const activeBaseSec = hasMeasuredAny ? Math.round(activeBaseMs / 1000) : isRunning && openMs != null ? 0 : null;
+  const totalDurationSec = isRunning && openMs != null
+    ? (activeBaseSec ?? 0) + Math.max(0, Math.floor((Date.now() - openMs) / 1000))
+    : activeBaseSec ?? (wallDurationSec != null && wallDurationSec > 0 && wallDurationSec <= IDLE_GAP_CAP_MS / 1000 ? wallDurationSec : null);
+
+  const curTiming = stageTiming.get(currentStage);
+  const currentStageStartedAt =
+    isRunning && openMs != null
+      ? new Date(openMs).toISOString()
+      : curTiming
+        ? new Date(curTiming.openMs ?? curTiming.startMs).toISOString()
+        : null;
+
+  const STALE_HEARTBEAT_MS = 3 * 60 * 1000;
+  const staleHeartbeat = Boolean(isRunning && Number.isFinite(updatedMs) && Date.now() - updatedMs > STALE_HEARTBEAT_MS);
+  const lastGoodCp = [...checkpoints].reverse().find((c) => c.relPath.endsWith(".glb")) || null;
+  const lastGoodGlbUrl = lastGoodCp?.url || displayGlbs[0]?.url || null;
+
   return {
+    schemaVersion: liveStageRaw?.schemaVersion || (events.length ? "bluedraft.creation.v1" : "bluedraft.creation.inferred"),
+    runId: liveStageRaw?.runId || null,
     active: isRunning,
+    staleHeartbeat,
     currentStage,
-    status: reportedStatus || (inferredStage >= 7 ? "done" : inferredStage > 0 ? "idle" : "idle"),
-    phase: liveStageRaw?.phase || stageDefs.find((s) => s.id === currentStage)?.key || "init",
+    status: reportedStatus || (allDone ? "done" : inferredStage > 0 ? "idle" : "idle"),
+    phase: liveStageRaw?.phase || stages.find((s) => s.id === currentStage)?.key || "init",
+    task: liveStageRaw?.task || null,
+    partPath: liveStageRaw?.partPath || null,
+    activePartIds: Array.isArray(liveStageRaw?.activePartIds) ? liveStageRaw.activePartIds : [],
+    progress: parseProgressValue(liveStageRaw?.progress),
+    attempt: Number.isFinite(Number(liveStageRaw?.attempt)) ? Number(liveStageRaw.attempt) : 1,
+    producer: liveStageRaw?.producer || null,
     message: liveStageRaw?.message || "",
+    errorDetail: isError ? liveStageRaw?.errorDetail || (liveStageRaw?.message ? { message: liveStageRaw.message } : null) : null,
+    lastGoodGlbUrl,
     startedAt,
     completedAt,
     currentStageStartedAt,
+    activeBaseSec,
     totalDurationSec,
+    wallDurationSec,
+    sessions: events.length ? sessions : 1,
     updatedAt: rawUpdatedStr,
     estimated: !events.length,
+    hasRecordedHistory: events.length > 1 || checkpoints.length > 0,
+    hasCheckpoints: checkpoints.length > 0,
+    checkpoints,
     events,
     stages,
   };
@@ -694,12 +943,12 @@ function buildProjectManifest(id, dir, blueprint, tomlFile, liveStageRaw, classi
     }
   }
 
-  // Collect trace overlays (`trace_*_overlay.png`) + lookdev renders (`hero_*.png`, `pt*.png`)
+  // Collect trace overlays (`trace_*_overlay.png` or `trace_*.png`) + lookdev renders (`hero_*.png`, `pt*.png`)
   const traces = files
-    .filter((f) => /^trace_.*_overlay\.(png|jpg|jpeg|webp)$/i.test(f))
+    .filter((f) => /^trace_.*\.(png|jpg|jpeg|webp)$/i.test(f))
     .sort()
     .map((f) => {
-      const key = f.replace(/^trace_/i, "").replace(/_overlay\.[^.]+$/i, "").toLowerCase();
+      const key = f.replace(/^trace_/i, "").replace(/_overlay(?=\.[^.]+$)/i, "").replace(/\.[^.]+$/i, "").toLowerCase();
       return {
         name: f,
         key,
@@ -792,8 +1041,14 @@ function buildProjectManifest(id, dir, blueprint, tomlFile, liveStageRaw, classi
   const texFile = files
     .filter((f) => /^(tex_|verify_tex).*\.json$/i.test(f))
     .sort((a, b) => rankReport(a) - rankReport(b) || a.localeCompare(b))[0];
+  const dfmFile = files
+    .filter((f) => /^(dfm_|dfm_report).*\.json$/i.test(f))
+    .sort((a, b) => rankReport(a) - rankReport(b) || a.localeCompare(b))[0];
   const geoReport = geoFile ? readJsonSafe(path.join(dir, geoFile)) : null;
   const texReport = texFile ? readJsonSafe(path.join(dir, texFile)) : null;
+  const dfmReport = dfmFile ? readJsonSafe(path.join(dir, dfmFile)) : null;
+  const traceData = buildTraceRegistrations(dir, files, refs, traces, id);
+  const classifiedRenders = classifyRenders(renders, classification.iteration);
 
   // Headless ECAD contract (`pcb_constraints.json`) + routed PCB report (`ecad_report.json`)
   const ecadConstraintsPath = path.join(dir, "pcb_constraints.json");
@@ -873,14 +1128,25 @@ function buildProjectManifest(id, dir, blueprint, tomlFile, liveStageRaw, classi
       }
     }
   }
-  const subParts = Array.from(subPartsMap.values())
+  const rawSubParts = Array.from(subPartsMap.values())
     .map((sp) => ({
       ...sp,
       state: sp.hasGlb && hasAssembled ? "assembled" : sp.hasGlb ? "sculpted" : sp.hasBrief ? "briefed" : "planned",
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
+  const subParts = enrichSubParts(dir, rawSubParts, blueprint, glbs);
+
+  const { checks, checkScopes } = buildScopedChecks({
+    blueprint,
+    geoReport,
+    dfmReport,
+    texReport,
+    ecad,
+    diffs,
+  });
 
   const pipeline = buildPipelineStatus({
+    projectId: id,
     projectDir: dir,
     liveStageRaw,
     refs,
@@ -890,7 +1156,10 @@ function buildProjectManifest(id, dir, blueprint, tomlFile, liveStageRaw, classi
     glbs,
     diffs,
     geoReport,
+    dfmReport,
     texReport,
+    renders: classifiedRenders,
+    ecad,
   });
 
   const heroRef =
@@ -986,14 +1255,18 @@ function buildProjectManifest(id, dir, blueprint, tomlFile, liveStageRaw, classi
     glbs,
     refs,
     traces,
+    traceData,
     decals,
-    renders,
+    renders: classifiedRenders,
     planReport,
     recursiveReport,
     subParts,
     diffs,
     geoReport,
+    dfmReport,
     texReport,
+    checks,
+    checkScopes,
     ecad,
     reviews,
     children,
@@ -1004,6 +1277,9 @@ function buildProjectManifest(id, dir, blueprint, tomlFile, liveStageRaw, classi
       constraintsPassed: blueprint ? blueprint.passed : null,
       geoPassed: geoReport ? geoReport.passed : null,
       geoP0: geoReport ? geoReport.p0_count : null,
+      dfmPassed: dfmReport ? checkScopes.dfm.status === "pass" : null,
+      dfmP0: dfmReport ? checkScopes.dfm.p0 : null,
+      dfmP1: dfmReport ? checkScopes.dfm.p1 : null,
       texPassed: texReport ? texReport.passed : null,
       texP0: texReport ? texReport.p0_count : null,
       tris: texReport?.total_tris ?? geoReport?.total_tris ?? null,
@@ -1242,13 +1518,77 @@ export function writeLiveStageFile(projectDir, payload) {
   const phase = String(payload.phase || prev.phase || "concept");
   const status = String(payload.status || "running");
   const message = String(payload.message || "");
+  const runId = String(payload.runId || prev.runId || `run_${Date.now().toString(36)}`);
+  const task = payload.task != null ? String(payload.task) : status === "running" ? prev.task || null : null;
+  const partPath = payload.partPath != null ? String(payload.partPath) : status === "running" ? prev.partPath || null : null;
+  const activePartIds = Array.isArray(payload.activePartIds)
+    ? payload.activePartIds.map(String).filter(Boolean)
+    : typeof payload.parts === "string" && payload.parts.trim()
+      ? payload.parts.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+  const progress = parseProgressValue(payload.progress, payload.unit || "");
+  const attempt = Number.isFinite(Number(payload.attempt)) ? Number(payload.attempt) : Number(prev.attempt || 1);
+  const producer = payload.producer ? String(payload.producer) : prev.producer || null;
+  const errorDetail =
+    status === "error"
+      ? payload.errorDetail ||
+        (payload.errorPart || payload.suggestion || message
+          ? {
+              part: payload.errorPart || activePartIds[0] || partPath || null,
+              message: message || "Stage failed",
+              suggestion: payload.suggestion || null,
+            }
+          : null)
+      : null;
 
   const events = Array.isArray(prev.events) ? [...prev.events] : [];
+  const nextSeq = (events.reduce((m, e) => Math.max(m, Number(e?.seq || 0)), events.length) || 0) + 1;
+
+  let checkpoints = Array.isArray(prev.checkpoints) ? [...prev.checkpoints] : [];
+  let checkpointRec = null;
+  if (payload.checkpointFile) {
+    const res = recordImmutableCheckpoint(
+      absDir,
+      payload.checkpointFile,
+      {
+        stage: stageNum,
+        role: payload.checkpointRole || phase,
+        runId,
+        seq: nextSeq,
+        label: payload.checkpointLabel || path.basename(String(payload.checkpointFile)),
+        createdAt: now,
+        registration: payload.registration || null,
+      },
+      checkpoints,
+    );
+    checkpointRec = res.checkpoint;
+    checkpoints = res.checkpoints;
+  }
+
   // A status transition without a message still starts or ends a measured stage.
-  if (message || prev.status !== status || prev.stage !== stageNum || prev.phase !== phase) {
-    events.push({ time: now, stage: stageNum, phase, status, message });
+  if (
+    message ||
+    prev.status !== status ||
+    prev.stage !== stageNum ||
+    prev.phase !== phase ||
+    progress ||
+    checkpointRec ||
+    task
+  ) {
+    const ev = { time: now, seq: nextSeq, runId, stage: stageNum, phase, status, message };
+    if (task) ev.task = task;
+    if (partPath) ev.partPath = partPath;
+    if (activePartIds.length) ev.activePartIds = activePartIds;
+    if (progress) ev.progress = progress;
+    if (producer) ev.producer = producer;
+    if (attempt > 1) ev.attempt = attempt;
+    if (checkpointRec) ev.artifact = { role: checkpointRec.role, hash: checkpointRec.hash, relPath: checkpointRec.relPath, registration: checkpointRec.registration };
+    if (errorDetail) ev.errorDetail = errorDetail;
+    events.push(ev);
   }
   const next = {
+    schemaVersion: "bluedraft.creation.v2",
+    runId,
     iteration: parseIteration(payload.iteration ?? prev.iteration),
     name: payload.name || prev.name || path.basename(absDir),
     category: payload.category || prev.category || "product",
@@ -1256,9 +1596,17 @@ export function writeLiveStageFile(projectDir, payload) {
     stage: stageNum,
     phase,
     status,
+    task,
+    partPath,
+    activePartIds,
+    progress,
+    attempt,
+    producer,
     message,
+    errorDetail,
     updatedAt: now,
     createdAt: prev.createdAt || prev.created_at || events[0]?.time || now,
+    checkpoints,
     // Only the library summary is abbreviated. Preserve the project history on disk.
     events,
   };
@@ -1335,19 +1683,68 @@ export function createStudioServer(options = {}) {
     brain.seedStarterIfEmpty(sampleProj);
   }
 
-  const sseClients = new Set();
+  const sseClients = new Set(); // Set<{ res, projectId: string | null, runId: string | null }>
+  const sseHistory = []; // Ring buffer of { id, eventObj } for Last-Event-ID resume
+  let sseSeq = 0;
+  const MAX_SSE_HISTORY = 200;
   const watchers = new Map();
   let debounceTimer = null;
   let lastSig = watchEnabled ? computeTreeSignature(getEffectiveRoots()) : "";
   let pollInterval = null;
+  const projectStamp = (p) =>
+    `${p.updatedAtMs || 0}:${p.pipeline?.runId || ""}:${p.pipeline?.status || ""}:${p.pipeline?.events?.length || 0}:${p.pipeline?.currentStage || 0}:${p.pipeline?.message || ""}`;
+  let prevProjectStamps = new Map(projects.map((p) => [p.id, projectStamp(p)]));
+
+  function formatSseFrame(id, eventObj) {
+    return `id: ${id}\ndata: ${JSON.stringify({ ...eventObj, eventId: id })}\n\n`;
+  }
+
+  function matchesClientScope(client, eventObj) {
+    if (!client.projectId || eventObj.type !== "reload") return { allow: true, otherActive: [] };
+    const changedIds = Array.isArray(eventObj.changedProjectIds) ? eventObj.changedProjectIds : [];
+    const activeRuns = Array.isArray(eventObj.activeRuns) ? eventObj.activeRuns : [];
+    if (changedIds.length > 0 && !changedIds.includes(client.projectId)) {
+      return {
+        allow: false,
+        otherActive: activeRuns.filter((r) => r.projectId !== client.projectId),
+      };
+    }
+    // Enforce same-project run isolation when client subscribed with ?run=<runId>
+    if (client.runId && eventObj.projectRuns && Object.prototype.hasOwnProperty.call(eventObj.projectRuns, client.projectId)) {
+      const incomingRunId = eventObj.projectRuns[client.projectId];
+      if (incomingRunId && incomingRunId !== client.runId) {
+        return {
+          allow: false,
+          otherActive: activeRuns.filter((r) => r.projectId !== client.projectId || r.runId !== client.runId),
+        };
+      }
+    }
+    return { allow: true, otherActive: [] };
+  }
 
   function broadcast(eventObj) {
-    const payload = `data: ${JSON.stringify(eventObj)}\n\n`;
-    for (const res of sseClients) {
+    const id = ++sseSeq;
+    sseHistory.push({ id, eventObj });
+    if (sseHistory.length > MAX_SSE_HISTORY) sseHistory.shift();
+    const frame = formatSseFrame(id, eventObj);
+    for (const client of sseClients) {
       try {
-        res.write(payload);
+        const verdict = matchesClientScope(client, eventObj);
+        if (!verdict.allow) {
+          if (verdict.otherActive.length) {
+            client.res.write(
+              formatSseFrame(id, {
+                type: "other_runs",
+                timestamp: eventObj.timestamp,
+                activeRuns: verdict.otherActive,
+              }),
+            );
+          }
+          continue;
+        }
+        client.res.write(frame);
       } catch {
-        sseClients.delete(res);
+        sseClients.delete(client);
       }
     }
   }
@@ -1377,12 +1774,39 @@ export function createStudioServer(options = {}) {
       const roots = getEffectiveRoots();
       projects = loadProjects(roots);
       lastSig = computeTreeSignature(roots);
-      for (const p of projects) ensureWatched(p.dir);
+      const changedProjectIds = [];
+      const projectRuns = {};
+      const nextStamps = new Map();
+      for (const p of projects) {
+        ensureWatched(p.dir);
+        const stamp = projectStamp(p);
+        nextStamps.set(p.id, stamp);
+        if (prevProjectStamps.get(p.id) !== stamp) {
+          changedProjectIds.push(p.id);
+          projectRuns[p.id] = p.pipeline?.runId || null;
+        }
+      }
+      prevProjectStamps = nextStamps;
+      const activeRuns = projects
+        .filter((p) => p.pipeline?.active)
+        .map((p) => ({
+          projectId: p.id,
+          name: p.displayName || p.name,
+          runId: p.pipeline.runId || null,
+          stage: p.pipeline.currentStage,
+          status: p.pipeline.status,
+          message: p.pipeline.message || "",
+          updatedAt: p.pipeline.updatedAt || null,
+          staleHeartbeat: Boolean(p.pipeline.staleHeartbeat),
+        }));
       const liveProj = projects.find((p) => p.pipeline?.active);
       broadcast({
         type: "reload",
         timestamp: Date.now(),
         file: reasonFile,
+        changedProjectIds,
+        projectRuns,
+        activeRuns,
         liveProjectId: liveProj?.id || null,
         liveStage: liveProj?.pipeline?.currentStage || null,
         liveMessage: liveProj?.pipeline?.message || null,
@@ -1699,24 +2123,59 @@ export function createStudioServer(options = {}) {
       return;
     }
 
-    // SSE Live Hot-Reload Stream
+    // SSE Live Hot-Reload Stream (supports optional ?project=<id>&run=<runId> + Last-Event-ID resume)
     if (pathname === "/api/events") {
       res.writeHead(200, {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
         Connection: "keep-alive",
-
       });
-      const liveProj = projects.find((p) => p.pipeline?.active);
+      const scopedProjectId = urlObj.searchParams.get("project")?.trim() || null;
+      const scopedRunId = urlObj.searchParams.get("run")?.trim() || null;
+      const lastEventIdRaw = req.headers["last-event-id"] || urlObj.searchParams.get("after") || "";
+      const lastEventId = Number(lastEventIdRaw);
+      const activeRuns = projects
+        .filter((p) => p.pipeline?.active)
+        .map((p) => ({
+          projectId: p.id,
+          name: p.displayName || p.name,
+          runId: p.pipeline.runId || null,
+          stage: p.pipeline.currentStage,
+          status: p.pipeline.status,
+          message: p.pipeline.message || "",
+          updatedAt: p.pipeline.updatedAt || null,
+          staleHeartbeat: Boolean(p.pipeline.staleHeartbeat),
+        }));
+      const liveProj = scopedProjectId
+        ? projects.find((p) => p.id === scopedProjectId && p.pipeline?.active)
+        : projects.find((p) => p.pipeline?.active);
       res.write(
-        `data: ${JSON.stringify({
+        formatSseFrame(sseSeq, {
           type: "connected",
-          count: getLibrary().filter(p => !p.archived).length,
+          count: getLibrary().filter((p) => !p.archived).length,
+          scopedProjectId,
+          scopedRunId,
+          activeRuns,
           liveProjectId: liveProj?.id || null,
-        })}\n\n`
+        }),
       );
-      sseClients.add(res);
-      req.on("close", () => sseClients.delete(res));
+      const client = { res, projectId: scopedProjectId, runId: scopedRunId };
+      // Replay missed SSE events or trigger snapshot reconciliation if gap exceeded ring buffer.
+      if (Number.isFinite(lastEventId) && lastEventId > 0 && lastEventId < sseSeq) {
+        const oldest = sseHistory[0]?.id ?? sseSeq + 1;
+        if (lastEventId + 1 < oldest) {
+          res.write(formatSseFrame(sseSeq, { type: "resync", reason: "history_gap", projectId: scopedProjectId }));
+        } else {
+          for (const item of sseHistory) {
+            if (item.id <= lastEventId) continue;
+            const verdict = matchesClientScope(client, item.eventObj);
+            if (!verdict.allow) continue;
+            res.write(formatSseFrame(item.id, item.eventObj));
+          }
+        }
+      }
+      sseClients.add(client);
+      req.on("close", () => sseClients.delete(client));
       return;
     }
 
@@ -1862,7 +2321,7 @@ export function createStudioServer(options = {}) {
             ? `\nUploaded reference image(s):\n${savedRefs.map((r) => `  - ${r}`).join("\n")}`
             : "",
           "\nReuse supplied geometry and existing project files first. Keep dimensions, placements, constraints and joints in the blueprint. Bind editable Sculta geometry to blueprint parameters. Use [build].geometry_libraries for reusable Sculta def functions. In a trusted workspace, run bluedraft build root.bp.toml --preflight --native-only --strict --json with the actual root file. Resolve errors, then repeat without --preflight. Keep --native-only for the real build. Do not write custom scripts to generate geometry, assemble meshes or replace native build steps. Report any unsupported operation. Verify that the model opens in this Companion project and return its local link.",
-          `\nFollow the BlueDraft-first 7-stage pipeline (live_stage.json heartbeats at every stage -> trace -> Russian-doll .bp.toml solve -> Sculta sculpt -> diff-edges + verify-geo -> PBR bake + verify-tex -> interactive [sim] + animate -> strict verification).`,
+          `\nFollow the BlueDraft-first 5-milestone pipeline (emit live_stage.json "running" before authoring work begins at each milestone: 1 concept -> 2 blueprint -> 3 geometry (sculpt + diff/geo + PCB) -> 4 look_motion (PBR bake + decals + joints/sim) -> 5 verify (strict QA + renders)).`,
         ]
           .filter(Boolean)
           .join("\n");
@@ -2029,6 +2488,38 @@ export function createStudioServer(options = {}) {
         projects = loadProjects();
       }
       sendJson(req, res, 200, getLibrary());
+      return;
+    }
+
+    const projDiffMatch = pathname.match(/^\/api\/project\/([^/]+)\/diff$/);
+    if (projDiffMatch && req.method === "GET") {
+      const pid = decodeURIComponent(projDiffMatch[1]);
+      const proj = projects.find((p) => p.id === pid);
+      if (!proj) {
+        sendJson(req, res, 404, { error: `Unknown project ${pid}` });
+        return;
+      }
+      const againstId = urlObj.searchParams.get("against")?.trim() || null;
+      let prevProj = againstId ? projects.find((p) => p.id === againstId) || null : null;
+      if (!prevProj && proj.iteration && typeof proj.iteration === "object") {
+        if (proj.iteration.parentId) {
+          prevProj = projects.find((p) => p.id === proj.iteration.parentId) || null;
+        }
+        if (!prevProj) {
+          const allSeries = projectSeries(projects);
+          const group = allSeries.find((g) => g.iterations.some((i) => i.id === proj.id));
+          if (group) {
+            const idx = group.iterations.findIndex((i) => i.id === proj.id);
+            const older = idx >= 0 ? group.iterations[idx + 1] : null;
+            if (older) prevProj = projects.find((p) => p.id === older.id) || null;
+          }
+        }
+      }
+      if (!prevProj) {
+        sendJson(req, res, 200, { diff: null });
+        return;
+      }
+      sendJson(req, res, 200, { diff: computeIterationDiff(proj, prevProj) });
       return;
     }
 
@@ -2486,7 +2977,7 @@ export function createStudioServer(options = {}) {
     watchers.clear();
     for (const c of sseClients) {
       try {
-        c.end();
+        (c.res || c).end();
       } catch {
         // ignore
       }

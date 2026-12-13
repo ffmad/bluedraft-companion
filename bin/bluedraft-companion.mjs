@@ -42,9 +42,10 @@ USAGE:
       mcp    (start stdio JSON-RPC 2.0 MCP server for AI agents)
   bluedraft-companion iterate <project-id> [--label <change>] [--port 4177]
       Start the next working iteration from the latest build. Use the returned directory.
-  bluedraft-companion stage <project-dir> --stage <1..7> --phase <name> --status <running|done|error> --message "<text>" [--name <title>] [--port 4177]
+  bluedraft-companion stage <project-dir> --stage <1..5> --phase <concept|blueprint|geometry|look_motion|verify> --status <running|done|error> --message "<text>" [--name <title>] [--port 4177]
+      [--run <run-id>] [--task <substep>] [--part <path>] [--parts <id1,id2>] [--progress <done/total> [--unit <label>]] [--producer <tool>] [--attempt <n>] [--checkpoint <file> [--role <role>]] [--error-part <id>] [--suggestion <text>]
       [--project-id <slug> --iteration <number> [--project-title <title>] [--label <change>]]
-      Emit a live build heartbeat into <project-dir>/live_stage.json and ping the running studio server.
+      Emit a live milestone heartbeat into <project-dir>/live_stage.json (emit "running" before authoring work begins). Legacy 1..7 stage/phase names are normalized automatically.
   bluedraft-companion render-screens <project-dir> [--out-dir <dir>] [--port 4177]
       Export pixel-exact live [sim.displays] emissive PNGs + manifest for Metal 3 PT256 parity.
   bluedraft-companion verify [--all] [--project <id>] [--port 4177] [--screenshots <dir>] [--json] [--strict]
@@ -258,6 +259,18 @@ if (cmd === "stage") {
     phase: flagValue(subArgs, "--phase") || "concept",
     status: flagValue(subArgs, "--status") || "running",
     message: flagValue(subArgs, "--message") || "",
+    runId: flagValue(subArgs, "--run") || undefined,
+    task: flagValue(subArgs, "--task") || undefined,
+    partPath: flagValue(subArgs, "--part") || undefined,
+    parts: flagValue(subArgs, "--parts") || undefined,
+    progress: flagValue(subArgs, "--progress") || undefined,
+    unit: flagValue(subArgs, "--unit") || undefined,
+    producer: flagValue(subArgs, "--producer") || undefined,
+    attempt: flagValue(subArgs, "--attempt") ? Number(flagValue(subArgs, "--attempt")) : undefined,
+    checkpointFile: flagValue(subArgs, "--checkpoint") || undefined,
+    checkpointRole: flagValue(subArgs, "--role") || undefined,
+    errorPart: flagValue(subArgs, "--error-part") || undefined,
+    suggestion: flagValue(subArgs, "--suggestion") || undefined,
   });
   const port = Number(flagValue(subArgs, "--port") || 4177);
   try {

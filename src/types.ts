@@ -15,6 +15,9 @@ export interface ProjectSummaryInfo {
   constraintsPassed: boolean | null;
   geoPassed: boolean | null;
   geoP0: number | null;
+  dfmPassed?: boolean | null;
+  dfmP0?: number | null;
+  dfmP1?: number | null;
   texPassed: boolean | null;
   texP0: number | null;
   tris: number | null;
@@ -155,6 +158,36 @@ export interface RefImageEntry {
   key: string;
   mtimeMs?: number;
   url: string;
+  kind?: "hero" | "sheet" | "debug";
+  lineageWarning?: string | null;
+}
+
+export interface CreationProgress {
+  done: number;
+  total: number;
+  unit?: string;
+}
+
+export interface CreationErrorDetail {
+  part?: string | null;
+  message: string;
+  suggestion?: string | null;
+}
+
+export interface CreationCheckpoint {
+  id: string;
+  stage: number;
+  role: string;
+  relPath: string;
+  sourceName?: string;
+  hash: string;
+  sizeKb: number;
+  createdAt: string;
+  runId?: string | null;
+  seq?: number | null;
+  label: string;
+  url?: string;
+  registration?: Record<string, unknown> | null;
 }
 
 export interface PipelineStageItem {
@@ -167,27 +200,61 @@ export interface PipelineStageItem {
   durationSec?: number | null;
   previousSec?: number;
   estimated?: boolean;
+  provenance?: "recorded" | "saved" | "estimated" | "pending";
+  hasDistinctGlb?: boolean;
+  checkpointCount?: number;
+  progress?: CreationProgress | null;
+  activePartIds?: string[];
+  task?: string | null;
+  errorDetail?: CreationErrorDetail | null;
 }
 
 export interface PipelineEvent {
   time: string;
+  seq?: number;
+  runId?: string | null;
   stage: number;
   phase: string;
   status: string;
   message: string;
+  task?: string | null;
+  partPath?: string | null;
+  activePartIds?: string[];
+  progress?: CreationProgress | null;
+  producer?: string | null;
+  attempt?: number;
+  artifact?: { role: string; hash: string; relPath: string; registration?: Record<string, unknown> | null } | null;
+  errorDetail?: CreationErrorDetail | null;
 }
 
 export interface PipelineStatus {
+  schemaVersion?: string;
+  runId?: string | null;
   active: boolean;
+  staleHeartbeat?: boolean;
   currentStage: number;
   status: string;
   phase: string;
+  task?: string | null;
+  partPath?: string | null;
+  activePartIds?: string[];
+  progress?: CreationProgress | null;
+  attempt?: number;
+  producer?: string | null;
   message: string;
+  errorDetail?: CreationErrorDetail | null;
+  lastGoodGlbUrl?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
   currentStageStartedAt?: string | null;
+  activeBaseSec?: number | null;
   totalDurationSec?: number | null;
+  wallDurationSec?: number | null;
+  sessions?: number;
   estimated?: boolean;
+  hasRecordedHistory?: boolean;
+  hasCheckpoints?: boolean;
+  checkpoints?: CreationCheckpoint[];
   updatedAt: string | null;
   events: PipelineEvent[];
   stages: PipelineStageItem[];
@@ -195,12 +262,154 @@ export interface PipelineStatus {
 
 export interface SubPartStatus {
   id: string;
+  label?: string;
   hasBlueprint: boolean;
   hasBrief: boolean;
   hasGlb: boolean;
+  hasSculta?: boolean;
   glbUrl: string | null;
   svgUrl: string | null;
+  partIds?: string[];
+  partCount?: number | null;
+  sizeKb?: number | null;
+  hasAssembledInRoot?: boolean;
   state: "planned" | "briefed" | "sculpted" | "assembled";
+}
+
+export interface TraceFeatureItem {
+  kind: string;
+  label?: string;
+  center?: [number, number];
+  size?: [number, number];
+  confidence?: number;
+}
+
+export interface TraceRegistration {
+  id: string;
+  view: string;
+  units: string;
+  width: number;
+  height: number;
+  depth?: number | null;
+  aspect: number;
+  partingSeamY?: number | null;
+  cornerRadius?: number | null;
+  features: TraceFeatureItem[];
+  contourPts: [number, number][];
+  refUrl: string | null;
+  overlayUrl: string | null;
+  jsonUrl: string;
+  registered: boolean;
+}
+
+export interface DfmPartMetric {
+  mesh_name: string;
+  blueprint_part?: string | null;
+  role?: string;
+  tris?: number;
+  volume_cm3?: number;
+  surface_area_cm2?: number;
+  min_wall_mm?: number;
+  p05_wall_mm?: number;
+  median_wall_mm?: number;
+  thin_wall_area_pct?: number;
+  thinnest_point_mm?: [number, number, number] | null;
+  standing_overhang_pct?: number;
+  best_print_orientation?: string;
+  best_overhang_pct?: number;
+  best_bed_contact_pct?: number;
+}
+
+export interface DfmReport {
+  schema_version?: string;
+  blueprint_name?: string;
+  process?: string;
+  thresholds?: {
+    min_wall_mm?: number;
+    max_overhang_deg?: number;
+    min_gap_mm?: number;
+    max_bore_gap_mm?: number;
+  };
+  parts_analyzed?: number;
+  parts: DfmPartMetric[];
+  p0_count?: number;
+  p1_count?: number;
+  passed?: boolean;
+  defects?: VerifyDefect[];
+}
+
+export type CheckScopeKey = "blueprint" | "geo" | "dfm" | "tex" | "ecad";
+
+export interface ScopedCheckItem {
+  id: string;
+  scope: CheckScopeKey;
+  severity: "pass" | "advisory" | "fail";
+  code: string;
+  title: string;
+  partId?: string | null;
+  partIds?: string[];
+  location?: [number, number, number] | null;
+  measured?: string | null;
+  threshold?: string | null;
+  unit?: string | null;
+  detail: string;
+  suggestion?: string | null;
+}
+
+export interface CheckScopeSummary {
+  scope: CheckScopeKey;
+  label: string;
+  status: "pass" | "advisory" | "fail" | "info" | "none";
+  p0: number;
+  p1: number;
+  total: number;
+  unchecked?: number;
+  headline: string;
+}
+
+export type CheckScopeMap = Record<CheckScopeKey, CheckScopeSummary>;
+
+export interface IterationDiff {
+  fromId: string;
+  fromNumber: number;
+  fromLabel: string;
+  fromGlbUrl: string | null;
+  toId: string;
+  toNumber: number;
+  toLabel: string;
+  partsAdded: Array<{ id: string; label: string; layer?: string; role?: string; size?: [number, number, number] }>;
+  partsRemoved: Array<{ id: string; label: string; layer?: string; role?: string }>;
+  partsChanged: Array<{
+    id: string;
+    label: string;
+    sizeDelta: number[];
+    posDelta: number[];
+    materialChanged: boolean;
+    layerChanged: boolean;
+    fromSize?: [number, number, number];
+    toSize?: [number, number, number];
+  }>;
+  jointsAdded: Array<{ id: string; label: string; kind?: string }>;
+  jointsRemoved: Array<{ id: string; label: string }>;
+  jointsChanged: Array<{ id: string; label: string; from: [number, number]; to: [number, number] }>;
+  varsChanged: Array<{ key: string; from: number | null; to: number | null }>;
+  scopeDeltas: Array<{
+    scope: string;
+    label: string;
+    fromStatus: string;
+    toStatus: string;
+    fromHeadline: string;
+    toHeadline: string;
+  }>;
+  metrics: {
+    partsDelta: number;
+    jointsDelta: number;
+    trisDelta: number | null;
+    massDeltaG: number | null;
+    displaysDelta: number;
+    rendersDelta: number;
+  };
+  summaryLines: string[];
 }
 
 export interface DriftCluster {
@@ -546,6 +755,7 @@ export interface ProjectManifest {
   glbs: GlbEntry[];
   refs: RefImageEntry[];
   traces?: RefImageEntry[];
+  traceData?: TraceRegistration[];
   decals?: RefImageEntry[];
   renders?: RefImageEntry[];
   planReport?: Record<string, unknown> | null;
@@ -553,7 +763,10 @@ export interface ProjectManifest {
   subParts?: SubPartStatus[];
   diffs: EdgeDiffEntry[];
   geoReport: GeoVerifyReport | null;
+  dfmReport?: DfmReport | null;
   texReport: TexVerifyReport | null;
+  checks?: ScopedCheckItem[];
+  checkScopes?: CheckScopeMap;
   ecad?: ProjectEcadInfo | null;
   reviews: ReviewPin[];
   children: ChildBlueprintRef[];

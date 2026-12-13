@@ -39,7 +39,7 @@
     "it": "Nuova iterazione",
     "pt-BR": "Nova iteração",
     "zh-Hans": "新建迭代",
-    "ja": "新しい版を作成",
+    "ja": "新しいイテレーション",
     "ko": "새 버전",
     "zh-Hant": "新增迭代"
   },
@@ -50,7 +50,7 @@
     "it": "Nome dell’iterazione (facoltativo)",
     "pt-BR": "Nome desta iteração (opcional)",
     "zh-Hans": "迭代名称（可选）",
-    "ja": "この版の名前（任意）",
+    "ja": "このイテレーションの名前（任意）",
     "ko": "버전 이름 (선택 사항)",
     "zh-Hant": "迭代名稱（選填）"
   },
@@ -61,7 +61,7 @@
     "it": "Salva come nuova iterazione",
     "pt-BR": "Salvar como nova iteração",
     "zh-Hans": "另存为新迭代",
-    "ja": "新しい版として保存",
+    "ja": "新しいイテレーションとして保存",
     "ko": "새 버전으로 저장",
     "zh-Hant": "另存為新迭代"
   },
@@ -70,11 +70,11 @@
     "de": "Keine Änderungen",
     "es": "Sin cambios",
     "it": "Nessuna modifica",
-    "pt-BR": "Nenhuma alteração",
-    "zh-Hans": "没有更改",
+    "pt-BR": "Sem alterações",
+    "zh-Hans": "无更改",
     "ja": "変更なし",
     "ko": "변경 사항 없음",
-    "zh-Hant": "沒有變更"
+    "zh-Hant": "無變更"
   },
   "Iterations": {
     "fr": "Itérations",
@@ -83,7 +83,7 @@
     "it": "Iterazioni",
     "pt-BR": "Iterações",
     "zh-Hans": "迭代",
-    "ja": "反復版",
+    "ja": "イテレーション",
     "ko": "버전",
     "zh-Hant": "迭代"
   },
@@ -94,7 +94,7 @@
     "it": "{count} iterazioni",
     "pt-BR": "{count} iterações",
     "zh-Hans": "{count} 个版本",
-    "ja": "{count} バージョン",
+    "ja": "{count} 件のイテレーション",
     "ko": "{count}개 버전",
     "zh-Hant": "{count} 個版本"
   },
@@ -121,15 +121,15 @@
     "zh-Hant": "專案"
   },
   "Design Brain": {
-    "fr": "Carnet de conception",
-    "de": "Designwissen",
-    "es": "Memoria de diseño",
-    "it": "Memoria di progetto",
-    "pt-BR": "Memória de design",
-    "zh-Hans": "设计知识库",
-    "ja": "設計ノート",
-    "ko": "설계 지식",
-    "zh-Hant": "設計知識庫"
+    "fr": "Design Brain",
+    "de": "Design Brain",
+    "es": "Design Brain",
+    "it": "Design Brain",
+    "pt-BR": "Design Brain",
+    "zh-Hans": "Design Brain",
+    "ja": "Design Brain",
+    "ko": "Design Brain",
+    "zh-Hant": "Design Brain"
   },
   "Model": {
     "fr": "Modèle",
@@ -187,7 +187,7 @@
     "zh-Hant": "藍圖"
   },
   "Review": {
-    "fr": "Révision",
+    "fr": "Revue",
     "de": "Prüfung",
     "es": "Revisión",
     "it": "Revisione",
@@ -198,7 +198,7 @@
     "zh-Hant": "審閱"
   },
   "Replay": {
-    "fr": "Revoir",
+    "fr": "Relecture",
     "de": "Wiedergabe",
     "es": "Repetir",
     "it": "Riproduci",
@@ -217,7 +217,7 @@
     "zh-Hans": "演示",
     "ja": "プレゼン",
     "ko": "프레젠테이션",
-    "zh-Hant": "演示"
+    "zh-Hant": "簡報展示"
   },
   "Build history": {
     "fr": "Historique",
@@ -404,7 +404,7 @@
     "zh-Hans": "关闭对比",
     "ja": "比較を閉じる",
     "ko": "비교 닫기",
-    "zh-Hant": "關閉對比"
+    "zh-Hant": "關閉比較"
   },
   "Compare concept": {
     "fr": "Comparer au concept",
@@ -415,7 +415,7 @@
     "zh-Hans": "对比概念图",
     "ja": "コンセプトと比較",
     "ko": "콘셉트 비교",
-    "zh-Hant": "對比概念圖"
+    "zh-Hant": "比較概念圖"
   },
   "Pause live updates": {
     "fr": "Suspendre le suivi",
@@ -426,7 +426,7 @@
     "zh-Hans": "暂停实时更新",
     "ja": "ライブ更新を一時停止",
     "ko": "실시간 업데이트 중지",
-    "zh-Hant": "暫停實時更新"
+    "zh-Hant": "暫停即時更新"
   },
   "Follow live builds": {
     "fr": "Suivre les créations",
@@ -437,7 +437,7 @@
     "zh-Hans": "跟踪实时构建",
     "ja": "ビルドをライブ追跡",
     "ko": "실시간 빌드 보기",
-    "zh-Hant": "跟蹤實時建置"
+    "zh-Hant": "追蹤即時建置"
   },
   "Connect Studio": {
     "fr": "Connecter Studio",
@@ -514,7 +514,7 @@
     "zh-Hans": "打开",
     "ja": "開く",
     "ko": "열기",
-    "zh-Hant": "打開"
+    "zh-Hant": "開啟"
   },
   "Save": {
     "fr": "Enregistrer",
@@ -547,7 +547,7 @@
     "zh-Hans": "添加",
     "ja": "追加",
     "ko": "추가",
-    "zh-Hant": "添加"
+    "zh-Hant": "新增"
   },
   "Remove": {
     "fr": "Retirer",
@@ -556,7 +556,7 @@
     "it": "Rimuovi",
     "pt-BR": "Remover",
     "zh-Hans": "移除",
-    "ja": "取り除く",
+    "ja": "削除",
     "ko": "제거",
     "zh-Hant": "移除"
   },
@@ -690,7 +690,7 @@
     "zh-Hans": "打开 .bdproject",
     "ja": ".bdproject を開く",
     "ko": ".bdproject 열기",
-    "zh-Hant": "打開 .bdproject"
+    "zh-Hant": "開啟 .bdproject"
   },
   "Link a folder": {
     "fr": "Lier un dossier",
@@ -699,7 +699,7 @@
     "it": "Collega cartella",
     "pt-BR": "Vincular pasta",
     "zh-Hans": "关联文件夹",
-    "ja": "フォルダーをリンク",
+    "ja": "フォルダをリンク",
     "ko": "폴더 연결",
     "zh-Hant": "關聯資料夾"
   },
@@ -776,7 +776,7 @@
     "it": "Più parti",
     "pt-BR": "Mais peças",
     "zh-Hans": "零件最多",
-    "ja": "部品が多い順",
+    "ja": "パーツが多い順",
     "ko": "부품 수 순",
     "zh-Hant": "零件最多"
   },
@@ -809,7 +809,7 @@
     "it": "Cartella",
     "pt-BR": "Pasta",
     "zh-Hans": "文件夹",
-    "ja": "フォルダー",
+    "ja": "フォルダ",
     "ko": "폴더",
     "zh-Hant": "資料夾"
   },
@@ -820,7 +820,7 @@
     "it": "Tutte le cartelle",
     "pt-BR": "Todas as pastas",
     "zh-Hans": "所有文件夹",
-    "ja": "すべてのフォルダー",
+    "ja": "すべてのフォルダ",
     "ko": "모든 폴더",
     "zh-Hant": "所有資料夾"
   },
@@ -837,14 +837,14 @@
   },
   "No matching projects": {
     "fr": "Aucun projet trouvé",
-    "de": "Keine Projekte gefunden",
-    "es": "No hay proyectos",
+    "de": "Keine passenden Projekte",
+    "es": "No hay proyectos coincidentes",
     "it": "Nessun progetto trovato",
     "pt-BR": "Nenhum projeto encontrado",
-    "zh-Hans": "未找到项目",
+    "zh-Hans": "没有匹配的项目",
     "ja": "該当するプロジェクトなし",
     "ko": "일치하는 프로젝트 없음",
-    "zh-Hant": "未找到專案"
+    "zh-Hant": "沒有符合的專案"
   },
   "Project actions": {
     "fr": "Actions du projet",
@@ -897,7 +897,7 @@
     "it": "Eliminare definitivamente la cartella di {name}?",
     "pt-BR": "Excluir a pasta de {name} permanentemente?",
     "zh-Hans": "永久删除 {name} 的文件夹？",
-    "ja": "{name} のフォルダーを完全に削除しますか？",
+    "ja": "{name} のフォルダを完全に削除しますか？",
     "ko": "{name} 폴더를 영구 삭제할까요?",
     "zh-Hant": "永久刪除 {name} 的資料夾？"
   },
@@ -909,8 +909,8 @@
     "pt-BR": "Interativo",
     "zh-Hans": "交互式",
     "ja": "インタラクティブ",
-    "ko": "대화형",
-    "zh-Hant": "交互式"
+    "ko": "인터랙티브",
+    "zh-Hant": "互動式"
   },
   "Checks passed": {
     "fr": "Validé",
@@ -963,7 +963,7 @@
     "it": "Fissati",
     "pt-BR": "Fixados",
     "zh-Hans": "已固定",
-    "ja": "固定済み",
+    "ja": "ピン留め済み",
     "ko": "고정됨",
     "zh-Hant": "已固定"
   },
@@ -974,7 +974,7 @@
     "it": "Fissa",
     "pt-BR": "Fixar",
     "zh-Hans": "固定",
-    "ja": "固定",
+    "ja": "ピン留め",
     "ko": "고정",
     "zh-Hant": "固定"
   },
@@ -982,10 +982,10 @@
     "fr": "Détacher",
     "de": "Lösen",
     "es": "Desfijar",
-    "it": "Rimuovi dai preferiti",
+    "it": "Rimuovi fissaggio",
     "pt-BR": "Desafixar",
     "zh-Hans": "取消固定",
-    "ja": "固定解除",
+    "ja": "ピン留め解除",
     "ko": "고정 해제",
     "zh-Hant": "取消固定"
   },
@@ -998,7 +998,7 @@
     "zh-Hans": "本地版本",
     "ja": "ローカル版",
     "ko": "로컬 버전",
-    "zh-Hant": "本地版本"
+    "zh-Hant": "本機版本"
   },
   "Linked scene": {
     "fr": "Scène liée",
@@ -1045,15 +1045,15 @@
     "zh-Hant": "建置中"
   },
   "Brain": {
-    "fr": "Carnet",
-    "de": "Wissen",
-    "es": "Memoria",
-    "it": "Memoria",
-    "pt-BR": "Memória",
-    "zh-Hans": "知识库",
-    "ja": "ノート",
-    "ko": "지식",
-    "zh-Hant": "知識庫"
+    "fr": "Brain",
+    "de": "Brain",
+    "es": "Brain",
+    "it": "Brain",
+    "pt-BR": "Brain",
+    "zh-Hans": "Brain",
+    "ja": "Brain",
+    "ko": "Brain",
+    "zh-Hant": "Brain"
   },
   "Notes": {
     "fr": "Notes",
@@ -1141,7 +1141,7 @@
     "zh-Hans": "删除这条笔记？",
     "ja": "このノートを削除しますか？",
     "ko": "노트를 삭제할까요?",
-    "zh-Hant": "刪除這條筆記？"
+    "zh-Hant": "刪除這則筆記？"
   },
   "Type": {
     "fr": "Type",
@@ -1405,7 +1405,7 @@
     "zh-Hans": "已添加笔记",
     "ja": "追加したノート",
     "ko": "추가한 노트",
-    "zh-Hant": "已添加筆記"
+    "zh-Hant": "已新增筆記"
   },
   "Suggested": {
     "fr": "Suggestion",
@@ -1431,17 +1431,17 @@
   },
   "Preferences": {
     "fr": "Préférences",
-    "de": "Einstellungen",
+    "de": "Präferenzen",
     "es": "Preferencias",
     "it": "Preferenze",
     "pt-BR": "Preferências",
     "zh-Hans": "偏好",
-    "ja": "設定",
-    "ko": "기본 설정",
+    "ja": "設計の好み",
+    "ko": "선호 기준",
     "zh-Hant": "偏好"
   },
   "Patterns": {
-    "fr": "Motifs",
+    "fr": "Bonnes pratiques",
     "de": "Muster",
     "es": "Patrones",
     "it": "Schemi",
@@ -1480,12 +1480,12 @@
     "it": "Preferenza",
     "pt-BR": "Preferência",
     "zh-Hans": "偏好",
-    "ja": "設定",
-    "ko": "기본 설정",
+    "ja": "好み",
+    "ko": "선호",
     "zh-Hant": "偏好"
   },
   "pattern": {
-    "fr": "Motif",
+    "fr": "Bonne pratique",
     "de": "Muster",
     "es": "Patrón",
     "it": "Schema",
@@ -1535,7 +1535,7 @@
     "it": "Parti",
     "pt-BR": "Peças",
     "zh-Hans": "零件",
-    "ja": "部品",
+    "ja": "パーツ",
     "ko": "부품",
     "zh-Hant": "零件"
   },
@@ -1570,7 +1570,7 @@
     "zh-Hans": "整理或重命名",
     "ja": "整理または名前変更",
     "ko": "정리 또는 이름 변경",
-    "zh-Hant": "整理或重命名"
+    "zh-Hant": "整理或重新命名"
   },
   "3D Model Variant": {
     "fr": "Variante 3D",
@@ -1612,9 +1612,9 @@
     "it": "Cerca parte",
     "pt-BR": "Buscar peça",
     "zh-Hans": "查找零件",
-    "ja": "部品を検索",
+    "ja": "パーツを検索",
     "ko": "부품 검색",
-    "zh-Hant": "查找零件"
+    "zh-Hant": "搜尋零件"
   },
   "Isolate this layer": {
     "fr": "Isoler ce calque",
@@ -1636,7 +1636,7 @@
     "zh-Hans": "模块",
     "ja": "モジュール",
     "ko": "모듈",
-    "zh-Hant": "模塊"
+    "zh-Hant": "模組"
   },
   "Pin note": {
     "fr": "Épingler une note",
@@ -1644,10 +1644,10 @@
     "es": "Fijar nota",
     "it": "Fissa nota",
     "pt-BR": "Fixar nota",
-    "zh-Hans": "固定批注",
-    "ja": "注釈を固定",
+    "zh-Hans": "固定标注",
+    "ja": "注釈をピン留め",
     "ko": "메모 고정",
-    "zh-Hant": "固定批注"
+    "zh-Hant": "釘選標註"
   },
   "Edit blueprint": {
     "fr": "Modifier le plan",
@@ -1744,7 +1744,7 @@
     "it": "Parte selezionata",
     "pt-BR": "Peça selecionada",
     "zh-Hans": "所选零件",
-    "ja": "選択した部品",
+    "ja": "選択したパーツ",
     "ko": "선택한 부품",
     "zh-Hant": "所選零件"
   },
@@ -1788,7 +1788,7 @@
     "it": "Animazione e giunti",
     "pt-BR": "Animação e juntas",
     "zh-Hans": "动画与关节",
-    "ja": "アニメとジョイント",
+    "ja": "アニメーションとジョイント",
     "ko": "애니메이션 및 관절",
     "zh-Hant": "動畫與關節"
   },
@@ -1977,7 +1977,7 @@
     "zh-Hans": "播放演示",
     "ja": "デモ再生",
     "ko": "데모 재생",
-    "zh-Hant": "播放演示"
+    "zh-Hant": "播放示範"
   },
   "Pause": {
     "fr": "Pause",
@@ -1999,7 +1999,7 @@
     "zh-Hans": "重置",
     "ja": "リセット",
     "ko": "초기화",
-    "zh-Hant": "重置"
+    "zh-Hant": "重設"
   },
   "Hide": {
     "fr": "Masquer",
@@ -2054,7 +2054,7 @@
     "zh-Hans": "适应窗口",
     "ja": "全体表示",
     "ko": "화면 맞춤",
-    "zh-Hant": "適應窗口"
+    "zh-Hant": "符合視窗"
   },
   "Camera View": {
     "fr": "Angle de vue",
@@ -2150,10 +2150,10 @@
     "es": "Rayos X",
     "it": "Raggi X",
     "pt-BR": "Raios X",
-    "zh-Hans": "透视",
-    "ja": "透過",
-    "ko": "투시",
-    "zh-Hant": "透視"
+    "zh-Hans": "X 光",
+    "ja": "X 線",
+    "ko": "X-Ray",
+    "zh-Hant": "X 光"
   },
   "Wireframe": {
     "fr": "Fil de fer",
@@ -2263,7 +2263,7 @@
     "zh-Hans": "对比",
     "ja": "比較",
     "ko": "비교",
-    "zh-Hant": "對比"
+    "zh-Hant": "比較"
   },
   "Verify": {
     "fr": "Vérifier",
@@ -2282,13 +2282,13 @@
     "es": "Marcas",
     "it": "Segni",
     "pt-BR": "Marcas",
-    "zh-Hans": "批注",
+    "zh-Hans": "标注",
     "ja": "ピン",
     "ko": "핀",
-    "zh-Hant": "批注"
+    "zh-Hant": "標註"
   },
   "Overview": {
-    "fr": "Aperçu",
+    "fr": "Vue d’ensemble",
     "de": "Übersicht",
     "es": "Resumen",
     "it": "Panoramica",
@@ -2329,7 +2329,7 @@
     "zh-Hans": "纹理",
     "ja": "テクスチャ",
     "ko": "텍스처",
-    "zh-Hant": "材質"
+    "zh-Hant": "貼圖"
   },
   "Constraints": {
     "fr": "Contraintes",
@@ -2436,10 +2436,10 @@
     "es": "Distancia Chamfer",
     "it": "Distanza Chamfer",
     "pt-BR": "Distância Chamfer",
-    "zh-Hans": "倒角距离",
+    "zh-Hans": "Chamfer 距离",
     "ja": "Chamfer 距離",
     "ko": "Chamfer 거리",
-    "zh-Hant": "倒角距離"
+    "zh-Hant": "Chamfer 距離"
   },
   "Tight contour lock": {
     "fr": "Contour précis",
@@ -2557,10 +2557,10 @@
     "es": "Fija una nota en el modelo para empezar.",
     "it": "Fissa una nota sul modello per iniziare.",
     "pt-BR": "Fixe uma nota no modelo para começar.",
-    "zh-Hans": "在模型上添加批注来开始审阅。",
-    "ja": "モデルにピンを追加してレビューを開始。",
+    "zh-Hans": "在模型上添加标注以开始审阅。",
+    "ja": "モデルにピンを追加してレビューを開始します。",
     "ko": "모델에 메모를 고정해 검토를 시작하세요.",
-    "zh-Hant": "在模型上添加批注來開始審閱。"
+    "zh-Hant": "在模型上新增標註以開始審閱。"
   },
   "Focus camera": {
     "fr": "Centrer la caméra",
@@ -2590,10 +2590,10 @@
     "es": "Eliminar marca",
     "it": "Elimina segno",
     "pt-BR": "Excluir marca",
-    "zh-Hans": "删除批注",
+    "zh-Hans": "删除标注",
     "ja": "ピンを削除",
     "ko": "핀 삭제",
-    "zh-Hant": "刪除批注"
+    "zh-Hant": "刪除標註"
   },
   "Describe issue or tweak for AI…": {
     "fr": "Décrivez la modification pour l’IA…",
@@ -2612,10 +2612,10 @@
     "es": "Plano 2D",
     "it": "Tavola 2D",
     "pt-BR": "Planta 2D",
-    "zh-Hans": "二维正投影图",
-    "ja": "二次元投影図",
+    "zh-Hans": "2D 正投影图",
+    "ja": "2D 正投影図",
     "ko": "2D 정투상도",
-    "zh-Hant": "二維正投影圖"
+    "zh-Hant": "2D 正投影圖"
   },
   "Expand CAD": {
     "fr": "Agrandir le plan",
@@ -2802,7 +2802,7 @@
     "zh-Hans": "打印",
     "ja": "印刷",
     "ko": "인쇄",
-    "zh-Hant": "打印"
+    "zh-Hant": "列印"
   },
   "Zoom out (-)": {
     "fr": "Dézoomer (-)",
@@ -2835,7 +2835,7 @@
     "zh-Hans": "适应窗口 (0)",
     "ja": "全体表示 (0)",
     "ko": "화면 맞춤 (0)",
-    "zh-Hant": "適應窗口 (0)"
+    "zh-Hant": "符合視窗 (0)"
   },
   "Download file": {
     "fr": "Télécharger",
@@ -2879,7 +2879,7 @@
     "zh-Hans": "本地工具",
     "ja": "ローカルツール",
     "ko": "로컬 도구",
-    "zh-Hant": "本地工具"
+    "zh-Hant": "本機工具"
   },
   "Link Workspace": {
     "fr": "Lier un espace",
@@ -2954,7 +2954,7 @@
     "it": "Parti / Giunti",
     "pt-BR": "Peças / Juntas",
     "zh-Hans": "零件 / 关节",
-    "ja": "部品 / ジョイント",
+    "ja": "パーツ / ジョイント",
     "ko": "부품 / 관절",
     "zh-Hant": "零件 / 關節"
   },
@@ -2978,7 +2978,7 @@
     "zh-Hans": "纹理 / PBR",
     "ja": "テクスチャ / PBR",
     "ko": "텍스처 / PBR",
-    "zh-Hant": "材質 / PBR"
+    "zh-Hant": "貼圖 / PBR"
   },
   "Sim / Screens": {
     "fr": "Simulation / Écrans",
@@ -3022,7 +3022,7 @@
     "zh-Hans": "实时模拟",
     "ja": "ライブシミュレーション",
     "ko": "실시간 시뮬레이션",
-    "zh-Hant": "實時模擬"
+    "zh-Hant": "即時模擬"
   },
   "Static": {
     "fr": "Statique",
@@ -3066,7 +3066,7 @@
     "zh-Hans": "适应视图",
     "ja": "モデルを全体表示",
     "ko": "모델 맞춤",
-    "zh-Hant": "適應視圖"
+    "zh-Hant": "符合視角"
   },
   "Import": {
     "fr": "Importer",
@@ -3107,10 +3107,10 @@
     "es": "Conjunto 3D",
     "it": "Assieme 3D",
     "pt-BR": "Conjunto 3D",
-    "zh-Hans": "三维装配",
+    "zh-Hans": "3D 装配体",
     "ja": "3D アセンブリ",
     "ko": "3D 조립품",
-    "zh-Hant": "三維裝配"
+    "zh-Hant": "3D 組件"
   },
   "Solved blueprint": {
     "fr": "Plan calculé",
@@ -3146,7 +3146,7 @@
     "zh-Hant": "內嵌預覽"
   },
   "Layout preview": {
-    "fr": "Aperçu du plan",
+    "fr": "Aperçu de volume",
     "de": "Layoutvorschau",
     "es": "Vista del diseño",
     "it": "Anteprima layout",
@@ -3154,10 +3154,10 @@
     "zh-Hans": "布局预览",
     "ja": "配置プレビュー",
     "ko": "배치 미리보기",
-    "zh-Hant": "佈局預覽"
+    "zh-Hant": "配置預覽"
   },
   "Layout · local preview": {
-    "fr": "Plan · aperçu local",
+    "fr": "Volumes · aperçu local",
     "de": "Layout · lokale Vorschau",
     "es": "Diseño · vista local",
     "it": "Layout · anteprima locale",
@@ -3165,7 +3165,7 @@
     "zh-Hans": "布局 · 本地预览",
     "ja": "配置 · ローカルプレビュー",
     "ko": "배치 · 로컬 미리보기",
-    "zh-Hant": "佈局 · 本地預覽"
+    "zh-Hant": "配置 · 本機預覽"
   },
   "Live preview": {
     "fr": "Aperçu en direct",
@@ -3176,7 +3176,7 @@
     "zh-Hans": "实时预览",
     "ja": "ライブプレビュー",
     "ko": "실시간 미리보기",
-    "zh-Hant": "實時預覽"
+    "zh-Hant": "即時預覽"
   },
   "Preview": {
     "fr": "Aperçu",
@@ -3220,7 +3220,7 @@
     "zh-Hans": "源文件",
     "ja": "ソースファイル",
     "ko": "소스 파일",
-    "zh-Hant": "源檔案"
+    "zh-Hant": "原始檔"
   },
   "Save local revision": {
     "fr": "Enregistrer localement",
@@ -3231,7 +3231,7 @@
     "zh-Hans": "保存本地版本",
     "ja": "ローカルに保存",
     "ko": "로컬에 저장",
-    "zh-Hant": "儲存本地版本"
+    "zh-Hant": "儲存本機版本"
   },
   "Saved on this device": {
     "fr": "Enregistré sur cet appareil",
@@ -3242,7 +3242,7 @@
     "zh-Hans": "已保存在此设备上",
     "ja": "この端末に保存済み",
     "ko": "이 기기에 저장됨",
-    "zh-Hant": "已儲存在此設備上"
+    "zh-Hant": "已儲存在此裝置上"
   },
   "Saved locally in ~/.bluedraft/projects": {
     "fr": "Enregistré dans ~/.bluedraft/projects",
@@ -3257,7 +3257,7 @@
   },
   "Your first save will appear here.": {
     "fr": "La première version apparaîtra ici.",
-    "de": "Ihre erste Version erscheint hier.",
+    "de": "Deine erste Version erscheint hier.",
     "es": "Aquí aparecerá tu primera versión.",
     "it": "Qui apparirà la prima versione.",
     "pt-BR": "A primeira versão aparecerá aqui.",
@@ -3308,7 +3308,7 @@
     "zh-Hans": "打开 .bdproject 或尝试编辑工作台。",
     "ja": ".bdproject を開くか作業台を編集します。",
     "ko": ".bdproject를 열거나 작업대를 편집하세요.",
-    "zh-Hant": "打開 .bdproject 或嘗試編輯工作台。"
+    "zh-Hant": "開啟 .bdproject 或試用可編輯工作台。"
   },
   "Try worktable": {
     "fr": "Essayer la table",
@@ -3352,7 +3352,7 @@
     "zh-Hans": "在 Studio 中打开 ↗",
     "ja": "Studio で開く ↗",
     "ko": "Studio에서 열기 ↗",
-    "zh-Hant": "在 Studio 中打開 ↗"
+    "zh-Hant": "在 Studio 中開啟 ↗"
   },
   "Start a new worktable": {
     "fr": "Nouvelle table de travail",
@@ -3374,7 +3374,7 @@
     "zh-Hans": "试用嵌套房间 · m → cm → mm",
     "ja": "部屋の例 · m → cm → mm",
     "ko": "방 예제 · m → cm → mm",
-    "zh-Hant": "試用嵌套房間 · m → cm → mm"
+    "zh-Hant": "試用巢狀房間 · m → cm → mm"
   },
   "files · Inspect sources before sharing": {
     "fr": "fichiers · Vérifiez avant de partager",
@@ -3385,7 +3385,7 @@
     "zh-Hans": "个文件 · 分享前请检查源文件",
     "ja": "ファイル · 共有前に内容を確認",
     "ko": "개 파일 · 공유 전 내용 확인",
-    "zh-Hant": "個檔案 · 分享前請檢查源檔案"
+    "zh-Hant": "個檔案 · 分享前請檢查原始檔"
   },
   "Add child": {
     "fr": "Ajouter un sous-plan",
@@ -3396,7 +3396,7 @@
     "zh-Hans": "添加子蓝图",
     "ja": "子設計図を追加",
     "ko": "하위 설계도 추가",
-    "zh-Hant": "添加子藍圖"
+    "zh-Hant": "新增子藍圖"
   },
   "Add note": {
     "fr": "Ajouter une note",
@@ -3407,7 +3407,7 @@
     "zh-Hans": "添加笔记",
     "ja": "ノートを追加",
     "ko": "노트 추가",
-    "zh-Hant": "添加筆記"
+    "zh-Hant": "新增筆記"
   },
   "Invite": {
     "fr": "Inviter",
@@ -3429,7 +3429,7 @@
     "zh-Hans": "条项目笔记",
     "ja": "プロジェクトノート",
     "ko": "프로젝트 노트",
-    "zh-Hant": "條專案筆記"
+    "zh-Hant": "則專案筆記"
   },
   "Only notes you attach travel with the project. Source releases include these notes.": {
     "fr": "Les notes jointes sont incluses lors du partage des sources.",
@@ -3440,18 +3440,18 @@
     "zh-Hans": "仅附加的笔记会随项目源文件一起分享。",
     "ja": "添付したノートはソース公開時に共有されます。",
     "ko": "첨부한 노트는 소스와 함께 공유됩니다.",
-    "zh-Hant": "僅附加的筆記會隨專案源檔案一起分享。"
+    "zh-Hant": "僅附加的筆記會隨專案原始檔一起分享。"
   },
   "Search Design Brain": {
-    "fr": "Rechercher dans le carnet",
-    "de": "Designwissen durchsuchen",
-    "es": "Buscar en memoria",
-    "it": "Cerca nella memoria",
-    "pt-BR": "Buscar na memória",
-    "zh-Hans": "搜索知识库",
-    "ja": "設計ノートを検索",
-    "ko": "설계 지식 검색",
-    "zh-Hant": "搜尋知識庫"
+    "fr": "Rechercher dans Design Brain",
+    "de": "Design Brain durchsuchen",
+    "es": "Buscar en Design Brain",
+    "it": "Cerca nel Design Brain",
+    "pt-BR": "Buscar no Design Brain",
+    "zh-Hans": "搜索 Design Brain",
+    "ja": "Design Brain を検索",
+    "ko": "Design Brain 검색",
+    "zh-Hant": "搜尋 Design Brain"
   },
   "Find a rule or lesson": {
     "fr": "Rechercher une règle ou leçon",
@@ -3462,7 +3462,7 @@
     "zh-Hans": "查找规则或经验",
     "ja": "規則や教訓を検索",
     "ko": "규칙 또는 교훈 검색",
-    "zh-Hant": "查找規則或經驗"
+    "zh-Hant": "搜尋規則或經驗"
   },
   "Find": {
     "fr": "Chercher",
@@ -3473,7 +3473,7 @@
     "zh-Hans": "查找",
     "ja": "検索",
     "ko": "찾기",
-    "zh-Hant": "查找"
+    "zh-Hant": "搜尋"
   },
   "Attach a copy": {
     "fr": "Joindre une copie",
@@ -3504,7 +3504,7 @@
     "it": "Rispetta il gioco della parte",
     "pt-BR": "Respeitar a folga da peça",
     "zh-Hans": "保持零件间隙",
-    "ja": "部品の隙間を確保",
+    "ja": "パーツの隙間を確保",
     "ko": "부품 여유 공간 유지",
     "zh-Hant": "保持零件間隙"
   },
@@ -3520,11 +3520,11 @@
     "zh-Hant": "請求修改"
   },
   "Copy AI review brief": {
-    "fr": "Copier la synthèse pour l’IA",
+    "fr": "Copier la synthèse de revue pour l’IA",
     "de": "KI-Prüfauftrag kopieren",
-    "es": "Copiar revisión para IA",
-    "it": "Copia revisione per IA",
-    "pt-BR": "Copiar revisão para IA",
+    "es": "Copiar resumen de revisión para IA",
+    "it": "Copia riepilogo di revisione per IA",
+    "pt-BR": "Copiar resumo de revisão para IA",
     "zh-Hans": "复制 AI 审阅摘要",
     "ja": "AI レビュー指示をコピー",
     "ko": "AI 검토 요약 복사",
@@ -3537,7 +3537,7 @@
     "it": "Modifiche · parametri JSON",
     "pt-BR": "Alterações · parâmetros JSON",
     "zh-Hans": "建议修改 · JSON 参数",
-    "ja": "変更案 · JSON パラメーター",
+    "ja": "変更案 · JSON パラメータ",
     "ko": "제안 · JSON 매개변수",
     "zh-Hant": "建議修改 · JSON 參數"
   },
@@ -3561,7 +3561,7 @@
     "zh-Hans": "应用到草稿",
     "ja": "下書きに適用",
     "ko": "초안에 적용",
-    "zh-Hant": "應用到草稿"
+    "zh-Hant": "套用至草稿"
   },
   "Check build status": {
     "fr": "Vérifier la progression",
@@ -3592,7 +3592,7 @@
     "it": "Ispeziona assieme o parte",
     "pt-BR": "Inspecionar conjunto ou peça",
     "zh-Hans": "检查装配或零件",
-    "ja": "組立または部品を検査",
+    "ja": "組立またはパーツを検査",
     "ko": "조립품 또는 부품 검사",
     "zh-Hant": "檢查裝配或零件"
   },
@@ -3682,7 +3682,7 @@
     "zh-Hans": "实时查看 3D",
     "ja": "3D ライブを見る",
     "ko": "실시간 3D 보기",
-    "zh-Hant": "實時檢視 3D"
+    "zh-Hant": "即時檢視 3D"
   },
   "Move up": {
     "fr": "Monter",
@@ -3803,7 +3803,7 @@
     "zh-Hans": "创建需求",
     "ja": "要件を作成",
     "ko": "개요 만들기",
-    "zh-Hant": "創建需求"
+    "zh-Hant": "建立需求"
   },
   "Copy instructions": {
     "fr": "Copier les instructions",
@@ -3845,9 +3845,9 @@
     "it": "Aggiungi fino a quattro immagini",
     "pt-BR": "Adicionar até quatro imagens",
     "zh-Hans": "最多添加四张图片",
-    "ja": "画像を4枚まで追加",
+    "ja": "画像を 4 枚まで追加",
     "ko": "이미지 최대 4개 추가",
-    "zh-Hant": "最多添加四張圖片"
+    "zh-Hant": "最多新增四張圖片"
   },
   "Brief ready": {
     "fr": "Cahier des charges prêt",
@@ -3902,7 +3902,7 @@
     "zh-Hans": "按回车添加标签",
     "ja": "Enter キーでタグを追加",
     "ko": "Enter로 태그 추가",
-    "zh-Hant": "按回車添加標籤"
+    "zh-Hant": "按 Enter 新增標籤"
   },
   "Folder path": {
     "fr": "Chemin du dossier",
@@ -3911,7 +3911,7 @@
     "it": "Percorso cartella",
     "pt-BR": "Caminho da pasta",
     "zh-Hans": "文件夹路径",
-    "ja": "フォルダーのパス",
+    "ja": "フォルダのパス",
     "ko": "폴더 경로",
     "zh-Hant": "資料夾路徑"
   },
@@ -3933,7 +3933,7 @@
     "it": "Cartelle separate da virgole",
     "pt-BR": "Pastas separadas por vírgulas",
     "zh-Hans": "以逗号分隔文件夹",
-    "ja": "フォルダーをコンマで区切る",
+    "ja": "フォルダをコンマで区切る",
     "ko": "쉼표로 폴더 구분",
     "zh-Hant": "以逗號分隔資料夾"
   },
@@ -3957,7 +3957,7 @@
     "zh-Hans": "找到的文档",
     "ja": "検出したドキュメント",
     "ko": "찾은 문서",
-    "zh-Hant": "找到的文檔"
+    "zh-Hant": "偵測到的文件"
   },
   "Scanning…": {
     "fr": "Analyse…",
@@ -3979,7 +3979,7 @@
     "zh-Hans": "创建中…",
     "ja": "作成中…",
     "ko": "생성 중…",
-    "zh-Hant": "創建中…"
+    "zh-Hant": "建立中…"
   },
   "Saving…": {
     "fr": "Enregistrement…",
@@ -4023,7 +4023,7 @@
     "zh-Hans": "服务器地址",
     "ja": "サーバー URL",
     "ko": "서버 URL",
-    "zh-Hant": "服務器地址"
+    "zh-Hant": "伺服器網址"
   },
   "Authorize": {
     "fr": "Autoriser",
@@ -4045,7 +4045,7 @@
     "zh-Hans": "验证并保存令牌",
     "ja": "トークンを検証して保存",
     "ko": "토큰 확인 및 저장",
-    "zh-Hant": "驗證並儲存令牌"
+    "zh-Hant": "驗證並儲存權杖"
   },
   "Use an access token": {
     "fr": "Utiliser un jeton",
@@ -4056,7 +4056,7 @@
     "zh-Hans": "使用访问令牌",
     "ja": "トークンを使用",
     "ko": "토큰 사용",
-    "zh-Hant": "使用訪問令牌"
+    "zh-Hant": "使用存取權杖"
   },
   "Access token": {
     "fr": "Jeton d’accès",
@@ -4067,7 +4067,7 @@
     "zh-Hans": "访问令牌",
     "ja": "アクセストークン",
     "ko": "액세스 토큰",
-    "zh-Hant": "訪問令牌"
+    "zh-Hant": "存取權杖"
   },
   "Publish to BlueDraft Studio": {
     "fr": "Publier sur BlueDraft Studio",
@@ -4089,7 +4089,7 @@
     "zh-Hans": "请先连接 BlueDraft Studio 账户",
     "ja": "BlueDraft Studio アカウントを接続",
     "ko": "BlueDraft Studio 계정 연결",
-    "zh-Hant": "請先連接 BlueDraft Studio 賬戶"
+    "zh-Hant": "請先連接 BlueDraft Studio 帳號"
   },
   "Publish Again": {
     "fr": "Republier",
@@ -4142,7 +4142,7 @@
     "it": "Categoria",
     "pt-BR": "Categoria",
     "zh-Hans": "类别",
-    "ja": "カテゴリー",
+    "ja": "カテゴリ",
     "ko": "카테고리",
     "zh-Hant": "類別"
   },
@@ -4153,7 +4153,7 @@
     "it": "Sottocategoria",
     "pt-BR": "Subcategoria",
     "zh-Hans": "子类别",
-    "ja": "サブカテゴリー",
+    "ja": "サブカテゴリ",
     "ko": "하위 카테고리",
     "zh-Hant": "子類別"
   },
@@ -4221,7 +4221,7 @@
     "zh-Hans": "允许再创作并分享 .bdproject，包括子文件、配方与固件",
     "ja": "子ファイル、レシピ、ファームウェアを含む .bdproject を共有してリミックスを許可",
     "ko": "하위 파일, 레시피, 펌웨어를 포함한 .bdproject를 공유하고 리믹스 허용",
-    "zh-Hant": "允許再創作並分享 .bdproject，包括子檔案、配方與固件"
+    "zh-Hant": "允許改作並分享 .bdproject，包括子檔案、配方與韌體"
   },
   "Publishing…": {
     "fr": "Publication…",
@@ -4235,7 +4235,7 @@
     "zh-Hant": "發佈中…"
   },
   "Play": {
-    "fr": "Lire",
+    "fr": "Lecture",
     "de": "Wiedergabe",
     "es": "Reproducir",
     "it": "Riproduci",
@@ -4375,7 +4375,7 @@
     "zh-Hans": "实时",
     "ja": "ライブ",
     "ko": "실시간",
-    "zh-Hant": "實時"
+    "zh-Hant": "即時"
   },
   "Recent Events": {
     "fr": "Événements récents",
@@ -4532,7 +4532,7 @@
     "zh-Hant": "決策"
   },
   "Decals": {
-    "fr": "Décalcomanies",
+    "fr": "Décalques",
     "de": "Aufkleber",
     "es": "Calcomanías",
     "it": "Decalcomanie",
@@ -4551,7 +4551,7 @@
     "zh-Hans": "渲染图",
     "ja": "レンダリング",
     "ko": "렌더링",
-    "zh-Hant": "算繪圖"
+    "zh-Hant": "算圖結果"
   },
   "Kinematic layers": {
     "fr": "Couches cinématiques",
@@ -4570,10 +4570,10 @@
     "es": "Barridos cinemáticos",
     "it": "Escursioni giunti",
     "pt-BR": "Varreduras cinemáticas",
-    "zh-Hans": "运动扫描",
+    "zh-Hans": "运动扫掠检查",
     "ja": "可動範囲テスト",
     "ko": "가동 범위 검사",
-    "zh-Hant": "運動掃描"
+    "zh-Hant": "運動掃掠檢查"
   },
   "Center": {
     "fr": "Centre",
@@ -4604,7 +4604,7 @@
     "it": "Parti nascoste",
     "pt-BR": "Peças ocultas",
     "zh-Hans": "隐藏的零件",
-    "ja": "非表示の部品",
+    "ja": "非表示のパーツ",
     "ko": "숨긴 부품",
     "zh-Hant": "隱藏的零件"
   },
@@ -4628,7 +4628,7 @@
     "zh-Hans": "开启声音",
     "ja": "音声オン",
     "ko": "소리 켜기",
-    "zh-Hant": "開啓聲音"
+    "zh-Hant": "開啟聲音"
   },
   "Mute": {
     "fr": "Couper le son",
@@ -4650,7 +4650,7 @@
     "zh-Hans": "实时相机",
     "ja": "ライブカメラ",
     "ko": "실시간 카메라",
-    "zh-Hant": "實時相機"
+    "zh-Hant": "即時相機"
   },
   "Microphone": {
     "fr": "Micro",
@@ -4672,7 +4672,7 @@
     "zh-Hans": "录制",
     "ja": "録音",
     "ko": "녹음",
-    "zh-Hant": "錄制"
+    "zh-Hant": "錄製"
   },
   "Stages Complete": {
     "fr": "étapes terminées",
@@ -4694,7 +4694,7 @@
     "zh-Hans": "胶片",
     "ja": "フィルム",
     "ko": "필름",
-    "zh-Hant": "膠片"
+    "zh-Hant": "底片"
   },
   "No report": {
     "fr": "Aucun rapport",
@@ -4716,7 +4716,7 @@
     "zh-Hans": "重置相机",
     "ja": "カメラをリセット",
     "ko": "카메라 초기화",
-    "zh-Hant": "重置相機"
+    "zh-Hant": "重設相機"
   },
   "New tab": {
     "fr": "Nouvel onglet",
@@ -4727,7 +4727,7 @@
     "zh-Hans": "新标签页",
     "ja": "新しいタブ",
     "ko": "새 탭",
-    "zh-Hant": "新標籤頁"
+    "zh-Hant": "新分頁"
   },
   "No circuit board": {
     "fr": "Aucun circuit imprimé",
@@ -4771,7 +4771,7 @@
     "zh-Hans": "接口",
     "ja": "ポート",
     "ko": "포트",
-    "zh-Hant": "接口"
+    "zh-Hant": "連接埠"
   },
   "Actuators": {
     "fr": "Actionneurs",
@@ -4808,7 +4808,7 @@
   },
   "Architecture & Spaces": {
     "fr": "Architecture et espaces",
-    "de": "Architektur und Räume",
+    "de": "Architektur & Räume",
     "es": "Arquitectura y espacios",
     "it": "Architettura e spazi",
     "pt-BR": "Arquitetura e espaços",
@@ -4819,57 +4819,57 @@
   },
   "Furniture & Decor": {
     "fr": "Mobilier et décoration",
-    "de": "Möbel und Dekor",
-    "es": "Muebles y decoración",
+    "de": "Möbel & Einrichtung",
+    "es": "Mobiliario y decoración",
     "it": "Arredi e decorazioni",
-    "pt-BR": "Móveis e decoração",
+    "pt-BR": "Mobiliário e decoração",
     "zh-Hans": "家具与装饰",
     "ja": "家具とインテリア",
-    "ko": "가구 및 장식",
-    "zh-Hant": "傢具與裝飾"
+    "ko": "가구 및 인테리어",
+    "zh-Hant": "家具與裝飾"
   },
   "Products & Devices": {
     "fr": "Produits et appareils",
-    "de": "Produkte und Geräte",
+    "de": "Produkte & Geräte",
     "es": "Productos y dispositivos",
     "it": "Prodotti e dispositivi",
     "pt-BR": "Produtos e dispositivos",
     "zh-Hans": "产品与设备",
     "ja": "製品とデバイス",
     "ko": "제품 및 기기",
-    "zh-Hant": "產品與設備"
+    "zh-Hant": "產品與裝置"
   },
   "Vehicles & Robotics": {
     "fr": "Véhicules et robotique",
-    "de": "Fahrzeuge und Robotik",
+    "de": "Fahrzeuge & Robotik",
     "es": "Vehículos y robótica",
     "it": "Veicoli e robotica",
     "pt-BR": "Veículos e robótica",
     "zh-Hans": "车辆与机器人",
     "ja": "乗り物とロボット",
-    "ko": "차량 및 로봇",
+    "ko": "차량 및 로보틱스",
     "zh-Hant": "車輛與機器人"
   },
   "Nature & Organics": {
-    "fr": "Nature et formes vivantes",
-    "de": "Natur und Organik",
-    "es": "Naturaleza y organismos",
+    "fr": "Nature et formes organiques",
+    "de": "Natur & Organisches",
+    "es": "Naturaleza y formas orgánicas",
     "it": "Natura e forme organiche",
-    "pt-BR": "Natureza e orgânicos",
-    "zh-Hans": "自然与生物",
-    "ja": "自然と生物",
-    "ko": "자연 및 생물",
-    "zh-Hant": "自然與生物"
+    "pt-BR": "Natureza e formas orgânicas",
+    "zh-Hans": "自然与有机形态",
+    "ja": "自然と有機物",
+    "ko": "자연 및 유기체",
+    "zh-Hant": "自然與有機形態"
   },
   "Game & Film Props": {
     "fr": "Accessoires de jeu et cinéma",
-    "de": "Spiel- und Filmrequisiten",
-    "es": "Objetos de juegos y cine",
-    "it": "Oggetti per giochi e film",
-    "pt-BR": "Objetos de jogos e filmes",
+    "de": "Spiel- & Filmrequisiten",
+    "es": "Accesorios de juegos y cine",
+    "it": "Oggetti di gioco e cinema",
+    "pt-BR": "Acessórios de jogos e cinema",
     "zh-Hans": "游戏与影视道具",
     "ja": "ゲームと映像の小道具",
-    "ko": "게임 및 영화 소품",
+    "ko": "게임 및 영상 소품",
     "zh-Hant": "遊戲與影視道具"
   },
   "Publishing creates an interactive 3D link.": {
@@ -4880,8 +4880,8 @@
     "pt-BR": "Publicar cria um link 3D interativo.",
     "zh-Hans": "发布后会生成交互式 3D 链接。",
     "ja": "公開すると操作可能な 3D リンクが生成されます。",
-    "ko": "게시하면 대화형 3D 링크가 생성됩니다.",
-    "zh-Hant": "發佈後會生成交互式 3D 連結。"
+    "ko": "게시하면 인터랙티브 3D 링크가 생성됩니다.",
+    "zh-Hant": "發佈後會產生互動式 3D 連結。"
   },
   "Published": {
     "fr": "Publié",
@@ -4925,7 +4925,7 @@
     "zh-Hans": "创建工作区以索引本地文件。",
     "ja": "ワークスペースを作成してローカルファイルを登録。",
     "ko": "로컬 파일을 색인할 작업 공간을 만드세요.",
-    "zh-Hant": "創建工作區以索引本地檔案。"
+    "zh-Hant": "建立工作區以索引本機檔案。"
   },
   "Back to projects": {
     "fr": "Retour aux projets",
@@ -4980,7 +4980,7 @@
     "zh-Hans": "放弃未保存的更改？",
     "ja": "未保存の変更を破棄しますか？",
     "ko": "저장하지 않은 변경 사항을 삭제할까요?",
-    "zh-Hant": "放棄未儲存的更改？"
+    "zh-Hant": "捨棄未儲存的變更？"
   },
   "workspace": {
     "fr": "Espace de travail",
@@ -5000,7 +5000,7 @@
     "it": "parti",
     "pt-BR": "peças",
     "zh-Hans": "零件",
-    "ja": "部品",
+    "ja": "パーツ",
     "ko": "부품",
     "zh-Hant": "零件"
   },
@@ -5085,11 +5085,11 @@
     "fr": "Épinglés en tête",
     "de": "Angeheftete zuerst",
     "es": "Fijados primero",
-    "it": "Prima i preferiti",
+    "it": "Fissati prima",
     "pt-BR": "Fixados primeiro",
     "zh-Hans": "置顶优先",
     "zh-Hant": "置頂優先",
-    "ja": "固定を優先",
+    "ja": "ピン留めを優先",
     "ko": "고정 항목 우선"
   },
   "Partial QA": {
@@ -5214,7 +5214,7 @@
     "ko": "연결 대상 없음"
   },
   "Zoom in": {
-    "fr": "Agrandir",
+    "fr": "Zoomer",
     "de": "Vergrößern",
     "es": "Acercar",
     "it": "Ingrandisci",
@@ -5225,7 +5225,7 @@
     "ko": "확대"
   },
   "Zoom out": {
-    "fr": "Réduire",
+    "fr": "Dézoomer",
     "de": "Verkleinern",
     "es": "Alejar",
     "it": "Riduci",
@@ -5302,9 +5302,9 @@
     "ko": "비교 및 형상"
   },
   "PBR Bake": {
-    "fr": "Cuisson PBR",
+    "fr": "Baking PBR",
     "de": "PBR-Baking",
-    "es": "Horneado PBR",
+    "es": "Baking PBR",
     "it": "Baking PBR",
     "pt-BR": "Baking PBR",
     "zh-Hans": "PBR 烘焙",
@@ -5408,7 +5408,7 @@
     "pt-BR": "Triângulos, juntas, peças",
     "zh-Hans": "三角面、关节、零件",
     "zh-Hant": "三角面、關節、零件",
-    "ja": "三角形、ジョイント、部品",
+    "ja": "三角形、ジョイント、パーツ",
     "ko": "삼각형, 관절, 부품"
   },
   "Unlink {name}? Files on disk will be kept.": {
@@ -5532,6 +5532,61 @@
     "ko": "조인트 준비됨",
     "zh-Hant": "關節就緒"
   },
+  "Look & Motion": {
+    "fr": "Rendu et mouvement",
+    "de": "Look & Bewegung",
+    "es": "Aspecto y movimiento",
+    "it": "Aspetto e movimento",
+    "pt-BR": "Visual e movimento",
+    "zh-Hans": "材质与动画",
+    "zh-Hant": "材質與動畫",
+    "ja": "マテリアルと動き",
+    "ko": "재질 및 모션"
+  },
+  "Verify & Renders": {
+    "fr": "Vérification et rendus",
+    "de": "Prüfung & Renderings",
+    "es": "Verificación y renders",
+    "it": "Verifica e render",
+    "pt-BR": "Verificação e renders",
+    "zh-Hans": "验证与渲染",
+    "zh-Hant": "驗證與算圖",
+    "ja": "検証とレンダー",
+    "ko": "검증 및 렌더"
+  },
+  "sessions": {
+    "fr": "sessions",
+    "de": "Sitzungen",
+    "es": "sesiones",
+    "it": "sessioni",
+    "pt-BR": "sessões",
+    "zh-Hans": "次会话",
+    "zh-Hant": "次工作階段",
+    "ja": "セッション",
+    "ko": "세션"
+  },
+  "Live OS": {
+    "fr": "OS interactif",
+    "de": "Live-OS",
+    "es": "SO en vivo",
+    "it": "OS dal vivo",
+    "pt-BR": "SO ao vivo",
+    "zh-Hans": "可操作系统",
+    "zh-Hant": "可操作系統",
+    "ja": "インタラクティブ OS",
+    "ko": "체험형 OS"
+  },
+  "completed": {
+    "fr": "terminé",
+    "de": "abgeschlossen",
+    "es": "completado",
+    "it": "completato",
+    "pt-BR": "concluído",
+    "zh-Hans": "已完成",
+    "zh-Hant": "已完成",
+    "ja": "完了",
+    "ko": "완료"
+  },
   "Software updates": {
     "fr": "Mises à jour",
     "de": "Software-Updates",
@@ -5632,7 +5687,7 @@
     "zh-Hant": "尚未檢查"
   },
   "Checked just now": {
-    "fr": "Vérifié à l'instant",
+    "fr": "Vérifié à l’instant",
     "de": "Gerade eben geprüft",
     "es": "Comprobado ahora mismo",
     "it": "Controllato adesso",
@@ -5649,7 +5704,7 @@
     "it": "Controllato {n} min fa",
     "pt-BR": "Verificado há {n} min",
     "zh-Hans": "{n} 分钟前检查",
-    "ja": "{n}分前に確認",
+    "ja": "{n} 分前に確認",
     "ko": "{n}분 전 확인됨",
     "zh-Hant": "{n} 分鐘前檢查"
   },
@@ -5660,7 +5715,7 @@
     "it": "Controllato {n} h fa",
     "pt-BR": "Verificado há {n} h",
     "zh-Hans": "{n} 小时前检查",
-    "ja": "{n}時間前に確認",
+    "ja": "{n} 時間前に確認",
     "ko": "{n}시간 전 확인됨",
     "zh-Hant": "{n} 小時前檢查"
   },
@@ -5677,9 +5732,9 @@
   },
   "Rebuild needed": {
     "fr": "Reconstruction requise",
-    "de": "Neubau erforderlich",
+    "de": "Neuer Build erforderlich",
     "es": "Requiere recompilar",
-    "it": "Ricostruzione richiesta",
+    "it": "Nuova build richiesta",
     "pt-BR": "Recompilação necessária",
     "zh-Hans": "需要重新构建",
     "ja": "再ビルドが必要",
@@ -5715,7 +5770,7 @@
     "it": "Installato",
     "pt-BR": "Instalado",
     "zh-Hans": "已安装",
-    "ja": "現在",
+    "ja": "インストール済み",
     "ko": "설치됨",
     "zh-Hant": "已安裝"
   },
@@ -5753,7 +5808,7 @@
     "zh-Hant": "貼上到 Claude Code、Codex、Antigravity 或 Cursor"
   },
   "Copy prompt for AI": {
-    "fr": "Copier le prompt pour l'IA",
+    "fr": "Copier le prompt pour l’IA",
     "de": "Prompt für KI kopieren",
     "es": "Copiar prompt para IA",
     "it": "Copia prompt per IA",
@@ -5764,15 +5819,15 @@
     "zh-Hant": "複製給 AI 的提示詞"
   },
   "Copied — paste to your AI": {
-    "fr": "Copié — collez à votre IA",
+    "fr": "Copié — collez-le dans votre IA",
     "de": "Kopiert — in KI einfügen",
     "es": "Copiado — pégalo en tu IA",
     "it": "Copiato — incolla nella tua IA",
     "pt-BR": "Copiado — cole na sua IA",
-    "zh-Hans": "已复制 — 粘贴给你的 AI",
-    "ja": "コピーしました — AI に貼り付け",
+    "zh-Hans": "已复制 — 粘贴到你的 AI",
+    "ja": "コピー済み — AI に貼り付けてください",
     "ko": "복사됨 — AI에 붙여넣으세요",
-    "zh-Hant": "已複製 — 貼上給你的 AI"
+    "zh-Hant": "已複製 — 貼上到你的 AI"
   },
   "Manual terminal commands": {
     "fr": "Commandes terminal manuelles",
@@ -5830,7 +5885,7 @@
     "zh-Hant": "無法載入 Studio 專案"
   },
   "This project does not allow importing or remixing.": {
-    "fr": "Ce projet n'autorise pas l'importation ni le remix.",
+    "fr": "Ce projet n’autorise pas l’importation ni le remix.",
     "de": "Dieses Projekt erlaubt weder Import noch Remix.",
     "es": "Este proyecto no permite importar ni remezclar.",
     "it": "Questo progetto non consente importazione o remix.",
@@ -5849,18 +5904,18 @@
     "zh-Hans": "作为本地项目打开",
     "ja": "ローカルプロジェクトとして開く",
     "ko": "로컬 프로젝트로 열기",
-    "zh-Hant": "作為本地專案開啟"
+    "zh-Hant": "作為本機專案開啟"
   },
   "Downloads GLB, blueprint and source into your local Companion workspace to inspect or edit.": {
     "fr": "Télécharge le GLB, le plan et la source dans votre espace Companion local pour inspecter ou modifier.",
-    "de": "Lädt GLB, Bauplan und Quelldateien zum Prüfen oder Bearbeiten in Ihren lokalen Companion-Workspace.",
+    "de": "Lädt GLB, Bauplan und Quelldateien zum Prüfen oder Bearbeiten in deinen lokalen Companion-Workspace.",
     "es": "Descarga GLB, plano y código fuente en tu espacio local de Companion para inspeccionar o editar.",
     "it": "Scarica GLB, progetto e sorgente nel workspace locale di Companion per ispezionare o modificare.",
     "pt-BR": "Baixa GLB, planta e código-fonte para seu espaço local do Companion para inspecionar ou editar.",
     "zh-Hans": "将 GLB、蓝图和源文件下载到本地 Companion 工作区以检查或编辑。",
     "ja": "GLB、設計図、ソースをローカルの Companion ワークスペースにダウンロードして確認・編集します。",
     "ko": "GLB, 청사진 및 소스를 로컬 Companion 작업 공간으로 다운로드해 검사하거나 편집합니다.",
-    "zh-Hant": "將 GLB、藍圖與原始檔下載到本地 Companion 工作區以檢視或編輯。"
+    "zh-Hant": "將 GLB、藍圖與原始檔下載至本機 Companion 工作區以檢視或編輯。"
   },
   "Pin into a local scene": {
     "fr": "Épingler dans une scène locale",
@@ -5869,12 +5924,12 @@
     "it": "Fissa in una scena locale",
     "pt-BR": "Fixar em uma cena local",
     "zh-Hans": "固定到本地场景",
-    "ja": "ローカルシーンに固定",
+    "ja": "ローカルシーンにピン留め",
     "ko": "로컬 씬에 고정",
-    "zh-Hant": "釘選到本地場景"
+    "zh-Hant": "釘選至本機場景"
   },
   "Content-pins the immutable GLB into a portable .bdproject scene via BlueDraft Registry.": {
-    "fr": "Épingle le GLB immuable par empreinte dans une scène .bdproject portable via le registre BlueDraft.",
+    "fr": "Verrouille le GLB immuable par empreinte dans une scène .bdproject portable via BlueDraft Registry.",
     "de": "Heftet die unveränderliche GLB per Hash über die BlueDraft-Registry in einer portablen .bdproject-Szene an.",
     "es": "Fija el GLB inmutable por hash en una escena .bdproject portátil mediante BlueDraft Registry.",
     "it": "Fissa il GLB immutabile per hash in una scena .bdproject portatile tramite BlueDraft Registry.",
@@ -5893,7 +5948,7 @@
     "zh-Hans": "本地文件夹",
     "ja": "ローカルフォルダ",
     "ko": "로컬 폴더",
-    "zh-Hant": "本地資料夾"
+    "zh-Hant": "本機資料夾"
   },
   "Scene ID (.bdproject)": {
     "fr": "ID de scène (.bdproject)",
@@ -5924,7 +5979,7 @@
     "it": "Fissa nella scena",
     "pt-BR": "Fixar na cena",
     "zh-Hans": "固定到场景",
-    "ja": "シーンに固定",
+    "ja": "シーンにピン留め",
     "ko": "씬에 고정",
     "zh-Hant": "釘選到場景"
   },
@@ -5938,5 +5993,742 @@
     "ja": "インポートして開く",
     "ko": "가져오기 및 열기",
     "zh-Hant": "匯入並開啟"
+  },
+  "Publish": {
+    "fr": "Publier",
+    "de": "Veröffentlichen",
+    "es": "Publicar",
+    "it": "Pubblica",
+    "pt-BR": "Publicar",
+    "zh-Hans": "发布",
+    "zh-Hant": "發佈",
+    "ja": "公開",
+    "ko": "게시"
+  },
+  "2D Blueprint": {
+    "fr": "Plan 2D",
+    "de": "2D-Bauplan",
+    "es": "Plano 2D",
+    "it": "Disegno 2D",
+    "pt-BR": "Planta 2D",
+    "zh-Hans": "2D 蓝图",
+    "zh-Hant": "2D 藍圖",
+    "ja": "2D 設計図",
+    "ko": "2D 설계도"
+  },
+  "3D Geometry": {
+    "fr": "Géométrie 3D",
+    "de": "3D-Geometrie",
+    "es": "Geometría 3D",
+    "it": "Geometria 3D",
+    "pt-BR": "Geometria 3D",
+    "zh-Hans": "3D 几何",
+    "zh-Hant": "3D 幾何",
+    "ja": "3D ジオメトリ",
+    "ko": "3D 형상"
+  },
+  "Active task time": {
+    "fr": "Temps de travail actif",
+    "de": "Aktive Arbeitszeit",
+    "es": "Tiempo activo",
+    "it": "Tempo attivo",
+    "pt-BR": "Tempo ativo",
+    "zh-Hans": "有效耗时",
+    "zh-Hant": "有效耗時",
+    "ja": "実作業時間",
+    "ko": "실제 작업 시간"
+  },
+  "Added parts": {
+    "fr": "Pièces ajoutées",
+    "de": "Hinzugefügte Teile",
+    "es": "Piezas añadidas",
+    "it": "Parti aggiunte",
+    "pt-BR": "Peças adicionadas",
+    "zh-Hans": "新增零件",
+    "zh-Hant": "新增零件",
+    "ja": "追加されたパーツ",
+    "ko": "추가된 부품"
+  },
+  "Blockout": {
+    "fr": "Ébauche",
+    "de": "Blockout",
+    "es": "Bloqueo",
+    "it": "Abbozzo",
+    "pt-BR": "Blocagem",
+    "zh-Hans": "草模",
+    "zh-Hant": "草模",
+    "ja": "ブロックアウト",
+    "ko": "블록아웃"
+  },
+  "Build error": {
+    "fr": "Erreur de build",
+    "de": "Build-Fehler",
+    "es": "Error de compilación",
+    "it": "Errore di build",
+    "pt-BR": "Erro de compilação",
+    "zh-Hans": "构建错误",
+    "zh-Hant": "建置錯誤",
+    "ja": "ビルドエラー",
+    "ko": "빌드 오류"
+  },
+  "Build-up": {
+    "fr": "Assemblage progressif",
+    "de": "Aufbau",
+    "es": "Montaje progresivo",
+    "it": "Assemblaggio progressivo",
+    "pt-BR": "Montagem progressiva",
+    "zh-Hans": "逐层构建",
+    "zh-Hant": "逐層建置",
+    "ja": "ビルドアップ",
+    "ko": "단계별 조립"
+  },
+  "Build-up layers": {
+    "fr": "Couches d’assemblage",
+    "de": "Aufbauschichten",
+    "es": "Capas de montaje",
+    "it": "Livelli di assemblaggio",
+    "pt-BR": "Camadas de montagem",
+    "zh-Hans": "构建图层",
+    "zh-Hant": "建置圖層",
+    "ja": "ビルドアップレイヤー",
+    "ko": "조립 레이어"
+  },
+  "Building…": {
+    "fr": "Construction en cours…",
+    "de": "Wird erstellt…",
+    "es": "Compilando…",
+    "it": "Generazione in corso…",
+    "pt-BR": "Compilando…",
+    "zh-Hans": "构建中…",
+    "zh-Hant": "建置中…",
+    "ja": "ビルド中…",
+    "ko": "빌드 중…"
+  },
+  "Check changes": {
+    "fr": "Évolution des contrôles",
+    "de": "Prüfungsänderungen",
+    "es": "Cambios en verificaciones",
+    "it": "Variazioni verifiche",
+    "pt-BR": "Alterações nas verificações",
+    "zh-Hans": "检查变化",
+    "zh-Hant": "檢查變化",
+    "ja": "検証結果の変化",
+    "ko": "검사 변경 사항"
+  },
+  "Clay Sculpt": {
+    "fr": "Modèle brut (argile)",
+    "de": "Clay-Modell",
+    "es": "Modelo base (arcilla)",
+    "it": "Modello clay",
+    "pt-BR": "Modelo clay",
+    "zh-Hans": "白模",
+    "zh-Hant": "素模",
+    "ja": "クレイ造形",
+    "ko": "클레이 모델"
+  },
+  "Clay over saved mesh": {
+    "fr": "Argile sur maillage enregistré",
+    "de": "Clay über gespeichertem Mesh",
+    "es": "Arcilla sobre malla guardada",
+    "it": "Clay su mesh salvata",
+    "pt-BR": "Clay sobre malha salva",
+    "zh-Hans": "白模叠加已保存网格",
+    "zh-Hant": "素模疊加已儲存網格",
+    "ja": "保存済みメッシュにクレイ表示",
+    "ko": "저장된 메시에 클레이 오버레이"
+  },
+  "Clear part lineage focus": {
+    "fr": "Quitter le suivi de pièce",
+    "de": "Teile-Historie zurücksetzen",
+    "es": "Salir del historial de pieza",
+    "it": "Esci dalla cronologia parte",
+    "pt-BR": "Limpar foco do histórico da peça",
+    "zh-Hans": "清除零件演进聚焦",
+    "zh-Hant": "清除零件演進聚焦",
+    "ja": "パーツ履歴のフォーカスを解除",
+    "ko": "부품 이력 포커스 해제"
+  },
+  "Compare last good": {
+    "fr": "Comparer à la dernière version valide",
+    "de": "Mit letztem gültigen Stand vergleichen",
+    "es": "Comparar con última versión válida",
+    "it": "Confronta con ultima valida",
+    "pt-BR": "Comparar com última válida",
+    "zh-Hans": "与上次通过版本对比",
+    "zh-Hant": "與上次通過版本比較",
+    "ja": "直前の正常版と比較",
+    "ko": "마지막 정상 버전과 비교"
+  },
+  "Creation chapters": {
+    "fr": "Étapes de création",
+    "de": "Erstellungsschritte",
+    "es": "Etapas de creación",
+    "it": "Fasi di creazione",
+    "pt-BR": "Etapas de criação",
+    "zh-Hans": "创建阶段",
+    "zh-Hant": "建立階段",
+    "ja": "作成チャプター",
+    "ko": "제작 챕터"
+  },
+  "Creation details": {
+    "fr": "Détails de création",
+    "de": "Erstellungsdetails",
+    "es": "Detalles de creación",
+    "it": "Dettagli creazione",
+    "pt-BR": "Detalhes da criação",
+    "zh-Hans": "创建详情",
+    "zh-Hant": "建立詳情",
+    "ja": "作成の詳細",
+    "ko": "제작 세부 정보"
+  },
+  "Debug QA captures": {
+    "fr": "Captures QA de diagnostic",
+    "de": "QA-Diagnoseaufnahmen",
+    "es": "Capturas QA de diagnóstico",
+    "it": "Catture QA diagnostiche",
+    "pt-BR": "Capturas QA de diagnóstico",
+    "zh-Hans": "QA 诊断截图",
+    "zh-Hant": "QA 診斷截圖",
+    "ja": "QA デバッグキャプチャ",
+    "ko": "QA 디버그 캡처"
+  },
+  "Dismiss": {
+    "fr": "Fermer",
+    "de": "Schließen",
+    "es": "Cerrar",
+    "it": "Chiudi",
+    "pt-BR": "Dispensar",
+    "zh-Hans": "忽略",
+    "zh-Hant": "關閉",
+    "ja": "閉じる",
+    "ko": "닫기"
+  },
+  "Drag comparison divider": {
+    "fr": "Glisser le séparateur de comparaison",
+    "de": "Vergleichstrenner ziehen",
+    "es": "Arrastrar divisor de comparación",
+    "it": "Trascina il divisore di confronto",
+    "pt-BR": "Arrastar divisor de comparação",
+    "zh-Hans": "拖动对比分隔线",
+    "zh-Hant": "拖曳比較分隔線",
+    "ja": "比較スライダーをドラッグ",
+    "ko": "비교 구분선 드래그"
+  },
+  "Drag the timeline below backward or forward to trace this feature.": {
+    "fr": "Faites glisser la chronologie ci-dessous pour suivre l’évolution de cet élément.",
+    "de": "Ziehe die Zeitleiste unten vor oder zurück, um dieses Merkmal zu verfolgen.",
+    "es": "Arrastra la línea de tiempo inferior para rastrear la evolución de este elemento.",
+    "it": "Trascina la timeline qui sotto per seguire l’evoluzione di questo elemento.",
+    "pt-BR": "Arraste a linha do tempo abaixo para acompanhar a evolução deste elemento.",
+    "zh-Hans": "左右拖动下方时间轴，追踪该特征的演进过程。",
+    "zh-Hant": "左右拖曳下方時間軸，追蹤此特徵的演進過程。",
+    "ja": "下のタイムラインを左右にドラッグして、この要素の変遷を追跡できます。",
+    "ko": "아래 타임라인을 앞뒤로 드래그하여 이 요소의 변화를 추적하세요."
+  },
+  "Edge Diff": {
+    "fr": "Diff de contours",
+    "de": "Kantenvergleich",
+    "es": "Diff de bordes",
+    "it": "Diff contorni",
+    "pt-BR": "Diff de bordas",
+    "zh-Hans": "边缘差异",
+    "zh-Hant": "邊緣差異",
+    "ja": "エッジ差分",
+    "ko": "에지 비교"
+  },
+  "Exit subassembly focus": {
+    "fr": "Quitter la vue sous-ensemble",
+    "de": "Unterbaugruppen-Fokus verlassen",
+    "es": "Salir del subconjunto",
+    "it": "Esci dal sottoassieme",
+    "pt-BR": "Sair do subconjunto",
+    "zh-Hans": "退出子组件聚焦",
+    "zh-Hant": "退出子元件聚焦",
+    "ja": "サブアセンブリ表示を終了",
+    "ko": "하위 조립체 포커스 종료"
+  },
+  "Failed": {
+    "fr": "Échec",
+    "de": "Fehlgeschlagen",
+    "es": "Fallido",
+    "it": "Non superato",
+    "pt-BR": "Falhou",
+    "zh-Hans": "未通过",
+    "zh-Hant": "未通過",
+    "ja": "不合格",
+    "ko": "실패"
+  },
+  "Failed on": {
+    "fr": "Échec sur",
+    "de": "Fehlgeschlagen bei",
+    "es": "Falló en",
+    "it": "Fallito su",
+    "pt-BR": "Falhou em",
+    "zh-Hans": "失败于",
+    "zh-Hant": "失敗於",
+    "ja": "失敗項目",
+    "ko": "실패 위치"
+  },
+  "Final PBR": {
+    "fr": "PBR final",
+    "de": "Finales PBR",
+    "es": "PBR final",
+    "it": "PBR finale",
+    "pt-BR": "PBR final",
+    "zh-Hans": "最终 PBR",
+    "zh-Hant": "最終 PBR",
+    "ja": "最終 PBR",
+    "ko": "최종 PBR"
+  },
+  "Full Sheet": {
+    "fr": "Planche complète",
+    "de": "Vollständiges Blatt",
+    "es": "Lámina completa",
+    "it": "Tavola completa",
+    "pt-BR": "Prancha completa",
+    "zh-Hans": "完整图页",
+    "zh-Hant": "完整圖頁",
+    "ja": "全体シート",
+    "ko": "전체 시트"
+  },
+  "Inspect checks, files & events": {
+    "fr": "Examiner contrôles, fichiers et événements",
+    "de": "Prüfungen, Dateien & Ereignisse prüfen",
+    "es": "Inspeccionar verificaciones, archivos y eventos",
+    "it": "Esamina verifiche, file ed eventi",
+    "pt-BR": "Inspecionar verificações, arquivos e eventos",
+    "zh-Hans": "查看检查、文件与事件",
+    "zh-Hant": "檢視檢查、檔案與事件",
+    "ja": "検証・ファイル・イベントを確認",
+    "ko": "검사, 파일 및 이벤트 확인"
+  },
+  "Jump to live": {
+    "fr": "Aller au direct",
+    "de": "Zum aktuellen Stand",
+    "es": "Ir al estado actual",
+    "it": "Vai allo stato attuale",
+    "pt-BR": "Ir para o ao vivo",
+    "zh-Hans": "跳转到最新",
+    "zh-Hant": "跳至最新",
+    "ja": "最新へ移動",
+    "ko": "최신으로 이동"
+  },
+  "Last good 3D build kept on screen.": {
+    "fr": "Dernier modèle 3D valide conservé à l’écran.",
+    "de": "Letzter gültiger 3D-Build bleibt angezeigt.",
+    "es": "Se mantiene en pantalla el último modelo 3D válido.",
+    "it": "Ultimo modello 3D valido mantenuto sullo schermo.",
+    "pt-BR": "Último modelo 3D válido mantido na tela.",
+    "zh-Hans": "屏幕上保留了上次有效的 3D 构建。",
+    "zh-Hant": "畫面上保留了上次有效的 3D 建置。",
+    "ja": "直前の正常な 3D ビルドを表示し続けています。",
+    "ko": "마지막으로 정상 빌드된 3D 모델을 화면에 유지합니다."
+  },
+  "Live 3D": {
+    "fr": "3D en direct",
+    "de": "Live-3D",
+    "es": "3D en vivo",
+    "it": "3D live",
+    "pt-BR": "3D ao vivo",
+    "zh-Hans": "实时 3D",
+    "zh-Hant": "即時 3D",
+    "ja": "リアルタイム 3D",
+    "ko": "실시간 3D"
+  },
+  "Live WebGL": {
+    "fr": "WebGL en direct",
+    "de": "Live-WebGL",
+    "es": "WebGL en vivo",
+    "it": "WebGL dal vivo",
+    "pt-BR": "WebGL ao vivo",
+    "zh-Hans": "实时 WebGL",
+    "zh-Hant": "即時 WebGL",
+    "ja": "ライブ WebGL",
+    "ko": "실시간 WebGL"
+  },
+  "Live build position": {
+    "fr": "Position du build en cours",
+    "de": "Aktuelle Build-Position",
+    "es": "Posición de compilación actual",
+    "it": "Posizione build corrente",
+    "pt-BR": "Posição do build atual",
+    "zh-Hans": "当前构建进度",
+    "zh-Hant": "目前建置進度",
+    "ja": "現在のビルド位置",
+    "ko": "현재 빌드 위치"
+  },
+  "Modified parts": {
+    "fr": "Pièces modifiées",
+    "de": "Geänderte Teile",
+    "es": "Piezas modificadas",
+    "it": "Parti modificate",
+    "pt-BR": "Peças modificadas",
+    "zh-Hans": "已修改零件",
+    "zh-Hant": "已修改零件",
+    "ja": "変更されたパーツ",
+    "ko": "수정된 부품"
+  },
+  "Motion": {
+    "fr": "Mouvement",
+    "de": "Bewegung",
+    "es": "Movimiento",
+    "it": "Movimento",
+    "pt-BR": "Movimento",
+    "zh-Hans": "运动",
+    "zh-Hant": "運動",
+    "ja": "モーション",
+    "ko": "모션"
+  },
+  "No checks recorded for this scope.": {
+    "fr": "Aucun contrôle enregistré pour cette portée.",
+    "de": "Für diesen Bereich wurden keine Prüfungen erfasst.",
+    "es": "No hay verificaciones registradas para este alcance.",
+    "it": "Nessuna verifica registrata per questo ambito.",
+    "pt-BR": "Nenhuma verificação registrada para este escopo.",
+    "zh-Hans": "此范围暂无检查记录。",
+    "zh-Hant": "此範圍尚無檢查紀錄。",
+    "ja": "この範囲に記録された検証はありません。",
+    "ko": "이 범위에 기록된 검사가 없습니다."
+  },
+  "No nested subassemblies in this project.": {
+    "fr": "Aucun sous-ensemble imbriqué dans ce projet.",
+    "de": "Keine verschachtelten Unterbaugruppen in diesem Projekt.",
+    "es": "No hay subconjuntos anidados en este proyecto.",
+    "it": "Nessun sottoassieme annidato in questo progetto.",
+    "pt-BR": "Nenhum subconjunto aninhado neste projeto.",
+    "zh-Hans": "此项目没有嵌套子组件。",
+    "zh-Hant": "此專案沒有巢狀子元件。",
+    "ja": "このプロジェクトに入れ子のサブアセンブリはありません。",
+    "ko": "이 프로젝트에 중첩된 하위 조립체가 없습니다."
+  },
+  "No previous iteration found for this project.": {
+    "fr": "Aucune itération précédente trouvée pour ce projet.",
+    "de": "Keine vorherige Iteration für dieses Projekt gefunden.",
+    "es": "No se encontró ninguna iteración anterior para este proyecto.",
+    "it": "Nessuna iterazione precedente trovata per questo progetto.",
+    "pt-BR": "Nenhuma iteração anterior encontrada para este projeto.",
+    "zh-Hans": "未找到此项目的上一迭代。",
+    "zh-Hant": "找不到此專案的上一個迭代。",
+    "ja": "このプロジェクトの前のイテレーションが見つかりません。",
+    "ko": "이 프로젝트의 이전 버전을 찾을 수 없습니다."
+  },
+  "Parameters": {
+    "fr": "Paramètres",
+    "de": "Parameter",
+    "es": "Parámetros",
+    "it": "Parametri",
+    "pt-BR": "Parâmetros",
+    "zh-Hans": "参数",
+    "zh-Hant": "參數",
+    "ja": "パラメータ",
+    "ko": "매개변수"
+  },
+  "Part lineage": {
+    "fr": "Historique des pièces",
+    "de": "Teile-Historie",
+    "es": "Historial de piezas",
+    "it": "Cronologia parti",
+    "pt-BR": "Histórico de peças",
+    "zh-Hans": "零件演进",
+    "zh-Hant": "零件演進",
+    "ja": "パーツ履歴",
+    "ko": "부품 이력"
+  },
+  "Playback speed": {
+    "fr": "Vitesse de lecture",
+    "de": "Wiedergabegeschwindigkeit",
+    "es": "Velocidad de reproducción",
+    "it": "Velocità di riproduzione",
+    "pt-BR": "Velocidade de reprodução",
+    "zh-Hans": "播放速度",
+    "zh-Hant": "播放速度",
+    "ja": "再生速度",
+    "ko": "재생 속도"
+  },
+  "Recorded checkpoint": {
+    "fr": "Point de contrôle enregistré",
+    "de": "Erfasster Prüfpunkt",
+    "es": "Punto de control registrado",
+    "it": "Checkpoint registrato",
+    "pt-BR": "Checkpoint registrado",
+    "zh-Hans": "已记录检查点",
+    "zh-Hant": "已記錄檢查點",
+    "ja": "記録済みチェックポイント",
+    "ko": "기록된 체크포인트"
+  },
+  "Recorded checkpoints": {
+    "fr": "Points de contrôle enregistrés",
+    "de": "Erfasste Prüfpunkte",
+    "es": "Puntos de control registrados",
+    "it": "Checkpoint registrati",
+    "pt-BR": "Checkpoints registrados",
+    "zh-Hans": "已记录检查点",
+    "zh-Hant": "已記錄檢查點",
+    "ja": "記録済みチェックポイント",
+    "ko": "기록된 체크포인트"
+  },
+  "References": {
+    "fr": "Références",
+    "de": "Referenzen",
+    "es": "Referencias",
+    "it": "Riferimenti",
+    "pt-BR": "Referências",
+    "zh-Hans": "参考图",
+    "zh-Hant": "參考圖",
+    "ja": "リファレンス",
+    "ko": "참조 자료"
+  },
+  "Registered Trace": {
+    "fr": "Tracé recalé",
+    "de": "Ausgerichtete Kontur",
+    "es": "Trazo registrado",
+    "it": "Tracciato allineato",
+    "pt-BR": "Traço alinhado",
+    "zh-Hans": "已配准描摹",
+    "zh-Hant": "已對齊描圖",
+    "ja": "位置合わせ済みトレース",
+    "ko": "정렬된 트레이스"
+  },
+  "Return to model": {
+    "fr": "Revenir au modèle",
+    "de": "Zurück zum Modell",
+    "es": "Volver al modelo",
+    "it": "Torna al modello",
+    "pt-BR": "Voltar ao modelo",
+    "zh-Hans": "返回模型",
+    "zh-Hant": "返回模型",
+    "ja": "モデルに戻る",
+    "ko": "모델로 돌아가기"
+  },
+  "Running": {
+    "fr": "En cours",
+    "de": "Läuft",
+    "es": "En ejecución",
+    "it": "In esecuzione",
+    "pt-BR": "Em execução",
+    "zh-Hans": "运行中",
+    "zh-Hant": "執行中",
+    "ja": "実行中",
+    "ko": "실행 중"
+  },
+  "Saved sculpt": {
+    "fr": "Modèle enregistré",
+    "de": "Gespeichertes Modell",
+    "es": "Modelo guardado",
+    "it": "Modello salvato",
+    "pt-BR": "Modelo salvo",
+    "zh-Hans": "已保存模型",
+    "zh-Hant": "已儲存模型",
+    "ja": "保存済み造形",
+    "ko": "저장된 모델"
+  },
+  "Scrub creation timeline": {
+    "fr": "Parcourir la chronologie de création",
+    "de": "Erstellungszeitleiste durchsuchen",
+    "es": "Recorrer la línea de tiempo",
+    "it": "Scorri la timeline di creazione",
+    "pt-BR": "Percorrer a linha do tempo",
+    "zh-Hans": "拖动创建进度条",
+    "zh-Hant": "拖曳建立時間軸",
+    "ja": "作成タイムラインを操作",
+    "ko": "제작 타임라인 탐색"
+  },
+  "Show full root assembly": {
+    "fr": "Afficher l’assemblage complet",
+    "de": "Gesamte Hauptbaugruppe anzeigen",
+    "es": "Mostrar ensamblaje principal completo",
+    "it": "Mostra assieme principale completo",
+    "pt-BR": "Mostrar montagem principal completa",
+    "zh-Hans": "显示完整主装配体",
+    "zh-Hant": "顯示完整主組件",
+    "ja": "ルートアセンブリ全体を表示",
+    "ko": "전체 루트 조립체 표시"
+  },
+  "Split Concept": {
+    "fr": "Comparaison concept",
+    "de": "Konzept-Vergleich",
+    "es": "Comparar concepto",
+    "it": "Confronto concept",
+    "pt-BR": "Comparar conceito",
+    "zh-Hans": "分屏对比概念",
+    "zh-Hant": "分割比較概念",
+    "ja": "コンセプト分割比較",
+    "ko": "컨셉 분할 비교"
+  },
+  "Split Reference": {
+    "fr": "Comparaison référence",
+    "de": "Referenz-Vergleich",
+    "es": "Comparar referencia",
+    "it": "Confronto riferimento",
+    "pt-BR": "Comparar referência",
+    "zh-Hans": "分屏对比参考",
+    "zh-Hant": "分割比較參考",
+    "ja": "参照画像と分割比較",
+    "ko": "참조 이미지 분할 비교"
+  },
+  "Split Render": {
+    "fr": "Comparaison rendu",
+    "de": "Render-Vergleich",
+    "es": "Comparar render",
+    "it": "Confronto render",
+    "pt-BR": "Comparar render",
+    "zh-Hans": "分屏对比渲染",
+    "zh-Hant": "分割比較算圖",
+    "ja": "レンダーと分割比較",
+    "ko": "렌더 분할 비교"
+  },
+  "Stage controls": {
+    "fr": "Commandes d’étape",
+    "de": "Phasensteuerung",
+    "es": "Controles de etapa",
+    "it": "Controlli fase",
+    "pt-BR": "Controles de etapa",
+    "zh-Hans": "阶段控制",
+    "zh-Hant": "階段控制",
+    "ja": "工程コントロール",
+    "ko": "단계 제어"
+  },
+  "Stage failed": {
+    "fr": "Étape en échec",
+    "de": "Phase fehlgeschlagen",
+    "es": "Etapa fallida",
+    "it": "Fase non superata",
+    "pt-BR": "Etapa falhou",
+    "zh-Hans": "阶段失败",
+    "zh-Hant": "階段失敗",
+    "ja": "工程失敗",
+    "ko": "단계 실패"
+  },
+  "Stale": {
+    "fr": "Obsolète",
+    "de": "Veraltet",
+    "es": "Desactualizado",
+    "it": "Obsoleto",
+    "pt-BR": "Desatualizado",
+    "zh-Hans": "已过时",
+    "zh-Hant": "已過時",
+    "ja": "古い状態",
+    "ko": "만료됨"
+  },
+  "Studio Render": {
+    "fr": "Rendu studio",
+    "de": "Studio-Render",
+    "es": "Render de estudio",
+    "it": "Render studio",
+    "pt-BR": "Render de estúdio",
+    "zh-Hans": "棚拍渲染",
+    "zh-Hant": "棚拍算圖",
+    "ja": "スタジオレンダー",
+    "ko": "스튜디오 렌더"
+  },
+  "Test": {
+    "fr": "Tester",
+    "de": "Testen",
+    "es": "Probar",
+    "it": "Testa",
+    "pt-BR": "Testar",
+    "zh-Hans": "测试",
+    "zh-Hant": "測試",
+    "ja": "テスト",
+    "ko": "테스트"
+  },
+  "Unpack": {
+    "fr": "Déplier",
+    "de": "Entpacken",
+    "es": "Desplegar",
+    "it": "Esplodi gerarchia",
+    "pt-BR": "Expandir",
+    "zh-Hans": "展开层级",
+    "zh-Hant": "展開層級",
+    "ja": "展開",
+    "ko": "펼치기"
+  },
+  "Unpack blueprint": {
+    "fr": "Déplier le plan",
+    "de": "Bauplan entpacken",
+    "es": "Desplegar plano",
+    "it": "Espandi progetto",
+    "pt-BR": "Expandir planta",
+    "zh-Hans": "展开蓝图层级",
+    "zh-Hant": "展開藍圖層級",
+    "ja": "設計図を展開",
+    "ko": "설계도 펼치기"
+  },
+  "Verification scopes": {
+    "fr": "Portées de vérification",
+    "de": "Prüfbereiche",
+    "es": "Alcances de verificación",
+    "it": "Ambiti di verifica",
+    "pt-BR": "Escopos de verificação",
+    "zh-Hans": "验证范围",
+    "zh-Hant": "驗證範圍",
+    "ja": "検証スコープ",
+    "ko": "검증 범위"
+  },
+  "Wall span": {
+    "fr": "Durée totale",
+    "de": "Gesamtzeitraum",
+    "es": "Tiempo transcurrido",
+    "it": "Tempo trascorso",
+    "pt-BR": "Tempo decorrido",
+    "zh-Hans": "总跨度",
+    "zh-Hant": "總耗時",
+    "ja": "経過時間",
+    "ko": "총 경과 시간"
+  },
+  "Watch": {
+    "fr": "Regarder",
+    "de": "Ansehen",
+    "es": "Ver",
+    "it": "Guarda",
+    "pt-BR": "Assistir",
+    "zh-Hans": "观看",
+    "zh-Hant": "觀看",
+    "ja": "再生",
+    "ko": "보기"
+  },
+  "What changed since": {
+    "fr": "Changements depuis",
+    "de": "Änderungen seit",
+    "es": "Cambios desde",
+    "it": "Modifiche da",
+    "pt-BR": "Alterações desde",
+    "zh-Hans": "变更对比自",
+    "zh-Hant": "變更比較自",
+    "ja": "変更点の比較基準",
+    "ko": "변경 비교 기준"
+  },
+  "items": {
+    "fr": "éléments",
+    "de": "Einträge",
+    "es": "elementos",
+    "it": "elementi",
+    "pt-BR": "itens",
+    "zh-Hans": "项",
+    "zh-Hant": "項",
+    "ja": "件",
+    "ko": "항목"
+  },
+  "new": {
+    "fr": "nouveau",
+    "de": "neu",
+    "es": "nuevo",
+    "it": "nuovo",
+    "pt-BR": "novo",
+    "zh-Hans": "新增",
+    "zh-Hant": "新增",
+    "ja": "新規",
+    "ko": "신규"
+  },
+  "registered": {
+    "fr": "recalé",
+    "de": "ausgerichtet",
+    "es": "registrado",
+    "it": "allineato",
+    "pt-BR": "alinhado",
+    "zh-Hans": "已配准",
+    "zh-Hant": "已對齊",
+    "ja": "位置合わせ済み",
+    "ko": "정렬됨"
   }
 }

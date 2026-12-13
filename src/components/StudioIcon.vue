@@ -55,6 +55,9 @@
       <rect x="6" y="4" width="4" height="16" rx="1" />
       <rect x="14" y="4" width="4" height="16" rx="1" />
     </template>
+    <template v-else-if="name === 'square'">
+      <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none" />
+    </template>
     <template v-else-if="name === 'scissors'">
       <circle cx="6" cy="6" r="3" />
       <path d="M8.12 8.12 12 12" />

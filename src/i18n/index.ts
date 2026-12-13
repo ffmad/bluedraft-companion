@@ -47,6 +47,7 @@ const detailLabels: Record<string, string> = {
   "trace(s)": "Traces",
   "diff(s)": "Comparisons",
   "GLB(s)": "GLB",
+  "render(s)": "Renders",
   seq: "Sequences",
 };
 export function stageDetail(detail: string): string {

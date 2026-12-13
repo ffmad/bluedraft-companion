@@ -29,28 +29,26 @@ When the user asks to set up a project/repo (e.g. *"Setup project wz2100 in Blue
 5. Classify discovered BlueDraft projects hierarchically via `brain_classify_project(project_dir, workspace, taxonomy=["vehicles", "chassis"], order=10)` (stored in `~/.bluedraft/brain/catalog.json` without touching the project's git repo).
 6. Run `brain_dream(scope="<workspace>")` to synthesize recurring patterns and verify edge integrity.
 
-## 3. Standard 7-Stage Asset Pipeline (Paired With Design Brain & Live Companion)
+## 3. Standard 5-Milestone Asset Pipeline (Paired With Design Brain & Live Companion)
 
 When improving an existing design, reuse the project and its Brain page. For a new milestone run `bluedraft-companion iterate <project-id> --label "<change>"` once. Work in the returned `dir`. Use that same folder for the blueprint, sculpt, bake, animation and checks. Check the prior iteration's pins before beginning. Ingest the new iteration after verification. Avoid creating sibling projects for successive versions.
 
-Emit `bluedraft-companion stage <project-dir> --stage <1..7> --phase <key> --status running|done --message "..."` at each stage boundary (`1 concept`, `2 blueprint`, `3 sculpt`, `4 diff_geo`, `5 bake`, `6 animate`, `7 verify`) so Companion tracks live progress and accurate per-stage timers:
+Emit `bluedraft-companion stage <project-dir> --stage <1..5> --phase <key> --status running|done --message "..."` **before starting authoring work** for each milestone (`1 concept`, `2 blueprint`, `3 geometry`, `4 look_motion`, `5 verify`) — never wrap only a sub-second CLI call — so Companion tracks live progress and honest active durations (starting milestone `N` automatically closes `N-1`, and projects without refs/concept skip `1 concept` cleanly):
 
-1. **Stage 1 (`concept`) — Concept, Orthos & Trace (`plan_missing` + `brain_brief`):**
+1. **Milestone 1 (`concept`) — Concept, Orthos & Trace (`plan_missing` + `brain_brief`):**
    - Load/generate references (all missing ortho sheets in **one parallel `image-generator` wave**), trace silhouettes via `bluedraft trace`, run `bluedraft plan_missing`, and call `brain_brief` (which surfaces verified mechanical & horological standards from `global/patterns/`).
    - Confirm `assumedDefaults` in 1 line, ask sharper questions from `riskAlerts` / `upgradedDirections`, and record user answers via `brain_record_answer`.
-2. **Stage 2 (`blueprint`) — Solve Recursive Russian-Doll Blueprint:**
+2. **Milestone 2 (`blueprint`) — Solve Recursive Russian-Doll Blueprint:**
    - Call `bluedraft schema` when authoring `*.bp.toml`, stamp children via `bluedraft spawn-child --link-parent --emit-brief`, and verify with `bluedraft solve <spec.bp.toml> --recursive --strict --out-json blueprint.json --out-report recursive_solve_report.json --out-svg blueprint_2d.svg --out-sculta solved_params.sculta`. (`--out-json` always preserves full merged `parts` + `joints` + `recursive_summary`.)
-3. **Stage 3 (`sculpt`) — Parallel Sculta/Caulker Geometry & Assembly:**
+3. **Milestone 3 (`geometry`) — Parallel Sculta/Caulker CAD, Edge Diffs, Swept Geo & ECAD:**
    - Use `bluedraft trace` for measurements when needed. Reuse available child models and recipes. For missing parts, author geometry directly in the supported format using the solved parameters and child brief. Use `bluedraft assemble` for explicit assembly.
-4. **Stage 4 (`diff_geo`) — Red/Blue Edge Diff, Mated-Shell Bounds & 36-Step Swept Geometry Gate:**
-   - Run `bluedraft diff <ref.png> <raw.glb> --view <view> --out diff_<view>.png --out-json diff_<view>.json` on every ortho view + isolated hero sub-parts (`--part ...`) and `bluedraft verify-geo --strict`. Inspect compiled per-part `min/max` coordinates along mating planes and model clear crystals/windows as thin uniform-wall shells (`~0.35–0.50 mm`, no internal perimeter step). Fix all P0 defects before baking.
-5. **Stage 5 (`bake`) — Canonical Rust Multi-Atlas, Planar Decals & Declarative Optics:**
+   - Run `bluedraft diff <ref.png> <raw.glb> --view <view> --out diff_<view>.png --out-json diff_<view>.json` on every ortho view + isolated hero sub-parts (`--part ...`), `bluedraft verify-geo --strict`, and optional ECAD/PCB routing (`emit-ecad` + KiCad DRC). Inspect compiled per-part `min/max` coordinates along mating planes and model clear crystals/windows as thin uniform-wall shells (`~0.35–0.50 mm`, no internal perimeter step). Fix all P0 defects before baking.
+4. **Milestone 4 (`look_motion`) — Rust PBR Multi-Atlas, Decals, Optics, Kinematics & Live `[sim]`:**
    - **ALWAYS use the Rust BlueDraft Baker** (`bluedraft-companion bake --in <name>_raw.glb --config bake_config.json --out <name>_baked.glb --out-png <name>_baked_png.glb`) — NEVER fall back to legacy Python `bake_pbr_atlas.py` or hand-write custom `apply_*_optics.py` post-processors.
    - Use `atlas_groups` (e.g., 4096 exterior + 2048 internals), `planar_decal_uv: true` + `decal_face_boost: 4.5`, `ao_scope: "smart_layers"`, and declarative `part_styles` optical/direct-map keys: `alpha`, `alpha_mode: "BLEND"`, `ior`, `specular`, `transmission`, `clearcoat`, `emissive_strength`, plus `base_color_map` / `orm_map` / `normal_map` / `emissive_map` + `uv_projection: { "mode": "planar"|"cylindrical", "axis": "y"|"z"|"x", "normal_min": 0.35, "phase_deg": 0 }` for dedicated standalone hero textures.
    - For clear optical covers over detailed dials/screens/lenses, use `alpha_mode: "BLEND"` thin specular glass (`alpha: 0.06–0.10`, `roughness: 0.02–0.04`, `ior: 1.49`) — reserve `transmission` for frosted/diffusive housings so WebGL2 neither blurs underlying graphics nor drops sibling transmissive parts.
-6. **Stage 6 (`animate`) — Mechanical Kinematics & Named Sequences (`v0.4`):**
-   - Run `bluedraft animate <spec.bp.toml> <name>_baked.glb --out <name>_animated.glb` to inject exact `pivot_*` nodes, stacked `parent_joint` DOFs, and named `seq_*` clips.
-7. **Stage 7 (`verify`) — One-Shot Verification, Live WebGL2 + Metal 3 PT Proof Sheet & Brain Consolidation:**
+   - When the design has joints or interactive firmware, run `bluedraft animate <spec.bp.toml> <name>_baked.glb --out <name>_animated.glb` (injecting exact `pivot_*` nodes, stacked `parent_joint` DOFs, and named `seq_*` clips) and author any `[sim]` live display firmware inside the same milestone.
+5. **Milestone 5 (`verify`) — One-Shot Verification, Live WebGL2 + Metal 3 PT Proof Sheet & Brain Consolidation:**
    - Run **`bluedraft-companion verify-and-capture <project-id-or-dir> [--skip-build] [--strict]`** — executes `verify-geo`, `dfm`, `verify-tex`, `gltf_validator`, `diff`, `jolteon` Metal 3 PT, and a single headless Chrome Metal WebGL2 CDP session (Assembled + Exploded + live display + longtask/console/HTTP error audit), outputting `verify_and_capture_report.json` + `renders/qa_proof_sheet.png` (`>= 640px/tile`) in ~3–5 s.
    - Visually inspect `renders/qa_proof_sheet.png` (and macro close-ups when using glass/screens), resolve any 3D review pins in `<project>/review_notes.json`, and run `brain_ingest_project` + `brain_dream`.
 

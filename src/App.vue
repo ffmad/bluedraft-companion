@@ -143,11 +143,11 @@
       <div class="workspace-primary">
         <div class="stage-workspace" :class="{'creation-open':mode==='creation'}" v-show="showStage">
           <div class="orbit-area">
-            <button v-if="!focusMode && !showingStageBoard" class="btn parts-launch" @click="toggleDrawer('parts')">
+            <button v-if="!focusMode && !showingStageBoard && mode !== 'creation'" class="btn parts-launch" @click="toggleDrawer('parts')">
               <StudioIcon name="layers" :size="18"/> {{tr('Parts')}} {{activeProject?.blueprint?.parts.length}}
             </button>
             <Stage3D
-              ref="stageRef" :theme="theme" :show-model="inspectorTab==='details' && inspectorOpen && !focusMode"
+              ref="stageRef" :theme="theme" :show-model="inspectorTab==='details' && inspectorOpen && !focusMode && mode !== 'creation'"
               :suspended="portableOpen || !showStage || (isMobileViewport && inspectorOpen)" :project="activeProject"
               @show-brain="inspectNote"
               :project-id="activeProject?.id || ''"
@@ -166,17 +166,20 @@
               :live-notice="liveNotice"
               :switching-label="switchingProjectLabel"
               :compare-concept="compareConcept"
-              :creation-open="mode==='creation'" :stage-visible="showStage"
+              :creation-open="mode==='creation'"
+              :creation-session="creationSession"
+              :stage-visible="showStage"
               :has-svg="Boolean(activeProject?.svgUrl)"
               :hidden-parts="hiddenParts"
               :selected-part-id="selectedPartId"
               :isolated-label="isolatedLabel"
-              @select-part="selectedPartId = $event"
+              @select-part="onStageSelectPart"
               @isolate-part="soloPart"
               @hide-part="hidePart"
               @show-all-parts="showAllParts"
               @inspect-stage="onInspectStage" @show-creation="openCreation" @play-creation="toggleReplay"
               @replay-status="setReplayStatus"
+              @replay-error="flashNotice"
               @show-model="showModel"
               @open-parts="openDrawer('parts')"
               @open-tab="openTool"
@@ -184,13 +187,34 @@
               @open-lightbox="openLightbox"
               @create-pin="createPin"
             />
-          </div>
-          <div v-if="mode==='creation'" class="creation-lane">
-            <CreationPanel v-if="activeProject?.pipeline"
-              :project="activeProject" :pipeline="activeProject.pipeline" :stage="previewStep" :playing="replaying"
-              :active-url="activeGlbUrl?.split('?')[0]" @stage="chooseStage" @version="chooseVersion"
-              @replay="toggleReplay" @inspect="openTool" @parts="openDrawer('parts')"/>
-            <p v-else class="empty-history">{{ tr("No recorded events") }}</p>
+            <CreationPanel
+              v-if="mode==='creation' && activeProject?.pipeline"
+              :project="activeProject"
+              :pipeline="activeProject.pipeline"
+              :stage="previewStep"
+              :playing="replaying"
+              :active-url="activeGlbUrl?.split('?')[0]"
+              :session="creationSession"
+              @stage="chooseStage"
+              @scrub="onCreationScrub"
+              @version="chooseVersion"
+              @replay="toggleReplay"
+              @exit="exitCreation"
+              @select-part="onCreationSelectPart"
+              @select-subassembly="onSelectSubassembly"
+              @focus-check="onFocusCreationCheck"
+              @focus-failure="onFocusCreationFailure"
+              @compare-last-good="onCompareLastGood"
+              @jump-live="onJumpToLive"
+              @watch-project="onWatchOtherRun"
+              @actuate-part="onActuateCreationPart"
+              @section-part="onSectionCreationPart"
+              @toggle-demo="stageRef?.togglePlayDemo()"
+              @toggle-section="stageRef?.toggleSectionQuick()"
+              @toggle-explode="stageRef?.toggleExplodeQuick()"
+              @open-blueprint="openActiveBlueprintLightbox"
+              @open-lightbox="(items, idx) => openLightbox({ items, index: idx })"
+            />
           </div>
         </div>
         <InspectorDrawer v-show="!showStage" ref="workspaceRef" :mode="mode==='review'?'review':'blueprint'"
@@ -342,13 +366,31 @@ import ChoiceDropdown from "./components/ChoiceDropdown.vue";
 import DropdownMenu from "./components/DropdownMenu.vue";
 provide("bluedraft.dropdown",ChoiceDropdown);
 import CreationPanel from "./components/CreationPanel.vue";
-import {stageAsset} from "./utils/creation";
+import { checkPartIds, distinctStageAsset, stageAsset, usableStage } from "./utils/creation";
+import { createCreationSession, poseForScrub, resetSessionForProject, scrubToStage, stageToScrub } from "./utils/creationSession";
 import InspectorDock from "./components/InspectorDock.vue";
 import {workbenchNavigation, type PanelSection} from "./utils/workbench";
 const isMobileViewport = ref(typeof window !== "undefined" ? window.innerWidth <= 960 : false);
 const {mode,activeTab,inspectorTab,inspectorOpen,openPanel,showPage} = workbenchNavigation(isMobileViewport);
 const showStage=computed(()=>mode.value==="model" || mode.value==="creation");
 const panelTool=ref<"brain"|"doctor">();
+const creationSession = createCreationSession();
+interface EntryCreationState {
+  glbUrl: string | null;
+  glbMtime: number;
+  pinned: boolean;
+  selectedPartId: string | null;
+  inspectorOpen: boolean;
+}
+let entryCreationState: EntryCreationState | null = null;
+let entryTourGlbState: { glbUrl: string | null; glbMtime: number; pinned: boolean } | null = null;
+let beforeSubGlbState: {
+  projectId: string;
+  stage: number;
+  glbUrl: string | null;
+  glbMtime: number;
+  pinned: boolean;
+} | null = null;
 function showPanel(section:PanelSection) {
   drawerOpen.value=false;
   contextNote.value=undefined;
@@ -356,40 +398,325 @@ function showPanel(section:PanelSection) {
   openPanel(section);
 }
 const previewStep=ref(0),replaying=ref(false);
-const hasActiveVerifyBoard = computed(() => {
-  const p = activeProject.value;
-  return Boolean(p && (p.renders?.length || p.texReport || p.geoReport));
-});
-const showingStageBoard = computed(
-  () => previewStep.value === 1 || (previewStep.value === 5 && hasActiveVerifyBoard.value),
-);
-function openCreation() {
-  focusMode.value=false;
-  drawerOpen.value=false;
-  compareConcept.value=false;
-  stageRef.value?.toggleTimeline(false);
-  mode.value="creation";
-  setCreationLocation(true);
+const showingStageBoard = computed(() => !activeProject.value?.glbs?.length && !activeProject.value?.blueprint);
+
+async function fetchIterationDiffFor(projId: string) {
+  if (!projId || creationSession.iterationDiffForId === projId) return;
+  creationSession.iterationDiffForId = projId;
+  creationSession.iterationDiff = null;
+  try {
+    const res = await fetch(`/api/project/${encodeURIComponent(projId)}/diff`);
+    if (!res.ok || activeProjectId.value !== projId) return;
+    const data = await res.json();
+    if (activeProjectId.value === projId) {
+      creationSession.iterationDiff = data.diff || null;
+    }
+  } catch {
+    // non-fatal
+  }
 }
+
+function openCreation() {
+  focusMode.value = false;
+  drawerOpen.value = false;
+  compareConcept.value = false;
+  beforeSubGlbState = null;
+  stageRef.value?.toggleTimeline(false);
+  if (mode.value !== "creation") {
+    entryCreationState = {
+      glbUrl: activeGlbUrl.value,
+      glbMtime: activeGlbMtime.value,
+      pinned: userPinnedGlb.value,
+      selectedPartId: selectedPartId.value,
+      inspectorOpen: inspectorOpen.value,
+    };
+    inspectorOpen.value = false;
+    stageRef.value?.captureCreationSnapshot();
+  }
+  const p = activeProject.value;
+  const isLive = Boolean(p?.pipeline?.active);
+  const startStage = isLive ? p?.pipeline?.currentStage || 1 : p?.pipeline?.stages?.at(-1)?.id || 5;
+  resetSessionForProject(creationSession, startStage, isLive);
+  previewStep.value = startStage;
+  mode.value = "creation";
+  setCreationLocation(true);
+  if (p?.id) void fetchIterationDiffFor(p.id);
+}
+
+async function exitCreation() {
+  if (mode.value !== "creation") {
+    showModel();
+    return;
+  }
+  const saved = entryCreationState;
+  entryCreationState = null;
+  beforeSubGlbState = null;
+  await stageRef.value?.stopReplay(false);
+
+  // 1. Restore the entry GLB asset FIRST before restoring pose, screens & inspector!
+  const p = activeProject.value;
+  const fallbackPrimary = p?.glbs?.[0] || null;
+  const targetGlbUrl =
+    saved?.glbUrl || (fallbackPrimary ? buildWebGlbUrl(fallbackPrimary.url, fallbackPrimary.mtimeMs || Date.now()) : null);
+  if (targetGlbUrl && activeGlbUrl.value !== targetGlbUrl) {
+    activeGlbMtime.value = saved?.glbMtime || fallbackPrimary?.mtimeMs || Date.now();
+    activeGlbUrl.value = targetGlbUrl;
+  }
+  userPinnedGlb.value = saved?.pinned ?? false;
+
+  creationSession.focusedPartId = null;
+  creationSession.activeSubAssemblyId = null;
+  creationSession.drawerTab = null;
+  creationSession.compareMode = "off";
+  creationSession.materialPass = "final";
+  previewStep.value = 0;
+  replaying.value = false;
+  mode.value = "model";
+  setCreationLocation(false);
+
+  // 2. Wait for the restored GLB to mount cleanly, then restore pose, live displays, selection & inspector
+  await nextTick();
+  await stageRef.value?.waitUntilModelReady(Boolean(targetGlbUrl), 5000);
+  stageRef.value?.restoreCreationSnapshot();
+  selectedPartId.value = saved?.selectedPartId ?? null;
+  if (!isMobileViewport.value && saved) {
+    inspectorOpen.value = saved.inspectorOpen;
+  }
+}
+
 async function openProjectCreation(id:string) {
   await openProjectRoute(id);
   if(activeRoute.value==="project" && activeProject.value?.id===id) openCreation();
 }
-function setReplayStatus(playing:boolean,stage:number) {
+function setReplayStatus(playing:boolean, stage:number, checkpointUrl?: string | null) {
+  const wasPlaying = replaying.value;
   replaying.value=playing;
   previewStep.value=stage;
   const p=activeProject.value;
   if(!p)return;
-  const build=stageAsset(stage,p.glbs);
-  if(build && build.url!==activeGlbUrl.value?.split("?")[0])onManualGlbSelect(build.url);
-  if(!playing)userPinnedGlb.value=false;
+  if (playing && !wasPlaying) {
+    entryTourGlbState = {
+      glbUrl: activeGlbUrl.value,
+      glbMtime: activeGlbMtime.value,
+      pinned: userPinnedGlb.value,
+    };
+  }
+  if (!playing) {
+    // Restore exact pre-Tour GLB so Stage3D.stopReplay rebinds live screens & pose on the original asset!
+    const saved = entryTourGlbState;
+    entryTourGlbState = null;
+    if (saved?.glbUrl && activeGlbUrl.value !== saved.glbUrl) {
+      activeGlbMtime.value = saved.glbMtime;
+      activeGlbUrl.value = saved.glbUrl;
+      userPinnedGlb.value = saved.pinned;
+      return;
+    }
+    const primary = stageAsset(0, p.glbs);
+    if (primary && primary.url !== activeGlbUrl.value?.split("?")[0]) {
+      onManualGlbSelect(primary.url);
+    }
+    userPinnedGlb.value = saved?.pinned ?? false;
+    return;
+  }
+  // Exact checkpoint replay: when Stage3D specifies a checkpointUrl, load THAT exact checkpoint GLB (A -> B -> A)!
+  const resolved = distinctStageAsset(stage, p.glbs, p.pipeline?.checkpoints || [], checkpointUrl || null);
+  if(resolved.url && resolved.url!==activeGlbUrl.value?.split("?")[0]) onManualGlbSelect(resolved.url);
 }
 function toggleReplay() {
-  if(replaying.value) stageRef.value?.stopReplay();
+  if(replaying.value) void stageRef.value?.stopReplay(true);
   else runCreationReplay();
 }
 function chooseStage(step:number) {
-  stageRef.value?.previewStage(step);
+  if (activeProject.value?.pipeline?.active && step !== activeProject.value.pipeline.currentStage) {
+    creationSession.followLive = false;
+  }
+  beforeSubGlbState = null;
+  const targetStage = step || 5;
+  const targetPct = stageToScrub(targetStage);
+  const pose = poseForScrub(targetPct);
+  creationSession.stage = targetStage;
+  creationSession.scrubPct = targetPct;
+  creationSession.blueprintUnpackPct = pose.blueprintUnpackPct;
+  creationSession.buildUpPct = pose.buildUpPct;
+  if (targetStage === 4 && creationSession.compareMode === "clay_pbr") {
+    creationSession.splitPos = pose.splitPos;
+  }
+  stageRef.value?.previewStage(targetStage);
+}
+function onCreationScrub(pct: number) {
+  if (replaying.value) void stageRef.value?.stopReplay(false);
+  if (activeProject.value?.pipeline?.active) creationSession.followLive = false;
+  const clamped = Math.max(0, Math.min(100, pct));
+  creationSession.scrubPct = clamped;
+  const pose = poseForScrub(clamped);
+  const usable = (activeProject.value?.pipeline?.stages || []).filter(usableStage);
+  const targetStage = usable.some((s) => s.id === pose.stage)
+    ? pose.stage
+    : usable.reduce((best, s) => (Math.abs(s.id - pose.stage) < Math.abs(best.id - pose.stage) ? s : best), usable[0])?.id || pose.stage;
+  if (targetStage !== previewStep.value) {
+    creationSession.stage = targetStage;
+    // Preserve exact scrub playhead position — never snap back while scrubbing!
+    stageRef.value?.previewStage(targetStage, { preserveScrub: true });
+  }
+  // Single deterministic pose function shared with chooseStage()
+  creationSession.blueprintUnpackPct = targetStage === 2 ? pose.blueprintUnpackPct : 0;
+  creationSession.buildUpPct = targetStage === 3 ? pose.buildUpPct : 100;
+  if (targetStage === 4 && creationSession.compareMode === "clay_pbr") {
+    creationSession.splitPos = pose.splitPos;
+  }
+}
+function onStageSelectPart(partId: string | null) {
+  selectedPartId.value = partId;
+  if (mode.value === "creation") {
+    onCreationSelectPart(partId);
+  }
+}
+function onCreationSelectPart(partId: string | null) {
+  creationSession.focusedPartId = partId;
+  selectedPartId.value = partId;
+  if (partId) {
+    stageRef.value?.focusPart(partId);
+  } else {
+    stageRef.value?.frameVisibleParts();
+  }
+}
+async function onSelectSubassembly(subId: string | null) {
+  creationSession.activeSubAssemblyId = subId;
+  creationSession.focusedPartId = null;
+  selectedPartId.value = null;
+  const p = activeProject.value;
+  if (!p) return;
+  if (!subId) {
+    // Only restore beforeSubGlbState when it matches the active project AND stage (never restore a stale Stage 3 raw GLB in Proof!).
+    const saved =
+      beforeSubGlbState &&
+      beforeSubGlbState.projectId === p.id &&
+      beforeSubGlbState.stage === (creationSession.stage || 5)
+        ? beforeSubGlbState
+        : null;
+    beforeSubGlbState = null;
+    const fallbackRoot = stageAsset(creationSession.stage || 0, p.glbs) || p.glbs[0] || null;
+    const curBase = activeGlbUrl.value?.split("?")[0] || null;
+    const isCurrentlySubGlb = Boolean(curBase && /\/sub\//.test(curBase));
+    const targetUrl =
+      saved?.glbUrl ||
+      (isCurrentlySubGlb
+        ? fallbackRoot
+          ? buildWebGlbUrl(fallbackRoot.url, fallbackRoot.mtimeMs || Date.now())
+          : entryCreationState?.glbUrl || null
+        : fallbackRoot && fallbackRoot.url !== curBase
+          ? buildWebGlbUrl(fallbackRoot.url, fallbackRoot.mtimeMs || Date.now())
+          : activeGlbUrl.value);
+    const switched = Boolean(targetUrl && activeGlbUrl.value !== targetUrl);
+    if (switched && targetUrl) {
+      activeGlbMtime.value = saved?.glbMtime || fallbackRoot?.mtimeMs || Date.now();
+      activeGlbUrl.value = targetUrl;
+      userPinnedGlb.value = saved?.pinned ?? false;
+    }
+    await nextTick();
+    if (switched) {
+      await stageRef.value?.waitUntilModelReady(true, 5000);
+    }
+    stageRef.value?.rebindAndRedrawDisplays();
+    stageRef.value?.frameVisibleParts();
+    return;
+  }
+  const sub = (p.subParts || []).find((s) => s.id === subId);
+  if (!sub) return;
+  if (sub.glbUrl && !sub.hasAssembledInRoot) {
+    if (!beforeSubGlbState) {
+      beforeSubGlbState = {
+        projectId: p.id,
+        stage: creationSession.stage || 5,
+        glbUrl: activeGlbUrl.value,
+        glbMtime: activeGlbMtime.value,
+        pinned: userPinnedGlb.value,
+      };
+    }
+    onManualGlbSelect(sub.glbUrl);
+  } else if (sub.partIds?.length) {
+    stageRef.value?.focusPart(sub.partIds[0]);
+  }
+}
+function onFocusCreationCheck(chk: import("./types").ScopedCheckItem) {
+  const primaryPartId = checkPartIds(chk)[0] || null;
+  if (primaryPartId) {
+    creationSession.focusedPartId = primaryPartId;
+    selectedPartId.value = primaryPartId;
+    stageRef.value?.focusPart(primaryPartId);
+  }
+  if (chk.location) {
+    stageRef.value?.focusPoint(chk.location);
+  }
+}
+function onFocusCreationFailure() {
+  const p = activeProject.value;
+  if (!p) return;
+  const errPart = p.pipeline?.errorDetail?.part || p.pipeline?.stages?.find((s) => s.state === "error")?.errorDetail?.part;
+  const failChk = (p.checks || []).find((c) => c.severity === "fail");
+  if (errPart) {
+    onCreationSelectPart(errPart);
+  } else if (failChk) {
+    onFocusCreationCheck(failChk);
+  } else {
+    creationSession.drawerTab = "checks";
+  }
+}
+function onCompareLastGood() {
+  const url = activeProject.value?.pipeline?.lastGoodGlbUrl;
+  if (url) {
+    creationSession.compareMode = "off";
+    creationSession.materialPass = "final";
+    onManualGlbSelect(url);
+    flashNotice("Viewing last saved 3D build");
+  }
+}
+function onJumpToLive() {
+  const p = activeProject.value;
+  creationSession.followLive = true;
+  creationSession.pendingLiveUpdates = 0;
+  userPinnedGlb.value = false;
+  if (p?.glbs?.[0]) {
+    const latest = p.glbs[0];
+    activeGlbMtime.value = latest.mtimeMs || Date.now();
+    activeGlbUrl.value = buildWebGlbUrl(latest.url, activeGlbMtime.value);
+  }
+  if (p?.pipeline?.currentStage) {
+    chooseStage(p.pipeline.currentStage);
+    if (p.pipeline.activePartIds?.length) {
+      stageRef.value?.pulseActiveParts(p.pipeline.activePartIds);
+    }
+  }
+}
+async function onWatchOtherRun(projectId: string, runId?: string | null) {
+  creationSession.otherActiveRun = null;
+  // Always invalidate manifest cache so same-project run switches (alpha/run-1 -> alpha/run-2)
+  // fetch the fresh manifest & runId instead of silently reopening the cached run!
+  manifestCache.delete(projectId);
+  await openProjectRoute(projectId, false, true);
+  if (activeRoute.value !== "project" || activeProject.value?.id !== projectId) return;
+  const liveRunId = activeProject.value?.pipeline?.runId || null;
+  if (runId && liveRunId && liveRunId !== runId) {
+    flashNotice(`Switched to ${activeProjectDisplayName.value} (latest run ${liveRunId})`);
+  }
+  if (mode.value !== "creation") {
+    openCreation();
+  } else {
+    creationSession.followLive = true;
+    creationSession.pendingLiveUpdates = 0;
+    const st = activeProject.value?.pipeline?.currentStage;
+    if (st) chooseStage(st);
+  }
+  if (eventSource) {
+    closeSse();
+    connectSse();
+  }
+}
+function onActuateCreationPart(jointId: string) {
+  stageRef.value?.actuateJointById(jointId);
+}
+function onSectionCreationPart(partId: string) {
+  stageRef.value?.sectionThroughPart(partId);
 }
 function chooseVersion(url:string) {
   stageRef.value?.clearPreview();
@@ -425,6 +752,10 @@ function closeEditor(){
   libraryRevision.value++;
 }
 function showModel(){
+  if (mode.value === "creation") {
+    void exitCreation();
+    return;
+  }
   if (previewStep.value || replaying.value) {
     stageRef.value?.clearPreview();
     onInspectStage(0);
@@ -450,11 +781,39 @@ function startPin(view?:string){
 function handleShellKey(e: KeyboardEvent){
   if ((e.target as HTMLElement)?.closest?.(".dropdown-panel, [aria-haspopup][aria-expanded=true]")) return;
   if(e.key==="Escape"){
-    if(focusMode.value){focusMode.value=false;e.stopImmediatePropagation()}
+    if(focusMode.value){focusMode.value=false;e.stopImmediatePropagation();return}
+    if(mode.value==="creation"){
+      if(creationSession.drawerTab){creationSession.drawerTab=null;return}
+      if(creationSession.compareMode!=="off"){creationSession.compareMode="off";return}
+      if(creationSession.focusedPartId){onCreationSelectPart(null);return}
+      if(creationSession.activeSubAssemblyId){onSelectSubassembly(null);return}
+      void exitCreation();
+      return;
+    }
     return;
   }
   if(portableOpen.value || activeRoute.value!=="project" || (e.target as HTMLElement)?.closest("input,select,textarea,[contenteditable],[role=dialog]"))return;
-  if(e.key==="Enter" && (e.metaKey||e.ctrlKey)){e.preventDefault(); if(focusMode.value)focusMode.value=false;else enterFocus()}
+  if(e.key==="Enter" && (e.metaKey||e.ctrlKey)){e.preventDefault(); if(focusMode.value)focusMode.value=false;else enterFocus();return}
+  if(mode.value==="creation" && !e.metaKey && !e.ctrlKey && !e.altKey){
+    const usable = (activeProject.value?.pipeline?.stages || []).filter(usableStage);
+    if(e.key===" "){
+      e.preventDefault();
+      toggleReplay();
+      return;
+    }
+    if(e.key==="ArrowLeft" || e.key==="ArrowRight"){
+      e.preventDefault();
+      const idx = usable.findIndex((s) => s.id === (previewStep.value || creationSession.stage));
+      const nextIdx = e.key==="ArrowLeft" ? idx - 1 : idx + 1;
+      if(nextIdx >= 0 && nextIdx < usable.length) chooseStage(usable[nextIdx].id);
+      return;
+    }
+    if(/^[1-5]$/.test(e.key)){
+      const num = Number(e.key);
+      if(usable.some((s) => s.id === num)) chooseStage(num);
+      return;
+    }
+  }
 }
 const sampleRoom=ref(new URLSearchParams(window.location.search).get("blueprints")==="room");
 const portableOpen=ref(sampleRoom.value);
@@ -531,8 +890,21 @@ function readCatalog(data: CatalogResponse) {
   catalogTree.value = data.series ? data.tree : libraryTree(data.tree || [], series.value);
 }
 const activeProjectId = ref<string>("");
-watch(activeProjectId,(id,was)=>{if(was && was!==id){briefNotes.value=[];contextNote.value=undefined}});
 const activeProject = ref<ProjectManifest | null>(null);
+watch(
+  () => [activeRoute.value, activeProjectId.value, activeProject.value?.pipeline?.runId || ""] as const,
+  ([route, id, runId], [wasRoute, wasId, wasRunId]) => {
+    if (wasId && wasId !== id) {
+      briefNotes.value = [];
+      contextNote.value = undefined;
+    }
+    // Re-scope SSE stream on ANY route, project (including empty->first ID!), or same-project runId change!
+    if (eventSource && (route !== wasRoute || id !== wasId || runId !== wasRunId)) {
+      closeSse();
+      connectSse();
+    }
+  },
+);
 const activeGlbUrl = ref<string | null>(null);
 const activeGlbMtime = ref<number>(0);
 const userPinnedGlb = ref(false);
@@ -830,7 +1202,7 @@ function navigateTo(route: StudioRoute, replace = false) {
   }
 }
 
-async function openProjectRoute(id: string, exact = false) {
+async function openProjectRoute(id: string, exact = false, forceFresh = false) {
   drawerOpen.value = false;
   userPinnedGlb.value = false;
   compareConcept.value = false;
@@ -841,7 +1213,7 @@ async function openProjectRoute(id: string, exact = false) {
   activeRoute.value = "project";
   const item = !exact && library.value.find(p => p.id === id);
   pushUrl(projectLink(item || { id }));
-  await selectProject(id, false);
+  await selectProject(id, false, forceFresh);
 }
 
 async function openSavedIteration(saved: { id: string; warning?: string }) {
@@ -1029,28 +1401,41 @@ function onManualProjectSwitch(id: string) {
 
 function onManualGlbSelect(url: string) {
   userPinnedGlb.value = true;
-  const matched = activeProject.value?.glbs.find((g) => g.url === url);
-  activeGlbMtime.value = matched?.mtimeMs || Date.now();
-  activeGlbUrl.value = buildWebGlbUrl(url, activeGlbMtime.value);
+  const cleanUrl = url.split("?")[0];
+  const matched = activeProject.value?.glbs.find((g) => g.url.split("?")[0] === cleanUrl);
+  const matchedCp = !matched
+    ? activeProject.value?.pipeline?.checkpoints?.find((c) => c.url && c.url.split("?")[0] === cleanUrl)
+    : undefined;
+  const cpStableStamp = matchedCp?.hash
+    ? parseInt(matchedCp.hash.slice(0, 8), 16) || 1
+    : matchedCp?.createdAt && Number.isFinite(Date.parse(matchedCp.createdAt))
+      ? Date.parse(matchedCp.createdAt)
+      : 0;
+  activeGlbMtime.value = matched?.mtimeMs || cpStableStamp || Date.now();
+  activeGlbUrl.value = buildWebGlbUrl(cleanUrl, activeGlbMtime.value);
   if (isMobileViewport.value) drawerOpen.value = false;
 }
 
 function onInspectStage(stageId: number) {
   const proj=activeProject.value;
   if(!proj)return;
+  beforeSubGlbState = null;
   previewStep.value=stageId;
-  if (!(stageId === 5 && hasActiveVerifyBoard.value)) {
-    const build=stageAsset(stageId,proj.glbs);
-    if(build) onManualGlbSelect(build.url);
-  }
+  const resolved = distinctStageAsset(stageId, proj.glbs, proj.pipeline?.checkpoints || []);
+  if(resolved.url && resolved.url !== activeGlbUrl.value?.split("?")[0]) onManualGlbSelect(resolved.url);
   if(stageId===0 || stageId===4 || stageId===5)userPinnedGlb.value=false;
   if(mode.value==="creation")return;
-  // Preserve the shortcuts in the compact timeline outside the Creation workspace.
-  if(stageId===4 && proj.blueprint?.joints?.length)stageRef.value?.openSheet("move");
-  if(isMobileViewport.value)return;
-  if(stageId===2) openTool("blueprint");
-  if(stageId===3) openTool(proj.diffs.length?"diffs":"verify");
-  if(stageId===5) openTool("verify");
+  // Clicking a stage from Model's compact creation rail opens the unified full-width Creation stage!
+  if(stageId > 0) {
+    openCreation();
+    const targetPct = stageToScrub(stageId);
+    const pose = poseForScrub(targetPct);
+    creationSession.stage = stageId;
+    creationSession.scrubPct = targetPct;
+    creationSession.blueprintUnpackPct = pose.blueprintUnpackPct;
+    creationSession.buildUpPct = pose.buildUpPct;
+    previewStep.value = stageId;
+  }
 }
 
 function applyCatalogSnapshot(data: CatalogResponse) {
@@ -1091,24 +1476,54 @@ async function fetchCatalog(
     return;
   }
 
-  // Hot-reload update while user is inside a project workbench
+  // Hot-reload update while user is inside a project workbench:
+  // NEVER silently hijack to a different project while inspecting/creating!
   if (activeRoute.value === "project") {
     const activeLive =
       (liveProjectIdHint && projects.value.find((p) => p.id === liveProjectIdHint)) ||
       projects.value.find((p) => p.pipeline?.active);
 
-    if (autoFollowLive.value && activeLive && activeLive.id !== activeProjectId.value) {
-      userPinnedGlb.value = false;
-      flashNotice(`Following live build: ${activeLive.displayName || humanizeLabel(activeLive.name)}`);
-      pushUrl(`/project/${encodeURIComponent(activeLive.id)}`, true);
-      await selectProject(activeLive.id, false);
-    } else if (activeProjectId.value && projects.value.some((p) => p.id === activeProjectId.value)) {
+    if (activeLive && activeLive.id !== activeProjectId.value) {
+      if (mode.value === "creation") {
+        creationSession.otherActiveRun = {
+          projectId: activeLive.id,
+          name: activeLive.displayName || humanizeLabel(activeLive.name),
+          stage: activeLive.pipeline?.currentStage || 1,
+          message: activeLive.pipeline?.message || "",
+          runId: activeLive.pipeline?.runId || null,
+        };
+      } else if (autoFollowLive.value) {
+        userPinnedGlb.value = false;
+        flashNotice(`Following live build: ${activeLive.displayName || humanizeLabel(activeLive.name)}`);
+        pushUrl(`/project/${encodeURIComponent(activeLive.id)}`, true);
+        await selectProject(activeLive.id, false);
+        return;
+      }
+    }
+    if (activeProjectId.value && projects.value.some((p) => p.id === activeProjectId.value)) {
+      const prevEvCount = activeProject.value?.pipeline?.events?.length || 0;
+      const prevStamp = `${activeProject.value?.updatedAtMs || 0}:${activeProject.value?.pipeline?.status || ""}:${prevEvCount}:${activeProject.value?.pipeline?.message || ""}`;
       await selectProject(activeProjectId.value, true);
+      const nextPipe = activeProject.value?.pipeline;
+      const nextStamp = `${activeProject.value?.updatedAtMs || 0}:${nextPipe?.status || ""}:${nextPipe?.events?.length || 0}:${nextPipe?.message || ""}`;
+      if (mode.value === "creation" && nextPipe?.active && nextStamp !== prevStamp) {
+        const added = Math.max(0, (nextPipe.events?.length || 0) - prevEvCount);
+        if (!creationSession.followLive) {
+          creationSession.pendingLiveUpdates += Math.max(added, 1);
+        } else {
+          if (nextPipe.currentStage && nextPipe.currentStage !== previewStep.value) {
+            chooseStage(nextPipe.currentStage);
+          }
+          if (nextPipe.activePartIds?.length) {
+            stageRef.value?.pulseActiveParts(nextPipe.activePartIds);
+          }
+        }
+      }
     }
   }
 }
 
-async function selectProject(id: string, isHotReload = false) {
+async function selectProject(id: string, isHotReload = false, forceFresh = false) {
   const seq = ++selectProjectSeq;
   if (projectFetchAbort) {
     projectFetchAbort.abort();
@@ -1116,6 +1531,7 @@ async function selectProject(id: string, isHotReload = false) {
   }
 
   const prevId = activeProjectId.value;
+  if (prevId !== id) beforeSubGlbState = null;
   const prevGlbBase = activeGlbUrl.value?.split("?")[0] || null;
   const prevHadBlueprint = Boolean(activeProject.value?.blueprint);
 
@@ -1124,7 +1540,7 @@ async function selectProject(id: string, isHotReload = false) {
     switchingProjectLabel.value = sum?.displayName || humanizeLabel(sum?.name || id);
   }
 
-  let manifest: ProjectManifest | null = !isHotReload ? manifestCache.get(id) || null : null;
+  let manifest: ProjectManifest | null = !isHotReload && !forceFresh ? manifestCache.get(id) || null : null;
   if (!manifest) {
     const ac = new AbortController();
     projectFetchAbort = ac;
@@ -1154,23 +1570,26 @@ async function selectProject(id: string, isHotReload = false) {
     if (stillExists) chosenGlb = stillExists;
   }
 
-  if (chosenGlb) {
-    const changedFile = chosenGlb.url !== prevGlbBase;
-    const changedMtime = (chosenGlb.mtimeMs || 0) !== activeGlbMtime.value;
-    if (changedFile || changedMtime || !isHotReload) {
-      if (isHotReload && changedFile) {
-        flashNotice(`Live upgrade → ${humanizeLabel(chosenGlb.label)}`);
-      } else if (isHotReload && changedMtime) {
-        flashNotice(`Updated ${humanizeLabel(chosenGlb.label)}`);
+  const pausedCreationReload = isHotReload && mode.value === "creation" && !creationSession.followLive;
+  if (!pausedCreationReload) {
+    if (chosenGlb) {
+      const changedFile = chosenGlb.url !== prevGlbBase;
+      const changedMtime = (chosenGlb.mtimeMs || 0) !== activeGlbMtime.value;
+      if (changedFile || changedMtime || !isHotReload) {
+        if (isHotReload && changedFile) {
+          flashNotice(`Live upgrade → ${humanizeLabel(chosenGlb.label)}`);
+        } else if (isHotReload && changedMtime) {
+          flashNotice(`Updated ${humanizeLabel(chosenGlb.label)}`);
+        }
+        activeGlbMtime.value = chosenGlb.mtimeMs || Date.now();
+        activeGlbUrl.value = buildWebGlbUrl(chosenGlb.url, activeGlbMtime.value);
       }
-      activeGlbMtime.value = chosenGlb.mtimeMs || Date.now();
-      activeGlbUrl.value = buildWebGlbUrl(chosenGlb.url, activeGlbMtime.value);
-    }
-  } else {
-    activeGlbUrl.value = null;
-    activeGlbMtime.value = 0;
-    if (isHotReload && !prevHadBlueprint && manifest.blueprint) {
-      flashNotice(`Blueprint solved (${manifest.blueprint.parts.length} parts) — 3D blockout ready`);
+    } else {
+      activeGlbUrl.value = null;
+      activeGlbMtime.value = 0;
+      if (isHotReload && !prevHadBlueprint && manifest.blueprint) {
+        flashNotice(`Blueprint solved (${manifest.blueprint.parts.length} parts) — 3D blockout ready`);
+      }
     }
   }
 
@@ -1183,7 +1602,13 @@ async function selectProject(id: string, isHotReload = false) {
     selectedPartId.value = null;
     hiddenParts.value = new Set();
     isolatedLabel.value = null;
+    creationSession.iterationDiff = null;
+    creationSession.iterationDiffForId = null;
+    creationSession.otherActiveRun = null;
     if (!isHotReload) scheduleIdleSiblingPrefetch();
+  }
+  if (mode.value === "creation" && id) {
+    void fetchIterationDiffFor(id);
   }
   if (!isHotReload && activeRoute.value === "project") {
     if (hasCreationLocation()) openCreation();
@@ -1482,9 +1907,20 @@ function closeSse() {
   sseConnected.value = false;
 }
 
+let lastSseEventId = 0;
+
 function connectSse() {
   if (eventSource) return;
-  eventSource = new EventSource("/api/events");
+  const params = new URLSearchParams();
+  if (activeRoute.value === "project" && activeProjectId.value) {
+    params.set("project", activeProjectId.value);
+    if (activeProject.value?.pipeline?.runId) {
+      params.set("run", activeProject.value.pipeline.runId);
+    }
+  }
+  if (lastSseEventId > 0) params.set("after", String(lastSseEventId));
+  const qs = params.toString();
+  eventSource = new EventSource(qs ? `/api/events?${qs}` : "/api/events");
   eventSource.onopen = () => {
     sseConnected.value = true;
   };
@@ -1494,11 +1930,44 @@ function connectSse() {
   eventSource.onmessage = (evt) => {
     try {
       const msg = JSON.parse(evt.data);
+      if (Number.isFinite(Number(msg.eventId))) {
+        lastSseEventId = Math.max(lastSseEventId, Number(msg.eventId));
+      }
       if (msg.type === "connected") {
         sseConnected.value = true;
+      } else if (msg.type === "resync") {
+        manifestCache.clear();
+        void fetchCatalog(true, null, true);
+      } else if (msg.type === "other_runs") {
+        const curRunId = activeProject.value?.pipeline?.runId || null;
+        const other = (msg.activeRuns || []).find(
+          (r: { projectId: string; runId?: string | null }) =>
+            r.projectId !== activeProjectId.value || (curRunId && r.runId && r.runId !== curRunId),
+        );
+        if (other && mode.value === "creation") {
+          creationSession.otherActiveRun = other;
+        }
       } else if (msg.type === "reload") {
         manifestCache.clear();
         lastReloadLabel.value = `Hot-reloaded (${msg.file || "update"}) @ ${new Date().toLocaleTimeString()}`;
+        const changedIds: string[] = Array.isArray(msg.changedProjectIds) ? msg.changedProjectIds : [];
+        const curRunId = activeProject.value?.pipeline?.runId || null;
+        const incomingRun =
+          activeProjectId.value && msg.projectRuns ? msg.projectRuns[activeProjectId.value] : null;
+        if (
+          activeRoute.value === "project" &&
+          activeProjectId.value &&
+          ((changedIds.length > 0 && !changedIds.includes(activeProjectId.value)) ||
+            (curRunId && incomingRun && incomingRun !== curRunId))
+        ) {
+          // Unrelated project or different run on same project — show concurrent notice without touching paused counts!
+          const other = (msg.activeRuns || []).find(
+            (r: { projectId: string; runId?: string | null }) =>
+              r.projectId !== activeProjectId.value || (curRunId && r.runId && r.runId !== curRunId),
+          );
+          if (other && mode.value === "creation") creationSession.otherActiveRun = other;
+          return;
+        }
         fetchCatalog(true, msg.liveProjectId || null);
       } else if (msg.type === "brain_updated") {
         inspectorRef.value?.refreshBrain();
@@ -1539,6 +2008,19 @@ function installWindowBridge() {
       stageRef.value?.toggleTimeline(v);
     },
     openCreation,
+    exitCreation,
+    setCreationStage: (stageId: number) => chooseStage(stageId),
+    setCreationScrub: (pct: number) => onCreationScrub(pct),
+    setCreationCompare: (m: import("./utils/creationSession").CreationCompareMode, split = 50) => {
+      creationSession.compareMode = m;
+      creationSession.splitPos = split;
+    },
+    focusCreationPart: (partId: string | null) => onCreationSelectPart(partId),
+    selectSubassembly: (subId: string | null) => onSelectSubassembly(subId),
+    openCreationDrawer: (tab: import("./utils/creationSession").CreationDrawerTab) => {
+      creationSession.drawerTab = tab;
+    },
+    getCreationSession: () => ({ ...creationSession }),
     showModel,
     startReplay: () => runCreationReplay(),
     stopReplay: () => stageRef.value?.stopReplay(),

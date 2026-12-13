@@ -13,10 +13,58 @@
       />
 
       <StageAxes ref="stageAxes" :units="units" @fit="frameVisibleParts"
-         v-show="meshCount && !showPre3DBoard && !compareConcept && !focusedDisplayId && !activeSheet && !replaying" />
+         :class="{ 'creation-axes': creationOpen }"
+         v-show="meshCount && !showStageBoard && !compareConcept && !focusedDisplayId && !activeSheet && !replaying" />
+
+      <!-- Inline Draggable Creation Split Curtain (60fps WebGL Clay<->PBR + Edge Diff / Concept / Render) -->
+      <div
+        v-if="creationOpen && creationCompareActive"
+        ref="splitCurtainEl"
+        class="creation-split-overlay"
+        :class="`mode-${creationSession?.compareMode}`"
+      >
+        <div
+          v-if="creationCompareImage"
+          class="split-image-layer"
+          :style="{ clipPath: `inset(0 ${100 - (creationSession?.splitPos ?? 50)}% 0 0)` }"
+        >
+          <img :src="creationCompareImage.url" :alt="creationCompareImage.label" />
+        </div>
+
+        <div class="split-badge left">{{ creationCompareLabels.left }}</div>
+        <div class="split-badge right">{{ creationCompareLabels.right }}</div>
+
+        <div
+          class="split-divider"
+          :style="{ left: (creationSession?.splitPos ?? 50) + '%' }"
+          role="slider"
+          tabindex="0"
+          :aria-label="tr('Drag comparison divider')"
+          aria-valuemin="5"
+          aria-valuemax="95"
+          :aria-valuenow="Math.round(creationSession?.splitPos ?? 50)"
+          @pointerdown.stop.prevent="onStartSplitDrag"
+          @keydown.left.prevent="nudgeSplit(-5)"
+          @keydown.right.prevent="nudgeSplit(5)"
+        >
+          <span class="split-knob">
+            <StudioIcon name="chevron-left" :size="12" />
+            <StudioIcon name="chevron-right" :size="12" />
+          </span>
+        </div>
+
+        <button
+          type="button"
+          class="split-close-btn"
+          :title="tr('Close comparison')"
+          @click="creationSession && (creationSession.compareMode = 'off')"
+        >
+          <StudioIcon name="x" :size="13" />
+        </button>
+      </div>
 
       <!-- Concept <-> 3D Split Compare Panel -->
-      <div v-if="compareConcept && conceptRefUrl && !showPre3DBoard" class="compare-split-overlay">
+      <div v-if="compareConcept && conceptRefUrl && !showStageBoard" class="compare-split-overlay">
         <div class="compare-concept-pane">
           <span class="pill cyan compare-concept-badge">
             <StudioIcon name="image" :size="11" /> {{ tr('Reference') }}
@@ -26,7 +74,7 @@
         <div />
       </div>
 
-      <!-- Pre-3D or Time-Machine Stage 1-2 Reference & Trace Board -->
+      <!-- Pre-3D or Time-Machine Stage 1 Reference & Trace Board -->
       <div v-if="showPre3DBoard" class="pre3d-board">
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
           <div>
@@ -35,7 +83,7 @@
               <span>{{ inspectingStageId ? tr('Concept & Trace') : tr('Reference images and plans') }}</span>
             </div>
             <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">
-              {{tr('Reference images')}} · {{liveMediaItems.length}}
+              {{tr('Reference images')}} · {{conceptMediaItems.length}}
             </div>
           </div>
           <button v-if="inspectingStageId && (glbUrl || blueprint)" class="btn primary" @click="exitStageInspect">
@@ -43,8 +91,14 @@
           </button>
         </div>
 
-        <div v-if="liveMediaItems.length > 0" class="pre3d-grid">
-          <div v-for="img in liveMediaItems" :key="img.url" class="pre3d-card">
+        <div v-if="conceptMediaItems.length > 0" class="pre3d-grid">
+          <div
+            v-for="(img, idx) in conceptMediaItems"
+            :key="img.url"
+            class="pre3d-card"
+            style="cursor: pointer;"
+            @click="openBoardMedia(conceptMediaItems, idx)"
+          >
             <img :src="img.url" :alt="img.key" loading="lazy" decoding="async" />
             <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
               <span style="font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
@@ -69,33 +123,31 @@
         </div>
       </div>
 
-      <figure v-if="inspectingStageId === 4 && comparison?.overlayUrl" class="creation-comparison">
-        <img :src="comparison.overlayUrl" :alt="comparison.label" />
-        <figcaption>{{ comparison.label }}<template v-if="comparison.report?.silhouette_iou != null"> · IoU {{ numberLabel(comparison.report.silhouette_iou, 3) }}</template></figcaption>
-      </figure>
+      <!-- Stage 5 & Stage 3 opaque takeovers retired in Creation v2 (replaced by live 3D + inline Split Curtain) -->
 
-      <!-- Always present on builds, including finished and historic projects. -->
+      <!-- Always present on Model view, including finished and historic projects. -->
       <div v-if="pipeline && !creationOpen" class="creation-rail" :class="{busy:pipeline.active}">
         <button ref="timelineTrigger" class="rail-info" :title="tr('Build history')" :aria-expanded="timelineOpen" @click="cameraMenuOpen=false;timelineOpen=!timelineOpen">
           <span><StudioIcon :name="pipeline.active?'activity':'clock'" :size="15"/>
            <b>{{ inspectingStageId||pipeline.active ? tr(activeStageObj?.label||'Stage') : tr('Creation') }}</b>
-           <small>{{ inspectingStageId||(pipeline.active?pipeline.currentStage:completedStagesCount) }}/{{pipeline.stages.length}}</small>
-           <strong :title="tr(inspectingStageId||pipeline.active?'Stage time':'Total elapsed')">{{liveElapsedDisplay}}</strong>
+           <small>{{ railStepDisplay }}/{{pipeline.stages.length}}</small>
+           <strong v-if="liveElapsedDisplay && liveElapsedDisplay !== '—'" :title="tr(inspectingStageId||pipeline.active?'Stage time':'Total elapsed')">{{liveElapsedDisplay}}</strong>
            <StudioIcon :name="timelineOpen?'chevron-down':'chevron-right'" :size="14"/>
           </span>
-          <span class="micro-stages" aria-hidden="true"><i v-for="s in pipeline.stages" :key="s.id" :class="[s.state,{chosen:inspectingStageId===s.id}]" :title="tr(s.label)+' · '+stageDurationText(s)"/></span>
+          <span class="micro-stages" aria-hidden="true"><i v-for="s in pipeline.stages" :key="s.id" :class="[s.state,{chosen:inspectingStageId===s.id}]" :title="tr(s.label)+(stageDurationText(s) && stageDurationText(s)!=='—' ? ' · '+stageDurationText(s) : '')"/></span>
         </button>
         <button class="rail-replay" :disabled="!replaying && !liveMediaItems.length && !blueprint && !glbUrl && !comparison" :title="tr(replaying?'Stop':'Replay')" @click="emit('play-creation')"><StudioIcon :name="replaying?'pause':'film'" :size="18"/><span>{{tr(replaying?'Stop':'Replay')}}</span></button>
         <span v-if="pipeline.active && pipeline.message" class="rail-detail" :title="pipeline.message">{{pipeline.message}} · {{lastUpdatedAgo}}</span>
       </div>
 
-      <!-- Expanded 7-Stage Creation Timeline Popover (Auto-scrolls active step into view!) -->
+      <!-- Expanded Creation Timeline Popover -->
       <div v-if="timelineOpen && pipeline" ref="timelinePopoverEl" class="timeline-popover" role="region" :aria-label="tr('Build history')">
         <div class="timeline-popover-head">
           <div>
             <button class="text-action" @click="emit('show-creation')"><StudioIcon name="film" :size="16"/>{{tr('Creation')}} <StudioIcon name="arrow-right" :size="15"/></button>
             <div style="font-size: 11px; color: var(--text-muted);">
-              <template v-if="totalElapsedDisplay">{{ tr('Total elapsed') }} {{ totalElapsedDisplay }}</template>
+              <template v-if="totalElapsedDisplay && totalElapsedDisplay !== '—'">{{ tr('Total elapsed') }} {{ totalElapsedDisplay }}</template>
+              <template v-if="(pipeline.sessions || 1) > 1"> · {{ pipeline.sessions }} {{ tr('sessions') }}</template>
               <template v-if="subParts?.length"> · {{ subParts.filter((s) => s.hasGlb).length }}/{{ subParts.length }} {{ tr('Subassemblies') }}</template>
             </div>
           </div>
@@ -111,7 +163,7 @@
 
         <div style="display: flex; flex-direction: column; gap: 4px;">
           <button
-            v-for="s in pipeline.stages"
+            v-for="(s, idx) in pipeline.stages"
             :key="s.id"
             :data-stage-id="s.id"
             class="timeline-stage-row"
@@ -126,8 +178,8 @@
             </div>
             <div style="flex: 1; min-width: 0;">
               <div style="font-size: 12px; font-weight: 600; display: flex; justify-content: space-between; gap: 6px;">
-                <span>{{ s.id }}. {{ tr(s.label) }}</span>
-                <span v-if="stageDurationText(s)" style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">
+                <span>{{ idx + 1 }}. {{ tr(s.label) }}</span>
+                <span v-if="stageDurationText(s) && stageDurationText(s) !== '—'" style="font-family: var(--font-mono); font-size: 11px; color: var(--cyan);">
                   {{ stageDurationText(s) }}
                 </span>
               </div>
@@ -151,7 +203,7 @@
       </div>
 
       <!-- Compact Top-Right Corner Camera, Touch Hotspots & Backdrop Controls -->
-      <div v-if="!showPre3DBoard" class="corner-camera-wrap">
+      <div v-if="!showStageBoard" class="corner-camera-wrap" :class="{ 'creation-camera-wrap': creationOpen }">
         <button
           class="glass-fab"
           ref="cameraTrigger"
@@ -284,7 +336,7 @@
       </button>
       <!-- Direct 3D Tactile Affordance Pill (Hover or Drag on any interactive part!) -->
       <div
-        v-if="!measuring && activeAffordance && !replaying && !timelineOpen && !showPre3DBoard"
+        v-if="!measuring && activeAffordance && !replaying && !timelineOpen && !showStageBoard"
         class="interact-affordance-pill"
         :class="{ dragging: isDraggingJoint }"
       >
@@ -296,7 +348,7 @@
 
       <!-- On-Canvas Part & Sub-Assembly Isolation Bar (Always visible when a part is selected or isolated!) -->
       <div
-        v-if="((selectedPartInfo && !showModel) || hiddenParts.size > 0) && !replaying && !timelineOpen && !showPre3DBoard && !focusedDisplayId"
+        v-if="!creationOpen && ((selectedPartInfo && !showModel) || hiddenParts.size > 0) && !replaying && !timelineOpen && !showStageBoard && !focusedDisplayId"
         class="part-inspect-bar"
         :class="{ isolated: Boolean(isolatedLabel), 'below-affordance': Boolean(activeAffordance) }"
         @click.stop
@@ -383,7 +435,7 @@
       </div>
 
       <!-- Pulsing 3D Touch Discovery Hotspots (Tap any dot to actuate that part directly!) -->
-      <template v-if="showHotspots && !showPre3DBoard && !pinMode && !measuring">
+      <template v-if="showHotspots && !showStageBoard && !pinMode && !measuring">
         <button
           v-for="hs in projectedHotspots"
           :key="hs.jointId"
@@ -398,7 +450,7 @@
       </template>
 
       <!-- Numbered Interactive 3D Callout Badges (Shown ONLY when user enables Pins — zero mystery pink dots!) -->
-      <template v-if="showPins && !showPre3DBoard">
+      <template v-if="showPins && !showStageBoard">
         <button
           v-for="c in projectedCallouts"
           :key="c.id"
@@ -433,9 +485,9 @@
         </div>
       </div>
 
-      <!-- Contextual Director PiP Card (Desktop corner proof card — tap to jump to Diffs/Renders!) -->
+      <!-- Contextual Director PiP Card (Model view only — Creation top bar owns live status) -->
       <div
-        v-if="pipeline?.active && directorPip && !pipDismissed && !showPre3DBoard && !compareConcept && !activeSheet && !focusedDisplayId"
+        v-if="!creationOpen && pipeline?.active && directorPip && !pipDismissed && !showStageBoard && !compareConcept && !activeSheet && !focusedDisplayId"
         class="director-pip"
         @click="$emit('open-tab', directorPip.targetTab)"
       >
@@ -473,7 +525,7 @@
       </div>
 
       <!-- Non-Blocking Instant Model Loading Progress Pill -->
-      <div v-if="loading || props.switchingLabel" class="stage-loading-pill" role="status" aria-live="polite">
+      <div v-if="(loading || props.switchingLabel) && !showStageBoard" class="stage-loading-pill" role="status" aria-live="polite">
         <div class="stage-loading-row">
           <span class="stage-loading-dot" />
           <span class="stage-loading-text">
@@ -497,7 +549,7 @@
       </div>
 
       <!-- Digital Screens v2.5 Pro Hardware Bar (Shown when Screen Focus is active!) -->
-      <div v-if="focusedDisplayId && mountedDisplayList.length > 0 && !showPre3DBoard" class="floating-bottom-dock" style="bottom: calc(70px + env(safe-area-inset-bottom, 0px));">
+      <div v-if="focusedDisplayId && mountedDisplayList.length > 0 && !showStageBoard" class="floating-bottom-dock" style="bottom: calc(70px + env(safe-area-inset-bottom, 0px));">
         <div class="floating-sheet" style="padding: 9px 12px; gap: 7px;" @click.stop>
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;">
             <div style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
@@ -656,7 +708,7 @@
 
       <!-- Domain-Agnostic Live Sim Telemetry Pill (Shown during Touch On for live state visibility) -->
       <div
-        v-if="showHotspots && !focusedDisplayId && !activeSheet && !showPre3DBoard && liveSimTelemetry.length > 0"
+        v-if="showHotspots && !focusedDisplayId && !activeSheet && !showStageBoard && liveSimTelemetry.length > 0"
         class="floating-bottom-dock"
         style="bottom: calc(68px + env(safe-area-inset-bottom, 0px)); pointer-events: none;"
       >
@@ -676,9 +728,9 @@
         </div>
       </div>
 
-      <!-- ONE SLEEK FLOATING BOTTOM ACTION CAPSULE (Starts COLLAPSED -> ~82% Pure Full-Bleed 3D!) -->
+      <!-- ONE SLEEK FLOATING BOTTOM ACTION CAPSULE (Hidden in Creation where Director's Filmstrip owns bottom edge) -->
       <div
-        v-if="!showPre3DBoard"
+        v-if="!showStageBoard && !creationOpen"
         class="floating-bottom-dock"
         :class="{ 'is-explode-active': activeSheet === 'explode' }"
       >
@@ -1057,7 +1109,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import ChoiceDropdown from "./ChoiceDropdown.vue";
 import {useDismiss} from "../utils/dropdown";
 import StudioIcon from "./StudioIcon.vue";
-import {clock,elapsed,duration,usableStage,stageAsset} from "../utils/creation";
+import {clock,elapsed,duration,usableStage,stageAsset,buildRecordedReplaySteps} from "../utils/creation";
 import { formatTimeAgo, humanizeLabel } from "../utils/format";
 import { findParentModuleForPart, resolveSoloKeepIds } from "../utils/partGrouping";
 import { tactileAudio } from "@bluedraft/simulation/tactileAudio.ts";
@@ -1075,6 +1127,7 @@ import {
   type StagePostHandle,
   type StudioLightRig,
   type StudioLightingMode,
+  upgradeFurMaterial,
 } from "@bluedraft/viewer/stageLighting.ts";
 import { evalSimBool, MechatronicsSim, type IndicatorEvalState } from "@bluedraft/simulation/simEngine.ts";
 import type { FirmwareInstance } from "../utils/firmwareHost";
@@ -1122,6 +1175,21 @@ import type {BrainPage,ProjectManifest} from "../types";
 import {relevantNotes,reviewCount,belowTarget,excerpt} from "../utils/review";
 import {toggleNote,selectedNote} from "../utils/brief";
 import {numberLabel} from "../i18n";
+import {
+  evaluateCheckpointLoadState,
+  poseForScrub,
+  stageToScrub,
+  type CreationSessionState,
+  type GlbMountTracker,
+} from "../utils/creationSession";
+import {
+  buildTraceRigGroup,
+  computeTopologicalBuildRanks,
+  createAlphaCutoutClayMaterial,
+  createClayOverrideMaterial,
+  createNormalOverrideMaterial,
+  disposeThreeGroup,
+} from "../utils/creationStageFx";
 const props = defineProps<{
   showModel:boolean;
   project:ProjectManifest|null;
@@ -1144,6 +1212,7 @@ const props = defineProps<{
   switchingLabel?: string;
   compareConcept?: boolean;
   creationOpen?: boolean;
+  creationSession?: CreationSessionState | null;
   stageVisible?: boolean;
   hasSvg?: boolean;
   hiddenParts: Set<string>;
@@ -1158,13 +1227,15 @@ const emit = defineEmits<{
   (e: "hide-part", partId: string): void;
   (e: "show-all-parts"): void;
   (e: "inspect-stage", stageId: number): void;
-  (e: "replay-status",playing:boolean,stage:number):void;
+  (e: "replay-status",playing:boolean,stage:number,checkpointUrl?:string|null):void;
+  (e: "replay-error", message: string): void;
   (e: "show-creation"):void;
   (e: "play-creation"):void;
   (e: "show-model"): void;
   (e: "open-parts"): void;
   (e: "open-tab", tab: InspectorTab): void;
   (e: "open-blueprint"): void;
+  (e: "open-lightbox", payload: { items: Array<{ url: string; title: string; subtitle?: string }>; index: number }): void;
   (
     e: "create-pin",
     payload: {
@@ -1187,6 +1258,7 @@ const loadStatusText = ref("");
 const isBlockoutMode = ref(false);
 const forceBlockout = ref(false);
 const inspectingStageId = ref<number | null>(null);
+const showGeoDiff = ref(false);
 const timelineOpen = ref(false);
 function revealDisplay() {
   if (!props.stageVisible || props.suspended) emit("show-model");
@@ -1407,6 +1479,19 @@ const completedStagesCount = computed(
   () => (props.pipeline?.stages || []).filter((s) => s.state === "done").length
 );
 
+const railStepDisplay = computed(() => {
+  const stages = props.pipeline?.stages || [];
+  if (inspectingStageId.value) {
+    const idx = stages.findIndex((s) => s.id === inspectingStageId.value);
+    return idx >= 0 ? idx + 1 : completedStagesCount.value;
+  }
+  if (props.pipeline?.active) {
+    const idx = stages.findIndex((s) => s.id === props.pipeline?.currentStage);
+    return idx >= 0 ? idx + 1 : 1;
+  }
+  return completedStagesCount.value;
+});
+
 const totalElapsedDisplay = computed(() => {
   const p=props.pipeline;
   return p?clock(elapsed(p,nowMs.value),p.estimated??!p.events.length):"";
@@ -1538,11 +1623,101 @@ const conceptRefUrl = computed(() => {
 const comparison = computed(() =>
   props.diffs?.find(d => d.overlayUrl && /front/i.test(d.label)) || props.diffs?.find(d => d.overlayUrl)
 );
+const conceptMediaItems = computed(() => {
+  const out: Array<{ url: string; key: string; tag: string }> = [];
+  for (const r of props.refs || []) out.push({ url: r.url, key: r.key, tag: "REF" });
+  for (const t of props.traces || []) out.push({ url: t.url, key: t.key, tag: "TRACE" });
+  if (!out.length) {
+    for (const d of props.decals || []) out.push({ url: d.url, key: d.key, tag: "DECAL" });
+  }
+  return out;
+});
+const verifyMediaItems = computed(() => {
+  const out: Array<{ url: string; key: string; tag: string }> = [];
+  for (const rd of props.renders || []) out.push({ url: rd.url, key: rd.key, tag: "RENDER" });
+  for (const d of props.diffs || []) {
+    if (d.overlayUrl) out.push({ url: d.overlayUrl, key: `diff_${d.label}`, tag: "DIFF" });
+  }
+  return out;
+});
+const showVerifyBoard = computed(() => false);
 const showPre3DBoard = computed(() => {
-  if (inspectingStageId.value === 1) return true;
-  if (inspectingStageId.value === 4 && comparison.value) return false;
+  // Never replace the 3D stage with a white card wall once any blueprint or 3D GLB exists!
   return !props.glbUrl && !props.blueprint;
 });
+const showStageBoard = computed(() => showPre3DBoard.value);
+
+const splitCurtainEl = ref<HTMLDivElement | null>(null);
+const creationCompareImage = computed<{ url: string; label: string; view?: string } | null>(() => {
+  const sess = props.creationSession;
+  if (!sess || sess.compareMode === "off" || sess.compareMode === "clay_pbr") return null;
+  if (sess.compareMode === "edge_diff") {
+    const list = (props.diffs || []).filter((d) => Boolean(d.overlayUrl));
+    const d = list[sess.activeDiffIndex] || list[0];
+    if (!d?.overlayUrl) return null;
+    const iou = d.report?.silhouette_iou != null ? ` · IoU ${d.report.silhouette_iou.toFixed(3)}` : "";
+    return { url: d.overlayUrl, label: `Edge Diff ${d.label}${iou}`, view: d.id };
+  }
+  if (sess.compareMode === "concept_split") {
+    const list = [...(props.refs || []), ...(props.traces || [])];
+    const r = list[sess.activeRefIndex] || list[0];
+    return r ? { url: r.url, label: humanizeLabel(r.key) } : null;
+  }
+  if (sess.compareMode === "render_split") {
+    const list = (props.renders || []).filter((r) => r.kind !== "debug");
+    const r = list[sess.activeRenderIndex] || list[0] || props.renders?.[0];
+    return r ? { url: r.url, label: humanizeLabel(r.key) } : null;
+  }
+  return null;
+});
+const creationCompareActive = computed(() => {
+  if (!props.creationOpen || !props.creationSession) return false;
+  if (props.creationSession.compareMode === "off") return false;
+  if (props.creationSession.compareMode === "clay_pbr") return !isBlockoutMode.value && managedMeshes.length > 0;
+  return Boolean(creationCompareImage.value);
+});
+const creationCompareLabels = computed(() => {
+  const mode = props.creationSession?.compareMode;
+  if (mode === "clay_pbr") return { left: tr("Clay Sculpt"), right: tr("Final PBR") };
+  if (mode === "edge_diff") return { left: creationCompareImage.value?.label || tr("Edge Diff"), right: tr("3D Geometry") };
+  if (mode === "concept_split") return { left: creationCompareImage.value?.label || tr("Reference"), right: tr("Live 3D") };
+  if (mode === "render_split") return { left: creationCompareImage.value?.label || tr("Studio Render"), right: tr("Live WebGL") };
+  return { left: "", right: "" };
+});
+
+function onStartSplitDrag(e: PointerEvent) {
+  if (!props.creationSession || !splitCurtainEl.value) return;
+  const el = splitCurtainEl.value;
+  const update = (clientX: number) => {
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !props.creationSession) return;
+    const pct = Math.max(5, Math.min(95, ((clientX - rect.left) / rect.width) * 100));
+    props.creationSession.splitPos = Math.round(pct * 10) / 10;
+    requestRender(4);
+  };
+  update(e.clientX);
+  const onMove = (ev: PointerEvent) => update(ev.clientX);
+  const onUp = () => {
+    window.removeEventListener("pointermove", onMove);
+    window.removeEventListener("pointerup", onUp);
+    window.removeEventListener("pointercancel", onUp);
+  };
+  window.addEventListener("pointermove", onMove);
+  window.addEventListener("pointerup", onUp);
+  window.addEventListener("pointercancel", onUp);
+}
+
+function nudgeSplit(delta: number) {
+  if (!props.creationSession) return;
+  props.creationSession.splitPos = Math.max(5, Math.min(95, props.creationSession.splitPos + delta));
+  requestRender(4);
+}
+function openBoardMedia(list: Array<{ url: string; key: string; tag: string }>, index: number) {
+  emit("open-lightbox", {
+    items: list.map((x) => ({ url: x.url, title: humanizeLabel(x.key), subtitle: x.tag })),
+    index,
+  });
+}
 
 const liveMediaItems = computed(() => {
   const out: Array<{ url: string; key: string; tag: string }> = [];
@@ -1594,7 +1769,7 @@ function toStageThumb(url: string | null, w = 360): string | null {
 
 const directorPip = computed<{ title: string; subtitle: string; imgUrl: string | null; targetTab: InspectorTab } | null>(() => {
   const stage = props.pipeline?.currentStage || 0;
-  if (stage === 4 && props.diffs?.length) {
+  if (stage === 3 && props.diffs?.length) {
     const first = props.diffs[0];
     const summary = props.diffs
       .slice(0, 3)
@@ -1607,7 +1782,7 @@ const directorPip = computed<{ title: string; subtitle: string; imgUrl: string |
       targetTab: "diffs",
     };
   }
-  if (stage === 5 && props.decals?.length) {
+  if (stage === 4 && props.decals?.length) {
     return {
       title: "2D Vector Decals",
       subtitle: `${props.decals.length} crisp artwork sheet(s)`,
@@ -1711,10 +1886,12 @@ function stageIcon(key: string, state: string): string {
       return "focus";
     case "blueprint":
       return "blueprint";
+    case "geometry":
     case "sculpt":
       return "cube";
     case "diff_geo":
       return "compare";
+    case "look_motion":
     case "bake":
       return "palette";
     case "animate":
@@ -1774,15 +1951,59 @@ function clearPreview(){
   stopReplay();
   timelineOpen.value=false;
   inspectingStageId.value=null;
+  showGeoDiff.value=false;
   forceBlockout.value=false;
 }
-function previewStage(id:number) {
-  clearPreview();
-  cameraMenuOpen.value=false;
-  activeSheet.value=null;
-  inspectingStageId.value=id||null;
-  forceBlockout.value=id===2;
-  emit("inspect-stage",id);
+function previewStage(id: number, opts?: { preserveScrub?: boolean }) {
+  stopReplay(false);
+  timelineOpen.value = false;
+  cameraMenuOpen.value = false;
+  activeSheet.value = null;
+  inspectingStageId.value = id || null;
+  const wasBlockout = forceBlockout.value;
+  forceBlockout.value = id === 2 && Boolean(props.blueprint?.parts?.length);
+  if (wasBlockout && !forceBlockout.value) {
+    // Leaving Stage 2 Blueprint cleanly collapses blueprint unpack so Stage 3/4/5 stay assembled!
+    cancelExplodeTween();
+    explodePct.value = 0;
+    if (props.creationSession) props.creationSession.blueprintUnpackPct = 0;
+  }
+  if (props.creationSession && id >= 1 && id <= 5) {
+    props.creationSession.stage = id;
+    if (!opts?.preserveScrub) {
+      const targetPct = stageToScrub(id);
+      const pose = poseForScrub(targetPct);
+      props.creationSession.scrubPct = targetPct;
+      props.creationSession.blueprintUnpackPct = pose.blueprintUnpackPct;
+      props.creationSession.buildUpPct = pose.buildUpPct;
+    }
+    if (id === 3) {
+      props.creationSession.materialPass = "clay";
+      if (props.creationSession.compareMode === "concept_split" || props.creationSession.compareMode === "render_split") {
+        props.creationSession.compareMode = "off";
+      }
+    } else if (id === 4 || id === 5) {
+      if (props.creationSession.materialPass === "clay" || props.creationSession.materialPass === "wireframe") {
+        props.creationSession.materialPass = "final";
+      }
+      if (props.creationSession.compareMode === "edge_diff") {
+        props.creationSession.compareMode = "off";
+      }
+    } else if (id === 2) {
+      props.creationSession.compareMode = "off";
+    } else if (id === 1) {
+      props.creationSession.materialPass = "final";
+      if (props.creationSession.compareMode === "clay_pbr" || props.creationSession.compareMode === "edge_diff") {
+        props.creationSession.compareMode = "off";
+      }
+    }
+  }
+  emit("inspect-stage", id);
+  nextTick(() => {
+    syncTraceRig();
+    applyMaterialState();
+    requestRender(4);
+  });
 }
 function onSelectTimelineStage(id:number) {
   previewStage(inspectingStageId.value===id?0:id);
@@ -1795,70 +2016,396 @@ function selectCallout(c: CalloutItem) {
 }
 
 /**
- * 1-Tap "Creation Replay" Story Mode:
- * Walk the available evidence in stage order, then inspect the final assembly.
+ * Full scene state snapshot for 100% pose, camera, section, explode & sim restoration
+ * across Creation sessions and Guided Tour / Recorded Replay runs.
  */
-type BeforeTour={axis:SectionAxis;pos:number;scope:typeof sectionScope.value;spread:number;demo:boolean};
-let beforeTour:BeforeTour|null=null;
-function startReplay(){
-  clearPreview();
-  cancelExplodeTween();
-  beforeTour={axis:sectionAxis.value,pos:sectionPos.value,scope:sectionScope.value,spread:explodePct.value,demo:playingDemo.value};
-  activeSheet.value=null;
-  cameraMenuOpen.value=false;
-  playingDemo.value=false;
-  sectionAxis.value="off";
-  explodePct.value=0;
-  replaying.value=true;
-  // The tour is a short visualization. Timers in the rail are real build durations.
-  const tour:{label:string;stage:number;apply?:()=>void;ms?:number}[]=[];
-  const files=props.project?.glbs||[];
-  if(liveMediaItems.value.length)tour.push({stage:1,label:"Concept & Trace"});
-  if(props.blueprint?.parts?.length)tour.push({stage:2,label:"Blueprint"});
-  if(stageAsset(3,files))tour.push({stage:3,label:"Sculpt"});
-  if(comparison.value)tour.push({stage:4,label:"Diff/Geo"});
-  if(stageAsset(5,files))tour.push({stage:5,label:"PBR Bake"});
-  if(props.blueprint?.joints.length)tour.push({stage:6,label:"Animate",ms:3500,apply:()=>{
-    explodePct.value=0; applyKinematics();playingDemo.value=true;
-  }});
-  if(props.glbUrl || props.blueprint){
-    tour.push({stage:7,label:"Full assembly",apply:()=>{
-      playingDemo.value=false;
-      setCameraPreset("hero");
-    }});
-    tour.push({stage:7,label:"Section",apply:()=>{
-      sectionAxis.value="x";sectionPos.value=0;sectionScope.value="shells";applyMaterialState();
-    }});
-    tour.push({stage:7,label:"Explode",apply:()=>{
-      sectionAxis.value="off";explodePct.value=85;applyMaterialState();applyKinematics();
-    }});
-  }
-  function run(index:number) {
-    const item=tour[index];
-    if(!item){stopReplay();return}
-    inspectingStageId.value=item.stage;
-    forceBlockout.value=item.stage===2;
-    replayCaption.value=(index+1)+"/"+tour.length+" · "+tr(item.label);
-    emit("replay-status",true,item.stage);
-    item.apply?.();
-    replayTimers.push(setTimeout(()=>run(index+1),item.ms??2200));
-  }
-  run(0);
+interface StagePoseSnapshot {
+  camPos: [number, number, number] | null;
+  camTarget: [number, number, number] | null;
+  joints: Record<string, number>;
+  simVars: Record<string, SimValue> | null;
+  axis: SectionAxis;
+  pos: number;
+  scope: SectionScope;
+  spread: number;
+  demo: boolean;
+  backdrop: "midnight" | "studio" | "paper" | "blueprint";
 }
-function stopReplay(){
-  for(const timer of replayTimers)clearTimeout(timer);
-  replayTimers=[];
-  if(!replaying.value)return;
-  replaying.value=false;
-  replayCaption.value="";
-  inspectingStageId.value=null;
-  forceBlockout.value=false;
-  if(beforeTour){
-    sectionAxis.value=beforeTour.axis;sectionPos.value=beforeTour.pos;sectionScope.value=beforeTour.scope;
-    explodePct.value=beforeTour.spread;playingDemo.value=beforeTour.demo;
-    beforeTour=null;
+let beforeCreationSnap: StagePoseSnapshot | null = null;
+let beforeTour: StagePoseSnapshot | null = null;
+let playbackToken = 0;
+
+function rebindAndRedrawDisplays() {
+  if (!simEngine) {
+    if (props.blueprint?.sim && !isBlockoutMode.value && managedMeshes.length > 0) {
+      setupMechatronicsSim();
+    }
+    return;
   }
-  emit("replay-status",false,0);
+  const env = simEngine.buildEnv(jointValues);
+  const runtime = buildDisplayRuntimeContext();
+  for (const d of mountedDisplays) {
+    d.mesh.visible = !densityHeatmap.value;
+    renderLiveDisplay(d, env, simEngine.clockSec, true, runtime);
+    d.texture.needsUpdate = true;
+    d.material.needsUpdate = true;
+  }
+  stepMechatronicsSim(0, true);
+  mirrorDisplay();
+  requestRender(6);
+}
+
+async function waitUntilModelReady(wantNonBlockout = true, timeoutMs = 5000): Promise<boolean> {
+  const start = performance.now();
+  while (performance.now() - start < timeoutMs) {
+    if (!loading.value && (!wantNonBlockout || !isBlockoutMode.value)) {
+      await nextPaintFrame();
+      await nextPaintFrame();
+      return true;
+    }
+    await new Promise((r) => setTimeout(r, 35));
+  }
+  return false;
+}
+
+function takePoseSnapshot(): StagePoseSnapshot {
+  return {
+    camPos: camera ? [camera.position.x, camera.position.y, camera.position.z] : null,
+    camTarget: controls ? [controls.target.x, controls.target.y, controls.target.z] : null,
+    joints: { ...jointValues },
+    simVars: simEngine ? { ...simEngine.vars } : null,
+    axis: sectionAxis.value,
+    pos: sectionPos.value,
+    scope: sectionScope.value,
+    spread: explodePct.value,
+    demo: playingDemo.value,
+    backdrop: backdrop.value,
+  };
+}
+
+function applyPoseSnapshot(snap: StagePoseSnapshot | null) {
+  if (!snap) return;
+  cancelExplodeTween();
+  sectionAxis.value = snap.axis;
+  sectionPos.value = snap.pos;
+  sectionScope.value = snap.scope;
+  explodePct.value = snap.spread;
+  playingDemo.value = snap.demo;
+  if (backdrop.value !== snap.backdrop) setBackdrop(snap.backdrop);
+  for (const [k, v] of Object.entries(snap.joints)) {
+    jointValues[k] = v;
+  }
+  for (const mj of managedJoints) {
+    if (!mj.def.driven_by) propagateDrivenJoints(mj.def.id);
+  }
+  if (simEngine && snap.simVars) {
+    for (const [k, v] of Object.entries(snap.simVars)) {
+      simEngine.vars[k] = v;
+    }
+  }
+  applyKinematics();
+  rebindAndRedrawDisplays();
+  if (camera && controls && snap.camPos && snap.camTarget) {
+    camera.position.set(snap.camPos[0], snap.camPos[1], snap.camPos[2]);
+    controls.target.set(snap.camTarget[0], snap.camTarget[1], snap.camTarget[2]);
+    controls.update();
+    syncStudioLighting();
+  }
+  applyMaterialState();
+  requestRender(8);
+}
+
+function captureCreationSnapshot() {
+  beforeCreationSnap = takePoseSnapshot();
+}
+
+function restoreCreationSnapshot() {
+  stopReplay(false);
+  forceBlockout.value = false;
+  inspectingStageId.value = null;
+  if (beforeCreationSnap) {
+    const snap = beforeCreationSnap;
+    beforeCreationSnap = null;
+    applyPoseSnapshot(snap);
+  } else {
+    rebindAndRedrawDisplays();
+  }
+}
+
+async function waitForStageRendered(
+  token: number,
+  timeoutMs = 4500,
+  expectedUrl?: string | null,
+  minSeq = 0,
+): Promise<{ ok: boolean; reason?: string }> {
+  const start = performance.now();
+  let finalStatus: "waiting" | "mounted" | "failed" = "waiting";
+  let failReason: string | undefined;
+  while (performance.now() - start < timeoutMs) {
+    if (token !== playbackToken) return { ok: false };
+    glbMountTracker.loading = loading.value;
+    const verdict = evaluateCheckpointLoadState(glbMountTracker, expectedUrl, minSeq);
+    if (verdict.status === "failed") {
+      return { ok: false, reason: verdict.reason || "Checkpoint failed to load" };
+    }
+    if (verdict.status === "mounted") {
+      finalStatus = "mounted";
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 40));
+  }
+  if (finalStatus !== "mounted" || token !== playbackToken) {
+    return { ok: false, reason: failReason || "Timed out waiting for checkpoint to mount" };
+  }
+  await nextPaintFrame();
+  if (token !== playbackToken) return { ok: false };
+  await nextPaintFrame();
+  return token === playbackToken ? { ok: true } : { ok: false };
+}
+
+async function sleepCancelable(token: number, ms: number): Promise<boolean> {
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const speed = props.creationSession?.playbackSpeed || 1;
+  const eff = Math.max(350, (reduced ? ms * 0.55 : ms) / speed);
+  const start = performance.now();
+  while (performance.now() - start < eff) {
+    if (token !== playbackToken) return false;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return token === playbackToken;
+}
+
+/**
+ * Readiness-aware Recorded Replay vs. Guided Tour:
+ * - Recorded Replay (when checkpoints or multi-event build history exist): steps through real
+ *   chronological checkpoints / recorded milestone transitions with their authentic labels.
+ * - Guided Tour (sparse/saved-only builds): walks the 5 saved chapters with a live WebGL Clay<->PBR sweep.
+ * Both prefetch adjacent assets, wait for rendered frames, pause on user interaction, and restore
+ * the exact entry GLB, live displays, joint pose, and camera on stop or completion.
+ */
+async function startReplay() {
+  stopReplay(false);
+  cancelExplodeTween();
+  beforeTour = takePoseSnapshot();
+  activeSheet.value = null;
+  cameraMenuOpen.value = false;
+  playingDemo.value = false;
+  sectionAxis.value = "off";
+  explodePct.value = 0;
+  replaying.value = true;
+  const token = ++playbackToken;
+  const sess = props.creationSession;
+  const isRecordedReplay = Boolean(props.pipeline?.hasCheckpoints || props.pipeline?.hasRecordedHistory);
+  if (sess) {
+    sess.playbackMode = isRecordedReplay ? "replay" : "tour";
+    sess.followLive = false;
+  }
+
+  // Prefetch distinct stage & checkpoint GLBs ahead of playback so transitions are sub-15ms
+  const files = props.project?.glbs || [];
+  const cpUrls = (props.pipeline?.checkpoints || [])
+    .filter((c) => c.url && c.relPath.endsWith(".glb"))
+    .map((c) => c.url!);
+  const prefetchUrls = [
+    ...cpUrls,
+    ...[3, 4].map((sid) => stageAsset(sid, files)?.url).filter((u): u is string => Boolean(u)),
+  ];
+  if (prefetchUrls.length) void prefetchGlbUrls(prefetchUrls);
+
+  const stages = (props.pipeline?.stages || []).filter(usableStage);
+  const beats: Array<{ stage: number; label: string; ms: number; checkpointUrl?: string | null; run?: () => Promise<void> | void }> = [];
+
+  const recordedSteps = buildRecordedReplaySteps(props.pipeline);
+  if (recordedSteps.length > 0) {
+    // True Recorded Replay over immutable chronological checkpoints (preserving A -> B -> A)
+    // or chronological event transitions (preserving retries)!
+    for (const step of recordedSteps) {
+      beats.push({
+        stage: step.stage,
+        label: step.label,
+        ms: step.ms,
+        checkpointUrl: step.checkpointUrl || null,
+        run: step.checkpointUrl
+          ? () => {
+              if (sess) {
+                sess.compareMode = "off";
+                sess.materialPass = step.stage === 3 ? "clay" : "final";
+              }
+            }
+          : async () => {
+              if (sess) {
+                sess.blueprintUnpackPct = step.stage === 2 ? 30 : 0;
+                sess.materialPass = step.stage === 3 ? "clay" : "final";
+                sess.compareMode = step.stage === 4 ? "clay_pbr" : "off";
+                if (step.stage === 4) {
+                  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+                  sess.splitPos = reduced ? 50 : 84;
+                  if (!reduced) {
+                    for (let k = 0; k <= 24; k++) {
+                      if (token !== playbackToken) return;
+                      sess.splitPos = Math.round((84 - (68 * k) / 24) * 10) / 10;
+                      requestRender(2);
+                      await new Promise((r) => setTimeout(r, Math.max(18, 1000 / (24 * (sess.playbackSpeed || 1)))));
+                    }
+                  }
+                }
+              }
+            },
+      });
+    }
+  }
+
+  // Fallback / Guided Tour over saved chapters (no destructive cartridge ejection left dirty!)
+  if (beats.length === 0) {
+    if (stages.some((s) => s.id === 1)) {
+      beats.push({
+        stage: 1,
+        label: "Concept & Trace",
+        ms: 2100,
+        run: () => {
+          if (sess) {
+            sess.compareMode = (props.refs?.length || 0) > 0 ? "concept_split" : "off";
+            sess.splitPos = 42;
+            sess.showRegisteredTrace = true;
+          }
+        },
+      });
+    }
+    if (stages.some((s) => s.id === 2) && props.blueprint?.parts?.length) {
+      beats.push({
+        stage: 2,
+        label: "Blueprint",
+        ms: 2200,
+        run: () => {
+          if (sess) {
+            sess.compareMode = "off";
+            sess.blueprintUnpackPct = 35;
+          }
+        },
+      });
+    }
+    if (stages.some((s) => s.id === 3) && (props.glbUrl || files.length)) {
+      beats.push({
+        stage: 3,
+        label: "Geometry",
+        ms: 2300,
+        run: () => {
+          if (sess) {
+            sess.blueprintUnpackPct = 0;
+            sess.materialPass = "clay";
+            sess.buildUpPct = 100;
+            sess.compareMode = "off";
+          }
+        },
+      });
+    }
+    if (stages.some((s) => s.id === 4) && (props.glbUrl || files.length)) {
+      beats.push({
+        stage: 4,
+        label: "Look & Motion",
+        ms: 2800,
+        run: async () => {
+          if (sess) {
+            sess.materialPass = "final";
+            sess.compareMode = "clay_pbr";
+            sess.splitPos = 86;
+          }
+          requestRender(4);
+          const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+          if (sess && !reduced) {
+            const steps = 28;
+            const stepMs = Math.max(18, 1200 / (steps * (sess.playbackSpeed || 1)));
+            for (let i = 0; i <= steps; i++) {
+              if (token !== playbackToken) return;
+              sess.splitPos = Math.round((86 - (72 * i) / steps) * 10) / 10;
+              requestRender(2);
+              await new Promise((r) => setTimeout(r, stepMs));
+            }
+          }
+        },
+      });
+    }
+    if (stages.some((s) => s.id === 5)) {
+      beats.push({
+        stage: 5,
+        label: "Proof",
+        ms: 2000,
+        run: () => {
+          if (sess) {
+            sess.compareMode = "off";
+            sess.materialPass = "final";
+          }
+        },
+      });
+    }
+  }
+
+  for (let i = 0; i < beats.length; i++) {
+    if (token !== playbackToken) return;
+    const beat = beats[i];
+    inspectingStageId.value = beat.stage;
+    forceBlockout.value = beat.stage === 2 && Boolean(props.blueprint?.parts?.length);
+    if (beat.stage !== 2) {
+      explodePct.value = 0;
+      if (sess) sess.blueprintUnpackPct = 0;
+    }
+    if (sess) {
+      sess.stage = beat.stage;
+      sess.scrubPct = stageToScrub(beat.stage);
+    }
+    const expectedBase = beat.checkpointUrl ? beat.checkpointUrl.split("?")[0] : null;
+    const needsNewMount = Boolean(expectedBase && glbMountTracker.mountedUrlBase !== expectedBase);
+    const minSeq = needsNewMount ? glbLoadSeq + 1 : glbMountTracker.mountedSeq;
+    replayCaption.value = `${i + 1}/${beats.length} · ${tr(beat.label)}`;
+    emit("replay-status", true, beat.stage, beat.checkpointUrl || null);
+    await nextTick();
+    const waitRes = await waitForStageRendered(token, 4500, beat.checkpointUrl || null, minSeq);
+    if (!waitRes.ok) {
+      if (token === playbackToken) {
+        // Failed 404/parse error or timed-out checkpoint — abort immediately, restore entry state & inform user!
+        await stopReplay(true);
+        emit("replay-error", `Replay stopped on ${beat.label}: ${waitRes.reason || "checkpoint could not be loaded"}`);
+      }
+      return;
+    }
+    if (beat.run) await beat.run();
+    if (!(await sleepCancelable(token, beat.ms))) return;
+  }
+
+  if (token === playbackToken) {
+    await stopReplay(true);
+  }
+}
+
+async function stopReplay(restore = true) {
+  playbackToken++;
+  for (const timer of replayTimers) clearTimeout(timer);
+  replayTimers = [];
+  if (props.creationSession) {
+    props.creationSession.playbackMode = "idle";
+  }
+  if (!replaying.value) return;
+  replaying.value = false;
+  replayCaption.value = "";
+  const targetStage = props.creationOpen ? props.creationSession?.stage || 5 : 0;
+  const snap = beforeTour;
+  beforeTour = null;
+  if (restore) {
+    inspectingStageId.value = props.creationOpen ? targetStage : null;
+    forceBlockout.value = Boolean(props.creationOpen && targetStage === 2);
+    if (props.creationSession) {
+      props.creationSession.compareMode = "off";
+      props.creationSession.blueprintUnpackPct = 0;
+      props.creationSession.materialPass = targetStage === 3 ? "clay" : "final";
+    }
+  }
+  // Notify parent first so parent restores the entry GLB before we rebind displays & pose!
+  emit("replay-status", false, targetStage);
+  if (restore && snap) {
+    await nextTick();
+    await waitUntilModelReady(targetStage !== 2, 4500);
+    applyPoseSnapshot(snap);
+  }
 }
 
 // Auto-center active stage inside Timeline popover when opened during a live/inspected stage
@@ -1887,6 +2434,13 @@ let lastFrameTime = performance.now();
 let demoClock = 0;
 
 let modelContainer: THREE.Group | null = null;
+let traceRigGroup: THREE.Group | null = null;
+let sharedClayMat: THREE.MeshStandardMaterial | null = null;
+let sharedNormalMat: THREE.MeshNormalMaterial | null = null;
+const clayCutoutCache = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>();
+let buildRanks: number[] = [];
+let livePulseUntilMs = 0;
+let livePulsePartIds = new Set<string>();
 let comGroup: THREE.Group | null = null;
 let interactGizmoGroup: THREE.Group | null = null;
 let explodeLeaderGroup: THREE.Group | null = null;
@@ -3440,12 +3994,66 @@ interface CachedParsedModel {
   liveAudioEngine: LiveAudioTapeEngine | null;
   firmwareHosts: Map<string, FirmwareInstance>;
   simContinuousTick: boolean;
+  gltfMixer: THREE.AnimationMixer | null;
+  gltfAnimations: THREE.AnimationClip[];
+  gltfActions: THREE.AnimationAction[];
+  gltfAnimPlaying: boolean;
 }
 const parsedModelCache = new Map<string, CachedParsedModel>();
 const MAX_PARSED_CACHE = 4;
 let activeCachedModelKey: string | null = null;
+let gltfMixer: THREE.AnimationMixer | null = null;
+let gltfAnimations: THREE.AnimationClip[] = [];
+let gltfActions: THREE.AnimationAction[] = [];
+let gltfAnimPlaying = false;
+
+function setupEmbeddedAnimations(root: THREE.Object3D, clips: THREE.AnimationClip[]) {
+  gltfMixer = null;
+  gltfAnimations = [];
+  gltfActions = [];
+  gltfAnimPlaying = false;
+  if (!clips || clips.length === 0) return;
+
+  const mixer = new THREE.AnimationMixer(root);
+  const grouped = new Map<string, THREE.AnimationClip[]>();
+  for (const clip of clips) {
+    const prefix = clip.name.includes("__") ? clip.name.split("__")[0] : "";
+    const list = grouped.get(prefix) || [];
+    list.push(clip);
+    grouped.set(prefix, list);
+  }
+  const hasBlueprintJoints = (props.blueprint?.joints?.length || 0) > 0;
+  const actions: THREE.AnimationAction[] = [];
+  for (const list of grouped.values()) {
+    const ambient = list.find((c) => /idle|breath|rest|sunbeam|loop|sway|wind/i.test(c.name));
+    // Never auto-play mechanical seq_*/joint_* clips on top of interactive blueprint joints & live displays!
+    const preferred = hasBlueprintJoints ? ambient : (ambient || list[0]);
+    if (!preferred) continue;
+    const action = mixer.clipAction(preferred);
+    action.reset();
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.play();
+    actions.push(action);
+  }
+  if (actions.length > 0) mixer.update(0);
+  gltfMixer = mixer;
+  gltfAnimations = clips;
+  gltfActions = actions;
+  const reduced =
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+  gltfAnimPlaying = actions.length > 0 && !reduced;
+}
 
 function disposeCachedEntry(entry: CachedParsedModel) {
+  if (entry.gltfMixer) {
+    entry.gltfMixer.stopAllAction();
+    entry.gltfMixer.uncacheRoot(entry.root);
+    entry.gltfMixer = null;
+    entry.gltfAnimations = [];
+    entry.gltfActions = [];
+    entry.gltfAnimPlaying = false;
+  }
   for (const d of entry.mountedDisplays) disposeMountedDisplay(d);
   entry.mountedDisplays = [];
   for (const fw of entry.firmwareHosts.values()) fw.dispose();
@@ -3510,6 +4118,10 @@ function disposeModel(preserveIfCached = true) {
     keepEntry.liveAudioEngine = liveAudioEngine;
     keepEntry.firmwareHosts = firmwareHosts;
     keepEntry.simContinuousTick = simContinuousTick;
+    keepEntry.gltfMixer = gltfMixer;
+    keepEntry.gltfAnimations = gltfAnimations;
+    keepEntry.gltfActions = gltfActions;
+    keepEntry.gltfAnimPlaying = gltfAnimPlaying;
 
     mountedDisplays = [];
     mountedDisplayList.value = [];
@@ -3518,6 +4130,10 @@ function disposeModel(preserveIfCached = true) {
     liveAudioEngine = null;
     firmwareHosts = new Map();
     simContinuousTick = false;
+    gltfMixer = null;
+    gltfAnimations = [];
+    gltfActions = [];
+    gltfAnimPlaying = false;
     focusedDisplayId.value = null;
     webcamActive.value = false;
     micActive.value = false;
@@ -3540,6 +4156,16 @@ function disposeModel(preserveIfCached = true) {
   mountedDisplays = [];
   simContinuousTick = false;
   simEngine = null;
+  if (gltfMixer) {
+    gltfMixer.stopAllAction();
+    if (modelContainer) {
+      for (const ch of modelContainer.children) gltfMixer.uncacheRoot(ch);
+    }
+    gltfMixer = null;
+  }
+  gltfAnimations = [];
+  gltfActions = [];
+  gltfAnimPlaying = false;
   disposeScreenSubsystems();
 
   activeCachedModelKey = null;
@@ -3910,6 +4536,11 @@ function finalizeLoadedRoot(root: THREE.Object3D, preserveCamera: boolean, previ
   if (!previewOnly) {
     setupMechatronicsSim();
     rebuildComGizmo();
+    buildRanks = computeTopologicalBuildRanks(
+      managedMeshes.map((m) => ({ partId: m.partId, role: m.role, meshName: m.mesh.name || "" })),
+      props.blueprint,
+    );
+    syncTraceRig();
     applyMaterialState();
     applyKinematics();
   }
@@ -3918,13 +4549,111 @@ function finalizeLoadedRoot(root: THREE.Object3D, preserveCamera: boolean, previ
     setCameraPreset("hero");
     hasFramedOnce = true;
   }
+  if (!previewOnly && props.creationOpen) {
+    setTimeout(() => captureStageThumbnails(), 120);
+  }
   requestRender(6);
+}
+
+function syncTraceRig() {
+  if (!scene) return;
+  if (traceRigGroup) {
+    scene.remove(traceRigGroup);
+    disposeThreeGroup(traceRigGroup);
+    traceRigGroup = null;
+  }
+  const sess = props.creationSession;
+  if (!props.creationOpen || !sess) return;
+  const focusedPart = sess.focusedPartId
+    ? (props.blueprint?.parts || []).find((p) => p.id.toLowerCase() === sess.focusedPartId?.toLowerCase()) || null
+    : null;
+  const traces = sess.stage === 1 && sess.showRegisteredTrace ? props.project?.traceData || [] : [];
+  if (!traces.length && !focusedPart) return;
+  traceRigGroup = buildTraceRigGroup(traces, modelBox, bpToWorld, focusedPart);
+  scene.add(traceRigGroup);
+  requestRender(3);
+}
+
+function captureStageThumbnails() {
+  const sess = props.creationSession;
+  if (!renderer || !scene || !camera || !sess || !props.projectId || isBlockoutMode.value || !managedMeshes.length) return;
+  const keyPrefix = `${props.projectId}:`;
+  if (sess.stageThumbs[`${keyPrefix}4`] && sess.stageThumbs[`${keyPrefix}3`]) return;
+
+  const snapCanvas = document.createElement("canvas");
+  snapCanvas.width = 184;
+  snapCanvas.height = 128;
+  const ctx = snapCanvas.getContext("2d");
+  if (!ctx) return;
+
+  const capture = () => {
+    ctx.clearRect(0, 0, snapCanvas.width, snapCanvas.height);
+    ctx.drawImage(renderer!.domElement, 0, 0, snapCanvas.width, snapCanvas.height);
+    return snapCanvas.toDataURL("image/jpeg", 0.78);
+  };
+
+  // Capture same-camera Final PBR thumbnail (Stages 4 & 5)
+  const prevOverride = scene.overrideMaterial;
+  try {
+    scene.overrideMaterial = null;
+    renderer.render(scene, camera);
+    const pbrUrl = capture();
+    sess.stageThumbs[`${keyPrefix}4`] = pbrUrl;
+    if (!sess.stageThumbs[`${keyPrefix}5`]) sess.stageThumbs[`${keyPrefix}5`] = pbrUrl;
+
+    // Capture same-camera Clay Sculpt thumbnail (Stage 3)
+    if (!sharedClayMat) sharedClayMat = createClayOverrideMaterial(props.theme);
+    scene.overrideMaterial = sharedClayMat;
+    renderer.render(scene, camera);
+    sess.stageThumbs[`${keyPrefix}3`] = capture();
+  } catch {
+    // non-fatal on headless/preserveDrawingBuffer edge cases
+  } finally {
+    scene.overrideMaterial = prevOverride;
+    requestRender(2);
+  }
+}
+
+function pulseActiveParts(partIds: string[]) {
+  livePulsePartIds = new Set((partIds || []).map((p) => p.toLowerCase()));
+  livePulseUntilMs = performance.now() + 1600;
+  applyMaterialState();
+  requestRender(10);
+}
+
+function sectionThroughPart(partId: string) {
+  const bp = (props.blueprint?.parts || []).find((p) => p.id.toLowerCase() === partId.toLowerCase());
+  if (!bp || modelBox.isEmpty()) return;
+  if (sectionAxis.value === "x") {
+    sectionAxis.value = "off";
+  } else {
+    sectionAxis.value = "x";
+    sectionScope.value = "shells";
+    const worldX = bp.pos[0] * bpToWorld;
+    const minX = modelBox.min.x;
+    const maxX = modelBox.max.x;
+    const t = maxX > minX ? (worldX - minX) / (maxX - minX) : 0.5;
+    sectionPos.value = Math.round(Math.max(-95, Math.min(95, t * 200 - 100)));
+  }
+  applyMaterialState();
+  requestRender(6);
+}
+
+function actuateJointById(jointId: string) {
+  const mj = managedJoints.find((j) => j.def.id === jointId);
+  if (!mj) {
+    togglePlayDemo();
+    return;
+  }
+  tapJointById(jointId);
+  requestRender(8);
 }
 
 function buildBlueprintBlockout(bp: SolvedBlueprint, preserveCamera: boolean, previewOnly = false) {
   if (!scene || !modelContainer) return;
   disposeModel(previewOnly);
-  if (!previewOnly) {
+  // Keep GPU-warm GLB cache intact during Creation stage scrubbing so Stage 2 <-> 3 <-> 4 swaps are instant!
+  if (!previewOnly && !props.creationOpen && !forceBlockout.value) {
     for (const entry of parsedModelCache.values()) {
       disposeCachedEntry(entry);
     }
@@ -3945,6 +4674,14 @@ const sharedGltfLoader = new GLTFLoader();
 const glbBufferCache = new Map<string, ArrayBuffer>();
 const MAX_GLB_CACHE = 8;
 let glbLoadSeq = 0;
+const glbMountTracker: GlbMountTracker = {
+  loading: false,
+  mountedUrlBase: null,
+  mountedSeq: 0,
+  failedUrlBase: null,
+  failedSeq: 0,
+  failedReason: null,
+};
 let glbFetchAbort: AbortController | null = null;
 let prefetchAbort: AbortController | null = null;
 
@@ -4082,7 +4819,14 @@ async function syncStageContent() {
     spinInertia.clear();
     runningTriggers.clear();
     prevDriverPressed.clear();
-    if (interactGizmoGroup) clearGizmoGroup(interactGizmoGroup);
+    if (traceRigGroup) {
+    scene?.remove(traceRigGroup);
+    disposeThreeGroup(traceRigGroup);
+    traceRigGroup = null;
+  }
+  sharedClayMat?.dispose();
+  sharedNormalMat?.dispose();
+  if (interactGizmoGroup) clearGizmoGroup(interactGizmoGroup);
     inspectingStageId.value = null;
     forceBlockout.value = false;
     activeCallout.value = null;
@@ -4113,6 +4857,12 @@ async function loadGlb(url: string, preserveCamera: boolean) {
   if (!scene || !modelContainer) return;
   abortBackgroundPrefetch();
   const seq = ++glbLoadSeq;
+  const reqBase = url.split("?")[0];
+  glbMountTracker.loading = true;
+  if (glbMountTracker.failedUrlBase === reqBase) {
+    glbMountTracker.failedUrlBase = null;
+    glbMountTracker.failedReason = null;
+  }
   if (glbFetchAbort) {
     glbFetchAbort.abort();
     glbFetchAbort = null;
@@ -4139,6 +4889,10 @@ async function loadGlb(url: string, preserveCamera: boolean) {
       if (!mj.def.driven_by) propagateDrivenJoints(mj.def.id);
     }
     modelContainer.add(warmHit.root);
+    gltfMixer = warmHit.gltfMixer;
+    gltfAnimations = warmHit.gltfAnimations;
+    gltfActions = warmHit.gltfActions;
+    gltfAnimPlaying = warmHit.gltfAnimPlaying;
     meshCount.value = managedMeshes.length;
     triCount.value = Math.round(warmHit.totalTris);
 
@@ -4182,8 +4936,14 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     }
 
     rebuildComGizmo();
+    buildRanks = computeTopologicalBuildRanks(
+      managedMeshes.map((m) => ({ partId: m.partId, role: m.role, meshName: m.mesh.name || "" })),
+      props.blueprint,
+    );
+    syncTraceRig();
     applyMaterialState();
     applyKinematics();
+    rebindAndRedrawDisplays();
     if (!preserveCamera || !hasFramedOnce) {
       setCameraPreset("hero");
       hasFramedOnce = true;
@@ -4191,6 +4951,12 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     loading.value = false;
     loadProgressPct.value = null;
     loadStatusText.value = "";
+    glbMountTracker.loading = false;
+    glbMountTracker.mountedUrlBase = reqBase;
+    glbMountTracker.mountedSeq = seq;
+    glbMountTracker.failedUrlBase = null;
+    glbMountTracker.failedReason = null;
+    if (props.creationOpen) setTimeout(() => captureStageThumbnails(), 100);
     requestRender(4);
     return;
   }
@@ -4200,11 +4966,20 @@ async function loadGlb(url: string, preserveCamera: boolean) {
   loadProgressPct.value = isCached ? 90 : 0;
   loadStatusText.value = isCached ? "Switching 3D…" : "Streaming 3D…";
 
-  // Instant <15ms 3D CAD blockout silhouette while uncached PBR GLB streams over mobile/Tailscale!
-  // Skip for organic/botanical projects whose blueprint parts are coarse canopy bounding boxes.
+  // Double-buffer in Creation & hot-reloads: NEVER flash a grey blockout over a live 3D object while streaming!
   let showedPreviewBlockout = false;
-  const isOrganicCat = (props.blueprint?.category || "").toLowerCase() === "botanical";
-  if (!isCached && !preserveCamera && !isOrganicCat && props.blueprint && props.blueprint.parts.length > 0) {
+  const isOrganicCat = ["botanical", "creature", "character", "living"].includes(
+    (props.blueprint?.category || "").toLowerCase()
+  );
+  if (
+    !isCached &&
+    !preserveCamera &&
+    !props.creationOpen &&
+    managedMeshes.length === 0 &&
+    !isOrganicCat &&
+    props.blueprint &&
+    props.blueprint.parts.length > 0
+  ) {
     buildBlueprintBlockout(props.blueprint, false, true);
     showedPreviewBlockout = true;
   }
@@ -4257,6 +5032,9 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     const maxAniso = renderer ? Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1) : 1;
     const configuredTextures = new Set<THREE.Texture>();
     for (const mesh of allMeshes) {
+      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
+        mesh.frustumCulled = false;
+      }
       const geom = mesh.geometry;
       if (geom.index) totalTris += geom.index.count / 3;
       else if (geom.attributes.position) totalTris += geom.attributes.position.count / 3;
@@ -4296,6 +5074,7 @@ async function loadGlb(url: string, preserveCamera: boolean) {
 
     meshCount.value = managedMeshes.length;
     triCount.value = Math.round(totalTris);
+    setupEmbeddedAnimations(root, gltf.animations || []);
     // Always re-frame to the real GLB bounds (never stay locked to a coarse blockout preview box!)
     finalizeLoadedRoot(root, preserveCamera);
 
@@ -4320,9 +5099,17 @@ async function loadGlb(url: string, preserveCamera: boolean) {
       liveAudioEngine,
       firmwareHosts,
       simContinuousTick,
+      gltfMixer,
+      gltfAnimations,
+      gltfActions,
+      gltfAnimPlaying,
     };
     parsedModelCache.set(parsedKey, cacheEntry);
     activeCachedModelKey = parsedKey;
+    glbMountTracker.mountedUrlBase = reqBase;
+    glbMountTracker.mountedSeq = seq;
+    glbMountTracker.failedUrlBase = null;
+    glbMountTracker.failedReason = null;
     while (parsedModelCache.size > MAX_PARSED_CACHE) {
       const oldestKey = parsedModelCache.keys().next().value;
       if (!oldestKey || oldestKey === activeCachedModelKey) break;
@@ -4332,11 +5119,17 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     }
   } catch (err) {
     if ((err as Error)?.name === "AbortError") return;
+    if (seq === glbLoadSeq) {
+      glbMountTracker.failedUrlBase = reqBase;
+      glbMountTracker.failedSeq = seq;
+      glbMountTracker.failedReason = err instanceof Error ? err.message : String(err || "GLB load failed");
+    }
     console.error("[Stage3D] Failed to load GLB:", err);
   } finally {
     if (glbFetchAbort === ac) glbFetchAbort = null;
     if (seq === glbLoadSeq) {
       loading.value = false;
+      glbMountTracker.loading = false;
       loadProgressPct.value = null;
       loadStatusText.value = "";
     }
@@ -4480,6 +5273,9 @@ function applyKinematics() {
   const ex = explodePct.value / 100;
   const useLayered = explodeMode.value === "layered";
   for (const mm of managedMeshes) {
+    if ((mm.mesh as THREE.SkinnedMesh).isSkinnedMesh && ex < 1e-4) {
+      continue;
+    }
     const baseWorldVec = useLayered
       ? mm.layeredExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld)
       : mm.rawExplodeWorld || mm.explodeVec.clone().multiplyScalar(bpToWorld);
@@ -4666,13 +5462,42 @@ function applyMaterialState() {
     ? [...densities].sort((a, b) => a - b)[Math.floor(densities.length / 2)]
     : 6.5;
 
-  for (const mm of managedMeshes) {
-    const isHidden = props.hiddenParts.has(mm.partId) || props.hiddenParts.has(mm.mesh.name);
+  const sess = props.creationOpen ? props.creationSession : null;
+  const creationPass = sess && sess.compareMode !== "clay_pbr" ? sess.materialPass : "final";
+  const focusedPartLow = sess?.focusedPartId ? sess.focusedPartId.toLowerCase() : "";
+  const activeSubObj =
+    sess?.activeSubAssemblyId && props.subParts
+      ? props.subParts.find((s) => s.id === sess.activeSubAssemblyId) || null
+      : null;
+  const activeSubPartSet = activeSubObj?.partIds?.length
+    ? new Set(activeSubObj.partIds.map((id) => id.toLowerCase()))
+    : null;
+  const buildUpCutoff = sess && sess.stage === 3 && sess.buildUpPct < 99.5 ? sess.buildUpPct / 100 : 1.01;
+  const pulseActive = performance.now() < livePulseUntilMs && livePulsePartIds.size > 0;
+  const isCreationBlueprintBlockout = Boolean(props.creationOpen && isBlockoutMode.value);
+
+  for (let mIdx = 0; mIdx < managedMeshes.length; mIdx++) {
+    const mm = managedMeshes[mIdx];
+    const partLow = mm.partId.toLowerCase();
+    const meshLow = (mm.mesh.name || "").toLowerCase();
+    const isFocusedLineagePart =
+      Boolean(focusedPartLow) && (partLow === focusedPartLow || meshLow === focusedPartLow);
+    const isHiddenByBuildUp =
+      buildUpCutoff <= 1 && !isFocusedLineagePart && (buildRanks[mIdx] ?? 0) > buildUpCutoff;
+    const isHidden = props.hiddenParts.has(mm.partId) || props.hiddenParts.has(mm.mesh.name) || isHiddenByBuildUp;
     mm.mesh.visible = !isHidden;
 
     const shellLike = isShellLike(mm.role, mm.partId);
     const shouldClip = activeClip && (sectionScope.value === "all" || shellLike);
-    const isSelected = props.selectedPartId === mm.partId;
+    const isSelected = props.selectedPartId === mm.partId || isFocusedLineagePart;
+    const isGhostedByLineage = Boolean(focusedPartLow) && !isFocusedLineagePart;
+    const isGhostedBySub =
+      !focusedPartLow &&
+      Boolean(activeSubPartSet) &&
+      !activeSubPartSet!.has(partLow) &&
+      !activeSubPartSet!.has(meshLow);
+    const isGhosted = isGhostedByLineage || isGhostedBySub;
+    const isPulsed = pulseActive && (livePulsePartIds.has(partLow) || livePulsePartIds.has(meshLow));
     const activeInteractId = draggingJointId.value || hoveredJointId.value;
     const isInteractHighlighted = Boolean(
       activeInteractId &&
@@ -4685,16 +5510,19 @@ function applyMaterialState() {
     );
     const isRecLed = /rec_led|record_led/i.test(mm.partId) || /rec_led|record_led/i.test(mm.mesh.name);
 
-    const isBlueprint = backdrop.value === "blueprint";
+    const isBlueprint = backdrop.value === "blueprint" || isCreationBlueprintBlockout;
     const simInd =
-      simIndicatorMap.get(mm.partId.toLowerCase()) ||
-      simIndicatorMap.get(mm.mesh.name.toLowerCase());
+      simIndicatorMap.get(partLow) ||
+      simIndicatorMap.get(meshLow);
     const simVar =
-      simVariantMap.get(mm.partId.toLowerCase()) ||
-      simVariantMap.get(mm.mesh.name.toLowerCase());
+      simVariantMap.get(partLow) ||
+      simVariantMap.get(meshLow);
     const needsOverride =
       isBlueprint ||
       wireframe.value ||
+      creationPass !== "final" ||
+      isGhosted ||
+      isPulsed ||
       shouldClip ||
       (xrayShell.value && shellLike) ||
       (densityHeatmap.value && mm.texelDensity !== null) ||
@@ -4704,14 +5532,15 @@ function applyMaterialState() {
       isInteractHighlighted ||
       isSelected;
 
-    // Toggle crisp hard-edge CAD technical outline segments for Blueprint Mode (zero triangle wireframe clutter!)
-    if (isBlueprint) {
+    // Toggle crisp hard-edge CAD technical outline segments for Blueprint & Clay modes
+    const wantCadEdges = isBlueprint || creationPass === "clay";
+    if (wantCadEdges) {
       if (!mm.blueprintEdges && mm.mesh.geometry) {
-        const edgeGeo = new THREE.EdgesGeometry(mm.mesh.geometry, 22);
+        const edgeGeo = new THREE.EdgesGeometry(mm.mesh.geometry, 24);
         const edgeMat = new THREE.LineBasicMaterial({
-          color: shellLike ? 0xc8ebff : 0x67d4ff,
+          color: isBlueprint ? (shellLike ? 0xc8ebff : 0x67d4ff) : 0x64748b,
           transparent: true,
-          opacity: shellLike ? 0.78 : 0.62,
+          opacity: isBlueprint ? (shellLike ? 0.78 : 0.62) : 0.24,
           depthWrite: false,
         });
         const segs = new THREE.LineSegments(edgeGeo, edgeMat);
@@ -4722,21 +5551,77 @@ function applyMaterialState() {
         mm.blueprintEdges = segs;
       }
       if (mm.blueprintEdges) {
-        mm.blueprintEdges.visible = !isHidden;
+        mm.blueprintEdges.visible = !isHidden && !isGhosted;
         const em = mm.blueprintEdges.material as THREE.LineBasicMaterial;
+        em.color.setHex(isBlueprint ? (shellLike ? 0xc8ebff : 0x67d4ff) : 0x64748b);
+        em.opacity = isBlueprint ? (shellLike ? 0.78 : 0.62) : 0.24;
         em.clippingPlanes = shouldClip ? [clipPlane] : [];
       }
     } else if (mm.blueprintEdges) {
       mm.blueprintEdges.visible = false;
     }
 
+    // Normals pass uses a lightweight shared MeshNormalMaterial cleanly; Clay pass on alpha-cutout foliage preserves leaf silhouettes
+    const isCutoutMesh =
+      creationPass === "clay" &&
+      !isGhosted &&
+      mm.originalMaterials.some((m) => {
+        const sm = m as THREE.MeshStandardMaterial;
+        return Boolean(sm && (sm.alphaMap || sm.alphaTest > 0 || (sm.transparent && sm.map)));
+      });
+    if (isCutoutMesh) {
+      const nextMats = mm.originalMaterials.map((origRaw) => {
+        const orig = origRaw as THREE.MeshStandardMaterial;
+        if (orig && (orig.alphaMap || orig.alphaTest > 0 || (orig.transparent && orig.map))) {
+          let cm = clayCutoutCache.get(orig);
+          if (!cm) {
+            cm = createAlphaCutoutClayMaterial(orig, props.theme);
+            clayCutoutCache.set(orig, cm);
+          }
+          cm.clippingPlanes = shouldClip ? [clipPlane] : [];
+          return cm;
+        }
+        if (!sharedClayMat) sharedClayMat = createClayOverrideMaterial(props.theme);
+        return sharedClayMat;
+      });
+      mm.mesh.material = nextMats.length > 1 ? nextMats : nextMats[0];
+      mm.hasCustomClone = true;
+      continue;
+    } else if (creationPass === "normals" && !isGhosted) {
+      if (!sharedNormalMat) sharedNormalMat = createNormalOverrideMaterial();
+      sharedNormalMat.clippingPlanes = shouldClip ? [clipPlane] : [];
+      sharedNormalMat.side = shouldClip ? THREE.DoubleSide : THREE.FrontSide;
+      mm.mesh.material = sharedNormalMat;
+      mm.hasCustomClone = true;
+      continue;
+    } else if (
+      (sharedNormalMat && mm.mesh.material === sharedNormalMat) ||
+      (sharedClayMat && mm.mesh.material === sharedClayMat) ||
+      (Array.isArray(mm.mesh.material)
+        ? mm.mesh.material.some((m) => m === sharedClayMat || m === sharedNormalMat || Array.from(mm.originalMaterials).some((o) => clayCutoutCache.get(o) === m))
+        : mm.originalMaterials.some((o) => clayCutoutCache.get(o) === mm.mesh.material))
+    ) {
+      mm.mesh.material =
+        mm.clonedMaterials.length > 0
+          ? mm.clonedMaterials.length > 1
+            ? mm.clonedMaterials
+            : mm.clonedMaterials[0]
+          : mm.originalMaterials.length > 1
+            ? mm.originalMaterials
+            : mm.originalMaterials[0];
+    }
+
     // Fast path: untouched mesh shares its original GLB material with ZERO shader recompile!
     if (!needsOverride && !mm.hasCustomClone) continue;
 
-    if (needsOverride && !mm.hasCustomClone) {
-      const freshClones = mm.originalMaterials.map((m) => m.clone());
+    if (needsOverride && (!mm.hasCustomClone || mm.clonedMaterials.length === 0)) {
+      const freshClones = mm.originalMaterials.map((m) => {
+        const cloned = m.clone();
+        upgradeFurMaterial(cloned, mm.mesh);
+        return cloned;
+      });
       mm.clonedMaterials = freshClones;
-      mm.mesh.material = Array.isArray(mm.mesh.material) ? freshClones : freshClones[0];
+      mm.mesh.material = mm.originalMaterials.length > 1 ? freshClones : freshClones[0];
       mm.hasCustomClone = true;
     }
 
@@ -4751,14 +5636,18 @@ function applyMaterialState() {
       const prevTrans = mat.transparent;
       const prevHasMap = Boolean(mat.map);
 
-      mat.wireframe = wireframe.value;
+      mat.wireframe = wireframe.value || creationPass === "wireframe";
       mat.clippingPlanes = shouldClip ? [clipPlane] : [];
       mat.clipShadows = shouldClip;
       mat.side = shouldClip ? THREE.DoubleSide : orig.side;
 
-      if (isBlueprint) {
+      if (isGhosted) {
         mat.transparent = true;
-        mat.opacity = simInd?.active ? 0.96 : shellLike ? 0.2 : 0.42;
+        mat.opacity = isBlueprint ? 0.12 : 0.14;
+        mat.depthWrite = false;
+      } else if (isBlueprint) {
+        mat.transparent = true;
+        mat.opacity = simInd?.active ? 0.96 : shellLike ? 0.22 : 0.44;
         mat.depthWrite = Boolean(simInd?.active);
       } else if (xrayShell.value && shellLike) {
         mat.transparent = true;
@@ -4792,10 +5681,34 @@ function applyMaterialState() {
         } else {
           mat.color.setHex(shellLike ? 0x16519e : 0x2a7ee0);
           mat.emissive.setHex(isInteractHighlighted ? 0x38bdf8 : isSelected ? 0x60a5fa : shellLike ? 0x0a2b61 : 0x10438a);
-          mat.emissiveIntensity = isInteractHighlighted ? 0.85 : isSelected ? 0.75 : 0.52;
+          mat.emissiveIntensity = isInteractHighlighted ? 0.85 : isSelected ? 0.82 : 0.52;
         }
+      } else if (creationPass === "clay") {
+        mat.map = null;
+        mat.roughness = 0.78;
+        mat.metalness = 0.04;
+        mat.color.setHex(props.theme === "dark" ? 0xcfd7e4 : 0xdce2eb);
+        mat.emissive.setHex(isSelected ? 0x38bdf8 : isPulsed ? 0x0ea5e9 : 0x000000);
+        mat.emissiveIntensity = isSelected ? 0.36 : isPulsed ? 0.45 : 0;
+      } else if (creationPass === "albedo") {
+        mat.map = orig.map;
+        mat.color.copy(orig.color);
+        mat.roughness = 0.98;
+        mat.metalness = 0.0;
+        mat.emissive.setHex(isSelected ? 0x38bdf8 : 0x000000);
+        mat.emissiveIntensity = isSelected ? 0.25 : 0;
+      } else if (creationPass === "roughness") {
+        mat.map = null;
+        const rVal = Math.max(0.08, Math.min(0.95, orig.roughness ?? 0.5));
+        mat.color.setRGB(rVal, rVal, rVal);
+        mat.roughness = 0.95;
+        mat.metalness = 0.0;
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
       } else {
         mat.map = orig.map;
+        mat.roughness = orig.roughness;
+        mat.metalness = orig.metalness;
         mat.color.copy(orig.color);
         if (orig.emissive) mat.emissive.copy(orig.emissive);
         mat.emissiveIntensity = orig.emissiveIntensity ?? 1;
@@ -4819,6 +5732,9 @@ function applyMaterialState() {
         } else if (!simEngine && isRecLed && recordingActive.value) {
           mat.emissive.setHex(0xff3b30);
           mat.emissiveIntensity = 2.6;
+        } else if (isPulsed) {
+          mat.emissive.setHex(0x38bdf8);
+          mat.emissiveIntensity = 0.52;
         } else if (isInteractHighlighted) {
           mat.emissive.setHex(draggingJointId.value ? 0xfbbf24 : 0x38bdf8);
           mat.emissiveIntensity = draggingJointId.value ? 0.34 : 0.2;
@@ -5011,17 +5927,31 @@ function computeHudSafeBand(forExplode = activeSheet.value === "explode"): {
   const cw = Math.max(el?.clientWidth || window.innerWidth || 1200, 320);
   const ch = Math.max(el?.clientHeight || window.innerHeight || 720, 320);
   const aspect = cw / ch;
-  const topHudPx = props.pipeline?.active ? 68 : 14;
+  const isCreation = Boolean(props.creationOpen);
+  const isShortLandscape = ch <= 460;
+  const topHudPx = isCreation
+    ? isShortLandscape
+      ? 48
+      : 68
+    : props.pipeline?.active
+      ? 68
+      : 14;
   const isInlineExplode = forExplode && cw >= 760;
-  const bottomHudPx = forExplode
-    ? isInlineExplode
-      ? 84
-      : 132
-    : activeSheet.value && activeSheet.value !== "explode"
-      ? 152
-      : 80;
-  const usableH = Math.max(ch * 0.44, ch - topHudPx - bottomHudPx);
-  const safeV = (usableH / ch) * (aspect < 0.85 ? 0.9 : 0.97);
+  const bottomHudPx = isCreation
+    ? isShortLandscape
+      ? 72
+      : cw <= 760
+        ? 112
+        : 162
+    : forExplode
+      ? isInlineExplode
+        ? 84
+        : 132
+      : activeSheet.value && activeSheet.value !== "explode"
+        ? 152
+        : 80;
+  const usableH = Math.max(ch * 0.42, ch - topHudPx - bottomHudPx);
+  const safeV = (usableH / ch) * (aspect < 0.85 ? 0.88 : 0.94);
   const safeH = props.compareConcept ? 0.64 : aspect < 0.85 ? 0.9 : 0.88;
   const ndcCenterShiftUp = Math.max(0, (bottomHudPx - topHudPx) / ch);
   return { safeV, safeH, ndcCenterShiftUp };
@@ -5328,6 +6258,11 @@ function raycastVisibleMeshes(clientX: number, clientY: number) {
 function onPointerDown(e: PointerEvent) {
   pointerDownPos.x = e.clientX;
   pointerDownPos.y = e.clientY;
+  // Pause Guided Tour / Recorded Replay cleanly on any user interaction with the 3D stage
+  if (replaying.value) stopReplay(false);
+  if (props.creationOpen && props.creationSession?.followLive && props.pipeline?.active) {
+    props.creationSession.followLive = false;
+  }
   if (e.button !== 0 || measuring.value || pinMode.value || Boolean(props.isolatedLabel) || !canvasEl.value || !camera) return;
 
   const hits = raycastVisibleMeshes(e.clientX, e.clientY);
@@ -6005,18 +6940,90 @@ function animate() {
     }
   }
 
+  // 4b. Embedded glTF skeletal / morph animations (living creatures, characters, continuous rigs)
+  if (gltfMixer && gltfAnimPlaying) {
+    gltfMixer.update(dt);
+  }
+
   if (kinematicsDirty) applyKinematics();
 
   const moved = controls?.update() ?? false;
   if (renderer && scene && camera) {
+    const isClayPbrSplit = Boolean(
+      props.creationOpen &&
+        props.creationSession?.compareMode === "clay_pbr" &&
+        !isBlockoutMode.value &&
+        managedMeshes.length > 0,
+    );
     const usePost =
       Boolean(stagePost) &&
+      !isClayPbrSplit &&
       !xrayShell.value &&
       !wireframe.value &&
       !densityHeatmap.value &&
       sectionAxis.value === "off";
-    if (usePost && stagePost) stagePost.render();
-    else renderer.render(scene, camera);
+
+    if (isClayPbrSplit && canvasEl.value) {
+      const cw = Math.max(1, canvasEl.value.clientWidth);
+      const ch = Math.max(1, canvasEl.value.clientHeight);
+      const splitX = Math.max(1, Math.min(cw - 1, Math.round(((props.creationSession?.splitPos ?? 50) / 100) * cw)));
+      if (!sharedClayMat) sharedClayMat = createClayOverrideMaterial(props.theme);
+      sharedClayMat.color.setHex(props.theme === "dark" ? 0xcfd7e4 : 0xdce2eb);
+      sharedClayMat.clippingPlanes = sectionAxis.value !== "off" ? [clipPlane] : [];
+      sharedClayMat.side = sectionAxis.value !== "off" ? THREE.DoubleSide : THREE.FrontSide;
+
+      renderer.setScissorTest(true);
+      // Right pass: full baked PBR + live screens
+      renderer.setScissor(splitX, 0, cw - splitX, ch);
+      renderer.setViewport(0, 0, cw, ch);
+      scene.overrideMaterial = null;
+      renderer.render(scene, camera);
+
+      // Left pass: sculpted CAD Clay in the exact same camera & joint pose!
+      // Preserve alpha-cutout silhouettes (e.g. botanical leaf cards) instead of turning leaves into squares!
+      renderer.setScissor(0, 0, splitX, ch);
+      renderer.setViewport(0, 0, cw, ch);
+      const hasAlphaCutout = managedMeshes.some((mm) =>
+        mm.originalMaterials.some((m) => {
+          const sm = m as THREE.MeshStandardMaterial;
+          return Boolean(sm && (sm.alphaMap || sm.alphaTest > 0 || (sm.transparent && sm.map)));
+        }),
+      );
+      if (hasAlphaCutout) {
+        const savedMats: Array<{ mesh: THREE.Mesh; mat: THREE.Material | THREE.Material[] }> = [];
+        for (const mm of managedMeshes) {
+          if (!mm.mesh.visible) continue;
+          savedMats.push({ mesh: mm.mesh, mat: mm.mesh.material });
+          const nextMats = mm.originalMaterials.map((origRaw) => {
+            const orig = origRaw as THREE.MeshStandardMaterial;
+            if (orig && (orig.alphaMap || orig.alphaTest > 0 || (orig.transparent && orig.map))) {
+              let cm = clayCutoutCache.get(orig);
+              if (!cm) {
+                cm = createAlphaCutoutClayMaterial(orig, props.theme);
+                clayCutoutCache.set(orig, cm);
+              }
+              cm.clippingPlanes = sectionAxis.value !== "off" ? [clipPlane] : [];
+              return cm;
+            }
+            return sharedClayMat!;
+          });
+          mm.mesh.material = nextMats.length > 1 ? nextMats : nextMats[0];
+        }
+        scene.overrideMaterial = null;
+        renderer.render(scene, camera);
+        for (const item of savedMats) item.mesh.material = item.mat;
+      } else {
+        scene.overrideMaterial = sharedClayMat;
+        renderer.render(scene, camera);
+      }
+
+      scene.overrideMaterial = null;
+      renderer.setScissorTest(false);
+    } else if (usePost && stagePost) {
+      stagePost.render();
+    } else {
+      renderer.render(scene, camera);
+    }
     if(controls && canvasEl.value)stageAxes.value?.sync(camera,controls.target,canvasEl.value.clientHeight,bpToWorld);
     if (measuring.value) drawRuler();
     updateProjectedCallouts();
@@ -6025,11 +7032,13 @@ function animate() {
 
   const keepRunning =
     playingDemo.value ||
+    gltfAnimPlaying ||
     simContinuousTick ||
     hasActiveDisplayFx(mountedDisplays, now) ||
     Boolean(opticalViewfinder?.webcamActive) ||
     Boolean(liveAudioEngine?.isMicActive() || liveAudioEngine?.isPlaying()) ||
     Boolean(opticalViewfinder && performance.now() < opticalViewfinder.afPoint.pulseUntilMs) ||
+    performance.now() < livePulseUntilMs ||
     activePulses.size > 0 ||
     smoothJointTargets.size > 0 ||
     spinInertia.size > 0 ||
@@ -6312,6 +7321,75 @@ watch(
   }
 );
 
+// Reactive bridge for Creation v2 session state -> live 3D morphing stage!
+watch(
+  () => [
+    props.creationOpen,
+    props.creationSession?.materialPass,
+    props.creationSession?.buildUpPct,
+    props.creationSession?.focusedPartId,
+    props.creationSession?.activeSubAssemblyId,
+    props.creationSession?.showRegisteredTrace,
+    props.creationSession?.stage,
+  ],
+  () => {
+    syncTraceRig();
+    applyMaterialState();
+    requestRender(4);
+  },
+);
+
+watch(
+  () => props.creationSession?.compareMode,
+  (mode) => {
+    if (mode === "edge_diff") {
+      const list = (props.diffs || []).filter((d) => Boolean(d.overlayUrl));
+      const d = list[props.creationSession?.activeDiffIndex || 0] || list[0];
+      const v = d?.id?.toLowerCase() || "";
+      if (v === "front" || v === "back" || v === "side" || v === "top" || v === "bottom") {
+        setCameraPreset(v as CameraPreset);
+      }
+    }
+    applyMaterialState();
+    requestRender(4);
+  },
+);
+
+watch(
+  () => props.creationSession?.splitPos,
+  () => {
+    if (props.creationSession?.compareMode === "clay_pbr") requestRender(3);
+  },
+);
+
+watch(
+  () => props.creationSession?.blueprintUnpackPct,
+  (pct) => {
+    if (!props.creationOpen || !isBlockoutMode.value || pct == null) return;
+    cancelExplodeTween();
+    explodePct.value = pct;
+    applyKinematics();
+    requestRender(4);
+  },
+);
+
+watch(
+  () => props.creationOpen,
+  (open) => {
+    nextTick(() => {
+      handleResize();
+      if (open) {
+        if (!props.creationSession?.focusedPartId) setCameraPreset(activePreset.value);
+        setTimeout(() => captureStageThumbnails(), 140);
+      } else {
+        syncTraceRig();
+        applyMaterialState();
+      }
+      requestRender(4);
+    });
+  },
+);
+
 onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("keydown", onHardwareKeyDown);
@@ -6344,6 +7422,19 @@ onMounted(() => {
       explodePct.value = Math.max(0, Math.min(100, pct));
       requestRender(8);
     },
+    getAnimationClips: () => gltfAnimations.map((c) => ({ name: c.name, duration: c.duration })),
+    setAnimationPlaying: (playing: boolean) => {
+      gltfAnimPlaying = Boolean(playing) && gltfActions.length > 0;
+      if (gltfAnimPlaying) requestRender(4);
+    },
+    setAnimationTime: (sec: number) => {
+      if (!gltfMixer) return false;
+      gltfAnimPlaying = false;
+      gltfMixer.setTime(sec);
+      gltfMixer.update(0);
+      requestRender(4);
+      return true;
+    },
     resetAll: () => resetAllJoints(),
   };
   syncStageContent();
@@ -6362,6 +7453,13 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(rafId);
   rafActive = false;
   resizeObserver?.disconnect();
+  if (traceRigGroup) {
+    scene?.remove(traceRigGroup);
+    disposeThreeGroup(traceRigGroup);
+    traceRigGroup = null;
+  }
+  sharedClayMat?.dispose();
+  sharedNormalMat?.dispose();
   if (interactGizmoGroup) clearGizmoGroup(interactGizmoGroup);
   disposeModel(false);
   for (const entry of parsedModelCache.values()) {
@@ -6491,11 +7589,43 @@ defineExpose({
     return true;
   },
   prefetchGlbUrls,
+  getAnimationClips: () => gltfAnimations.map((c) => ({ name: c.name, duration: c.duration })),
+  setAnimationPlaying: (playing: boolean) => {
+    gltfAnimPlaying = Boolean(playing) && gltfActions.length > 0;
+    if (gltfAnimPlaying) requestRender(4);
+  },
+  setAnimationTime: (sec: number) => {
+    if (!gltfMixer) return false;
+    gltfAnimPlaying = false;
+    gltfMixer.setTime(sec);
+    gltfMixer.update(0);
+    requestRender(4);
+    return true;
+  },
   setExplodeRatio: (ratio: number) => {
     cancelExplodeTween();
     explodePct.value = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
     applyKinematics();
     requestRender(4);
+  },
+  captureCreationSnapshot,
+  restoreCreationSnapshot,
+  waitUntilModelReady,
+  rebindAndRedrawDisplays,
+  captureStageThumbnails,
+  sectionThroughPart,
+  actuateJointById,
+  pulseActiveParts,
+  syncTraceRig,
+  toggleSectionQuick: () => {
+    sectionAxis.value = sectionAxis.value === "off" ? "x" : "off";
+    sectionPos.value = 0;
+    sectionScope.value = "shells";
+    applyMaterialState();
+    requestRender(6);
+  },
+  toggleExplodeQuick: () => {
+    animateExplodeTo(explodePct.value > 25 ? 0 : 75, { durationMs: 420 });
   },
 });
 </script>

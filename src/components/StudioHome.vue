@@ -21,7 +21,15 @@
         <div class="home-live-body">
           <div class="home-live-eyebrow">
             <span class="live-dot" />
-            <span>{{ tr("Stage") }} {{ lp.pipeline?.currentStage || 1 }}/7</span>
+            <span>
+              {{ tr("Stage") }}
+              {{
+                Math.max(
+                  1,
+                  (lp.pipeline?.stages || []).findIndex((s) => s.id === lp.pipeline?.currentStage) + 1
+                )
+              }}/{{ lp.pipeline?.stages?.length || 5 }}
+            </span>
           </div>
           <h2 class="home-live-title">{{ displayTitle(lp) }}</h2>
           <p class="home-live-msg">{{ lp.pipeline?.message || tr("In progress…") }}</p>
@@ -299,7 +307,9 @@
             <span
               >{{ p.pipeline.stages.filter((s) => s.state === "done").length }}/{{ p.pipeline.stages.length }}</span
             >
-            <b>{{ clock(elapsed(p.pipeline, now), p.pipeline.estimated ?? !p.pipeline.events.length) }}</b>
+            <b v-if="elapsed(p.pipeline, now) != null">{{
+              clock(elapsed(p.pipeline, now), p.pipeline.estimated ?? !p.pipeline.events.length)
+            }}</b>
             <StudioIcon name="chevron-right" :size="15" />
           </button>
           <DropdownMenu v-if="p" class="card-more" :label="tr('Project actions')">

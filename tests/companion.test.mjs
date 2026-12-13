@@ -286,9 +286,10 @@ test("Stage-0 live build discovery tracks live_stage.json, sub-parts progress, d
     const p = projs[0];
     assert.equal(p.pipeline.active, true);
     assert.equal(p.pipeline.currentStage, 3);
-    assert.equal(p.pipeline.stages.length, 7);
+    assert.equal(p.pipeline.stages.length, 5);
     assert.equal(p.pipeline.stages[0].label, "Concept & Trace");
-    assert.equal(p.pipeline.stages[5].key, "animate");
+    assert.equal(p.pipeline.stages[3].key, "look_motion");
+    assert.equal(p.pipeline.stages[4].key, "verify");
     assert.equal(p.refs.length, 1);
     assert.equal(p.decals.length, 1);
     assert.equal(p.renders.length, 1);
