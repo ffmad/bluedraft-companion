@@ -1,6 +1,8 @@
 # BlueDraft-First Engineering, Design Brain & Companion Verification Rules
 
-When designing, sculpting, or upgrading any mechanical object, product, vehicle, weapon, prop, or architectural enclosure with BlueDraft:
+Apply these rules to every BlueDraft project, regardless of its subject.
+
+**Keep the build in BlueDraft.** Reuse supplied meshes and geometry recipes first. Keep dimensions, placements, constraints and joints in the blueprint. Bind editable Sculta geometry to blueprint parameters. Use `[build].geometry_libraries` for reusable Sculta `def` functions. In a trusted workspace, run `bluedraft build root.bp.toml --preflight --native-only --strict --json` with the actual root file. Resolve errors, then repeat without `--preflight`. Keep `--native-only` for the real build. Do not write custom scripts in Python, JavaScript or another language to generate geometry, stitch meshes or replace these steps. If an operation is unsupported, identify it and report the gap. Verify the result opens in the same Companion project and return its local link.
 
 1. **Blueprint Before Sculpting (Paired With Design Brain):**
    - Always solve a parametric `.bp.toml` specification with `bluedraft` before authoring Sculta or Caulker 3D geometry.

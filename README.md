@@ -59,6 +59,10 @@ Keep the default loopback binding for local work. A LAN listener exposes editing
 
 ---
 
+### AI-assisted builds
+
+The **New asset** brief includes [the agent workflow](plugin/rules/AGENTS.md). Use the returned project folder for the entire build. Agents should reuse supplied geometry, run BlueDraft’s native pipeline and confirm the result opens in Companion. Run `bluedraft build root.bp.toml --preflight --native-only --strict --json` with the actual root file. Resolve errors, then repeat without `--preflight`. Reuse Sculta `def` functions via `[build].geometry_libraries`. Report missing operations instead of writing a custom generator. For Antigravity, `bluedraft-companion install-plugin` links the bundled skill and rules.
+
 ## CLI Reference
 
 | Command | Description |

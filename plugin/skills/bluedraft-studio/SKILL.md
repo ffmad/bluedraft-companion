@@ -9,6 +9,10 @@ description: End-to-end blueprint-first 3D design, gbrain-compatible Design Brai
 1. A **live 3D/2D engineering studio** (`bluedraft-companion serve`) with hierarchical project catalog (`workspace -> category -> subcategory`), interactive joints, X/Y/Z section cuts, Red/Blue diff comparator, and 3D review pinning.
 2. A **zero-dependency `gbrain`-compatible Design Brain** (`bluedraft-companion brain ...` + `bluedraft-companion-brain` MCP server): plain Git-friendly Markdown dossiers using the two-layer **`---` Compiled Truth / Timeline** schema, indexed with Node 24's built-in `node:sqlite` FTS5 + typed knowledge graph.
 
+## Project workflow
+
+Reuse supplied geometry and existing project files first. Keep dimensions, placements, constraints and joints in the blueprint. Bind editable Sculta geometry to blueprint parameters. Use `[build].geometry_libraries` for reusable Sculta `def` functions. In a trusted workspace, run `bluedraft build root.bp.toml --preflight --native-only --strict --json` with the actual root file. Resolve errors, then repeat without `--preflight`. Keep `--native-only` for the real build. Do not write custom scripts to generate geometry, assemble meshes or replace native build steps. Report any unsupported operation. Verify that the model opens in this Companion project and return its local link.
+
 ## 1. Check Toolchain Health
 
 ```bash
@@ -37,7 +41,7 @@ Emit `bluedraft-companion stage <project-dir> --stage <1..7> --phase <key> --sta
 2. **Stage 2 (`blueprint`) — Solve Recursive Russian-Doll Blueprint:**
    - Call `bluedraft schema` when authoring `*.bp.toml`, stamp children via `bluedraft spawn-child --link-parent --emit-brief`, and verify with `bluedraft solve <spec.bp.toml> --recursive --strict --out-json blueprint.json --out-report recursive_solve_report.json --out-svg blueprint_2d.svg --out-sculta solved_params.sculta`. (`--out-json` always preserves full merged `parts` + `joints` + `recursive_summary`.)
 3. **Stage 3 (`sculpt`) — Parallel Sculta/Caulker Geometry & Assembly:**
-   - Run a 1 s polar/caliper overlay script on the top/front reference photo before sculpting dense control panels. Dispatch 1 parallel subagent per child using `sub/<id>.brief.md` while sculpting the L0 root chassis + decals concurrently; compose via `bluedraft assemble` into `<name>_raw.glb`.
+   - Use `bluedraft trace` for measurements when needed. Reuse available child models and recipes. For missing parts, author geometry directly in the supported format using the solved parameters and child brief. Use `bluedraft assemble` for explicit assembly.
 4. **Stage 4 (`diff_geo`) — Red/Blue Edge Diff, Mated-Shell Bounds & 36-Step Swept Geometry Gate:**
    - Run `bluedraft diff <ref.png> <raw.glb> --view <view> --out diff_<view>.png --out-json diff_<view>.json` on every ortho view + isolated hero sub-parts (`--part ...`) and `bluedraft verify-geo --strict`. Inspect compiled per-part `min/max` coordinates along mating planes and model clear crystals/windows as thin uniform-wall shells (`~0.35–0.50 mm`, no internal perimeter step). Fix all P0 defects before baking.
 5. **Stage 5 (`bake`) — Canonical Rust Multi-Atlas, Planar Decals & Declarative Optics:**

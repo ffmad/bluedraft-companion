@@ -413,6 +413,13 @@ test("Studio CRUD APIs support project creation, PATCH metadata, safe live/ dele
     assert.equal(created.project.canDelete, true);
     assert.equal(created.project.displayName, "Pocket Synth OP-Z");
     assert.match(created.agentPrompt, /Pocket Synth OP-Z/);
+    assert.ok(created.agentPrompt.includes(created.dir));
+    assert.match(created.agentPrompt, /Reuse supplied geometry/);
+    assert.match(created.agentPrompt, /bluedraft build root\.bp\.toml --preflight --native-only --strict --json/);
+    assert.match(created.agentPrompt, /geometry_libraries/);
+    assert.match(created.agentPrompt, /Keep --native-only/);
+    assert.match(created.agentPrompt, /Do not write custom scripts/);
+    assert.match(created.agentPrompt, /opens in this Companion project/);
     assert.ok(fs.existsSync(path.join(created.dir, "refs", "ref_hero.png")));
 
     // 6. Hard-deleting the live project removes its directory safely

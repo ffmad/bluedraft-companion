@@ -1860,7 +1860,8 @@ export function createStudioServer(options = {}) {
           brief ? `\nDesign Brief:\n  ${brief}` : "",
           savedRefs.length
             ? `\nUploaded reference image(s):\n${savedRefs.map((r) => `  - ${r}`).join("\n")}`
-            : "\nNo reference image uploaded yet — generate crisp front/side/back reference views into refs/ first.",
+            : "",
+          "\nReuse supplied geometry and existing project files first. Keep dimensions, placements, constraints and joints in the blueprint. Bind editable Sculta geometry to blueprint parameters. Use [build].geometry_libraries for reusable Sculta def functions. In a trusted workspace, run bluedraft build root.bp.toml --preflight --native-only --strict --json with the actual root file. Resolve errors, then repeat without --preflight. Keep --native-only for the real build. Do not write custom scripts to generate geometry, assemble meshes or replace native build steps. Report any unsupported operation. Verify that the model opens in this Companion project and return its local link.",
           `\nFollow the BlueDraft-first 7-stage pipeline (live_stage.json heartbeats at every stage -> trace -> Russian-doll .bp.toml solve -> Sculta sculpt -> diff-edges + verify-geo -> PBR bake + verify-tex -> interactive [sim] + animate -> strict verification).`,
         ]
           .filter(Boolean)
