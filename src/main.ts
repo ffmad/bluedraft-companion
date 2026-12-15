@@ -9,3 +9,16 @@ window.addEventListener("vite:preloadError", () => {
 });
 
 createApp(App).mount("#app");
+
+if (
+  import.meta.env.PROD &&
+  typeof navigator !== "undefined" &&
+  "serviceWorker" in navigator &&
+  window.isSecureContext
+) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
+      // Non-fatal on plain-HTTP LAN hosts where service workers are disallowed
+    });
+  });
+}

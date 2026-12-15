@@ -773,11 +773,12 @@ textarea:focus-visible,
   position: absolute;
   inset: 0;
   background: var(--bg-root);
-  display: grid;
-  place-items: center;
+  /* Resolve the image against the stage, never an intrinsic portrait-sized grid track. */
+  overflow: hidden;
   padding: 72px 24px 168px;
 }
 .creation-split-overlay .split-image-layer img {
+  display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -853,6 +854,7 @@ textarea:focus-visible,
 }
 @media (max-width: 760px) {
   .creation-axes { bottom: 96px !important; left: 10px !important; }
+  .creation-split-overlay .split-image-layer { padding: 68px 8px 132px; }
   .creation-split-overlay .split-divider { top: 50px; bottom: 92px; }
   .creation-split-overlay .split-badge { top: 54px; font-size: 10.5px; }
   .creation-split-overlay .split-badge.right { right: 98px; }
@@ -864,7 +866,8 @@ textarea:focus-visible,
   .creation-camera-wrap { top: 44px !important; gap: 4px !important; }
   .creation-camera-wrap .glass-fab { min-height: 32px !important; padding: 4px 8px !important; }
   .creation-camera-wrap .glass-fab:nth-child(n+4) { display: none !important; }
-  .creation-split-overlay .split-divider { top: 42px; bottom: 68px; }
+  .creation-split-overlay .split-image-layer { padding: 48px 8px 116px; }
+  .creation-split-overlay .split-divider { top: 42px; bottom: 106px; }
   .creation-split-overlay .split-badge { top: 44px; }
   .creation-split-overlay .split-close-btn { top: 44px; right: 98px; }
   .creation-split-overlay .split-badge.right { right: 134px; }
@@ -1065,6 +1068,79 @@ textarea:focus-visible,
 .review-link svg,
 .brain-heading svg:last-child {
   margin-left: auto;
+}
+.mech-summary {
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+.mech-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 640;
+  color: var(--text-main);
+  margin-bottom: 10px;
+}
+.mech-pill {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+.mech-pill.pass {
+  color: var(--green, #15803d);
+  background: color-mix(in srgb, var(--green, #15803d) 12%, transparent);
+}
+.mech-pill.fail {
+  color: var(--red, #dc2626);
+  background: color-mix(in srgb, var(--red, #dc2626) 12%, transparent);
+}
+.mech-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.mech-stat {
+  background: var(--bg-elev);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 9px 10px;
+}
+.mech-label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.mech-value {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-main);
+  margin: 2px 0;
+}
+.mech-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mech-bom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+.mech-chip {
+  font-size: 11px;
+  color: var(--text-muted);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 2px 7px;
 }
 .context-note {
   border-top: 1px solid var(--border-subtle);
@@ -1350,13 +1426,13 @@ body .bdp.bdp :is(header, aside, .bar, footer) {
   border-color: var(--border-subtle);
   color: inherit;
 }
-body .bdp.bdp :is(button, input, textarea, select, .editor):where(:not(.choice-trigger, .dropdown-panel button)) {
+body .bdp.bdp :is(button, input, textarea, select, .editor):where(:not(.choice-trigger, .dropdown-panel button, .viewport *, .animate-project, .sidebar-switch)) {
   background: var(--bg-elev);
   border-color: var(--border-strong);
   color: var(--text-main);
   font-size: 14px;
 }
-body .bdp.bdp :is(button.chosen, button:hover):where(:not(.choice-trigger, .dropdown-panel button)) {
+body .bdp.bdp :is(button.chosen, button:hover):where(:not(.choice-trigger, .dropdown-panel button, .viewport *, .animate-project, .sidebar-switch)) {
   background: var(--cyan-soft);
   color: var(--cyan);
 }
@@ -1393,6 +1469,9 @@ body .bdp.bdp .icon-action {
 body .bdp.bdp .bar {
   min-width: 0;
 }
+@media (max-width:620px){body .bdp.bdp .workspace-file{padding:3px}}
+body .bdp.bdp button.animate-project {color:var(--primary-fg,white);background:var(--primary-bg);border-color:transparent}
+body .bdp.bdp button.animate-project:hover{filter:brightness(1.1)}
 body .bdp.bdp .viewport .camera label {
   background: var(--bg-panel);
   border-color: var(--border-strong);

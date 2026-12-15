@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { MeshStandardNodeMaterial } from "three/webgpu";
+import { color, float, texture, uv } from "three/tsl";
 import type { BlueprintPart, SolvedBlueprint, TraceRegistration } from "../types";
 
 /**
@@ -191,16 +193,15 @@ export function createClayOverrideMaterial(theme: "dark" | "light"): THREE.MeshS
 
 /**
  * Create a clay override material that preserves alpha-cutout silhouettes (e.g. botanical leaf cards)
- * by sampling `orig.map` / `orig.alphaMap` solely for opacity/alphaTest while forcing matte clay albedo!
+ * by sampling `orig.map` / `orig.alphaMap` solely for opacity/alphaTest while forcing matte clay albedo
+ * using TSL `MeshStandardNodeMaterial` (native WebGPU).
  */
 export function createAlphaCutoutClayMaterial(
   orig: THREE.MeshStandardMaterial,
   theme: "dark" | "light",
 ): THREE.MeshStandardMaterial {
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new MeshStandardNodeMaterial({
     color: 0xffffff,
-    map: orig.map || null,
-    alphaMap: orig.alphaMap || null,
     alphaTest: orig.alphaTest > 0 ? orig.alphaTest : 0.35,
     transparent: Boolean(orig.transparent && !orig.alphaTest),
     opacity: orig.opacity ?? 1,
@@ -208,15 +209,16 @@ export function createAlphaCutoutClayMaterial(
     metalness: 0.02,
     side: orig.side,
   });
-  const rgb = theme === "dark" ? "vec3(0.76, 0.80, 0.86)" : "vec3(0.84, 0.87, 0.91)";
-  mat.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <map_fragment>",
-      `#include <map_fragment>\ndiffuseColor.rgb = ${rgb};`,
-    );
-  };
-  mat.customProgramCacheKey = () => `bd_alpha_clay_${theme}`;
-  return mat;
+  mat.colorNode = color(theme === "dark" ? 0xc2ccd9 : 0xd6dee8);
+  let opNode: any = float(orig.opacity ?? 1);
+  if (orig.map) {
+    opNode = opNode.mul(texture(orig.map, uv()).a);
+  }
+  if (orig.alphaMap) {
+    opNode = opNode.mul(texture(orig.alphaMap, uv()).g);
+  }
+  mat.opacityNode = opNode;
+  return mat as unknown as THREE.MeshStandardMaterial;
 }
 
 export function createNormalOverrideMaterial(): THREE.MeshNormalMaterial {

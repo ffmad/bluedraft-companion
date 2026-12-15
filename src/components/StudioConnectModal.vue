@@ -156,7 +156,8 @@ watch(
         studioUrl.value = props.status.defaultStudioUrl;
       }
     }
-  }
+  },
+  { immediate: true }
 );
 
 async function startBrowserConnect() {

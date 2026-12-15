@@ -86,7 +86,25 @@
       </div>
 
       <div class="ct-right">
+        <button v-if="canRebuild && project.glbs.length" type="button" class="ct-chip ct-rebuild" :title="tr('Rebuild & play')" :aria-label="tr('Rebuild & play')" @click="emit('rebuild')"><StudioIcon name="refresh" :size="13"/><span class="hide-sm">{{ tr("Rebuild & play") }}</span></button>
+        <button v-if="project.glbs.length && !pipeline.active" type="button" class="ct-chip ct-film" :title="tr('Creation film')" :aria-label="tr('Creation film')" @click="emit('cover')"><StudioIcon name="film" :size="14"/><span class="hide-sm">{{ tr("Creation film") }}</span></button>
+        <button v-else-if="project.glbs.length" type="button" class="ct-chip ct-film" :title="tr('Watch creation')" :aria-label="tr('Watch creation')" @click="emit('film')"><StudioIcon name="play" :size="13"/><span class="hide-sm">{{ tr("Watch creation") }}</span></button>
         <!-- Scoped Check Pills (Never hide DFM advisories behind Texture PASS!) -->
+        <div v-if="session.otherActiveRun && !runDismissed" class="concurrent-run-toast">
+          <i class="pulse-dot" aria-hidden="true" />
+          <span class="run-name hide-md">{{ session.otherActiveRun.name }}</span>
+          <button
+            type="button"
+            class="text-action" :title="session.otherActiveRun.name"
+            @click="emit('watch-project', session.otherActiveRun.projectId, session.otherActiveRun.runId || null)"
+          >
+            {{ tr("Watch") }}
+          </button>
+          <button type="button" class="tiny-x" :aria-label="tr('Dismiss')" @click="dismissOtherRun">
+            <StudioIcon name="x" :size="12" />
+          </button>
+        </div>
+
         <div v-if="visibleScopes.length" class="ct-scopes" role="group" :aria-label="tr('Verification scopes')">
           <button
             v-for="sc in visibleScopes"
@@ -156,24 +174,6 @@
     </div>
 
     <!-- NON-INTRUSIVE CONCURRENT BUILD NOTICE (never hijacks active project!) -->
-    <div v-if="session.otherActiveRun" class="concurrent-run-toast">
-      <i class="pulse-dot" aria-hidden="true" />
-      <span>
-        {{ tr("Running") }}: <b>{{ session.otherActiveRun.name }}</b>
-        <template v-if="session.otherActiveRun.message"> · {{ session.otherActiveRun.message }}</template>
-      </span>
-      <button
-        type="button"
-        class="text-action"
-        @click="emit('watch-project', session.otherActiveRun.projectId, session.otherActiveRun.runId || null)"
-      >
-        {{ tr("Watch") }}
-      </button>
-      <button type="button" class="tiny-x" :aria-label="tr('Dismiss')" @click="session.otherActiveRun = null">
-        <StudioIcon name="x" :size="12" />
-      </button>
-    </div>
-
     <!-- 2. FLOATING PART-FIRST REVERSE LINEAGE CARD (absolute-positioned so it NEVER pushes bottom dock off-screen!) -->
     <template v-if="focusedLineage">
       <!-- Compact landscape chip toggle (visible at <=460px height when sheet is collapsed) -->
@@ -256,7 +256,7 @@
 
     <!-- 3. FLOATING STAGE 1 COMPACT REFERENCE EASEL (never replaces 3D stage!) -->
     <aside
-      v-if="activeStage === 1 && conceptItems.length && !focusedLineage && session.compareMode !== 'concept_split'"
+      v-if="activeStage === 1 && project.glbs.length && conceptItems.length && !focusedLineage && session.compareMode !== 'concept_split'"
       class="concept-easel"
       :aria-label="tr('Reference images')"
     >
@@ -309,6 +309,7 @@
       <div class="cd-body">
         <!-- TAB: CHECKS -->
         <template v-if="session.drawerTab === 'checks'">
+          <ReferenceCheck v-if="project.hasReferenceBrief" :project="project" />
           <div class="cd-filter-row">
             <button
               type="button"
@@ -504,8 +505,8 @@
               :key="cp.id"
               type="button"
               class="file-row"
-              :class="{ selected: activeUrl === cp.url }"
-              @click="cp.url && emit('version', cp.url)"
+              :class="{ selected: project.viewedCheckpoint?.id === cp.id }"
+              @click="cp.url && emit('version', cp.url, cp.id)"
             >
               <StudioIcon name="clock" :size="15" />
               <span>
@@ -564,6 +565,19 @@
       <!-- Contextual Stage Controls Pill (strictly capability-driven) -->
       <div class="stage-subbar" role="toolbar" :aria-label="tr('Stage controls')">
         <template v-if="activeStage === 1">
+          <button type="button" class="sub-pill" v-if="!project.archived && project.refs.length"
+            @click="studyOpen=true" aria-haspopup="dialog">
+            <StudioIcon name="image" :size="14"/>{{tr("Study photos")}}
+          </button>
+          <StudyDialog v-if="studyOpen" :project="project" @close="studyOpen=false"/>
+          <SpatialReview v-if="project.spatial?.available || project.spatial?.sources.length"
+            :key="project.id" :project="project" />
+          <button v-if="referenceSubject" type="button" class="sub-pill"
+            :class="{active: activeSub?.id === referenceSubject.id}"
+            @click="emit('select-subassembly', activeSub?.id === referenceSubject.id ? null : referenceSubject.id)">
+            <StudioIcon name="focus" :size="13" />
+            {{ activeSub?.id === referenceSubject.id ? tr("Full scene") : tr("Frame") + " " + referenceSubject.id }}
+          </button>
           <button
             v-if="conceptItems.length"
             type="button"
@@ -825,6 +839,7 @@
                 },
               ]"
               :aria-selected="activeStage === s.id"
+              :aria-label="shortStageName(s)"
               :disabled="!usableStage(s)"
               @click="emit('stage', s.id)"
             >
@@ -840,7 +855,8 @@
                 <i class="cc-state-dot" :class="stageDotClass(s)" aria-hidden="true" />
               </div>
               <div class="cc-meta">
-                <b>{{ shortStageName(s) }}</b>
+                <b class="cc-long">{{ shortStageName(s) }}</b>
+                <b class="cc-short">{{ tr(["", "Ref", "Plan", "Form", "Look", "Proof"][s.id] || s.label) }}</b>
                 <small v-if="stageClock(s)">{{ stageClock(s) }}</small>
                 <small v-else-if="s.state === 'running'" class="live-txt">{{ tr("Live") }}</small>
                 <small v-else-if="s.provenance === 'saved'" class="muted-txt">{{ tr("Saved") }}</small>
@@ -868,7 +884,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, defineAsyncComponent } from "vue";
 import { tr, locale, numberLabel } from "../i18n";
 import {
   buildFixBrief,
@@ -903,12 +919,17 @@ import type {
   ScopedCheckItem,
 } from "../types";
 import StudioIcon from "./StudioIcon.vue";
+import SpatialReview from "./SpatialReview.vue";
+import ReferenceCheck from "./ReferenceCheck.vue";
+const StudyDialog=defineAsyncComponent(()=>import("../brain/StudyDialog.vue"));
+const studyOpen=ref(false);
 
 const props = defineProps<{
   project: ProjectManifest;
   pipeline: PipelineStatus;
   stage: number;
   playing: boolean;
+  canRebuild?: boolean;
   activeUrl?: string;
   session?: CreationSessionState;
 }>();
@@ -917,7 +938,10 @@ const emit = defineEmits<{
   stage: [id: number];
   scrub: [pct: number];
   replay: [];
-  version: [url: string];
+  film: [];
+  cover: [];
+  rebuild: [];
+  version: [url: string, checkpointId?: string];
   exit: [];
   "select-part": [partId: string | null];
   "select-subassembly": [subId: string | null];
@@ -936,7 +960,17 @@ const emit = defineEmits<{
 }>();
 
 const fallbackSession = createCreationSession();
+watch(()=>props.project.id,()=>studyOpen.value=false);
 const session = computed(() => props.session ?? fallbackSession);
+// Do not let repeated SSE heartbeats resurrect a dismissed build.
+const runKey = computed(() => JSON.stringify([session.value.otherActiveRun?.projectId, session.value.otherActiveRun?.runId]));
+const dismissedRuns = ref(new Set<string>());
+const runDismissed = computed(() => dismissedRuns.value.has(runKey.value));
+function dismissOtherRun() {
+  dismissedRuns.value.add(runKey.value);
+  session.value.otherActiveRun = null;
+}
+
 const lineageSheetOpen = ref(false);
 const lineageCardEl = ref<HTMLElement | null>(null);
 watch(
@@ -1268,8 +1302,14 @@ function toggleCompare(mode: CreationCompareMode) {
   session.value.compareMode = session.value.compareMode === mode ? "off" : mode;
 }
 
+const referenceSubject = computed(() => {
+  const file = props.project.refs?.[session.value.activeRefIndex]?.name;
+  const id = file && props.project.presentation?.referenceSubjects?.[file];
+  return id && subParts.value.find(sub => sub.id === id && sub.hasAssembledInRoot);
+});
 function selectRef(idx: number) {
   session.value.activeRefIndex = idx;
+  if (referenceSubject.value) emit("select-subassembly", referenceSubject.value.id);
   if (session.value.compareMode === "off") {
     session.value.compareMode = "concept_split";
   }
@@ -1435,6 +1475,8 @@ function stamp(when?: string | number) {
   flex-shrink: 0;
   transition: border-color 0.14s, background 0.14s;
 }
+.ct-chip.ct-film{color:white;background:#1854e9;border:0;min-height:31px;padding:0 12px}
+.ct-chip.ct-film:hover{background:#0d41c5}
 .ct-chip:hover {
   border-color: var(--border-strong);
 }
@@ -1613,6 +1655,14 @@ function stamp(when?: string | number) {
   box-shadow: var(--shadow-soft);
 }
 .concurrent-run-toast .pulse-dot { color: var(--cyan); }
+.concurrent-run-toast { box-shadow: none; flex-shrink: 0; gap: 5px; padding: 2px 6px; font-size: 11px; }
+.run-name { max-width: 108px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-meta .cc-short { display: none; }
+@media (max-width: 540px) {
+  .cc-meta .cc-long, .dock-main .transport-step-group, .concurrent-run-toast .pulse-dot { display: none; }
+  .cc-meta .cc-short { display: block; }
+  .concurrent-run-toast { gap: 2px; padding: 1px 4px; }
+}
 
 /* 2. PART-FIRST REVERSE LINEAGE CARD (positioned out of flex flow so bottom dock NEVER overflows) */
 .lineage-compact-chip {
@@ -2317,11 +2367,13 @@ function stamp(when?: string | number) {
   }
   .lineage-card.sheet-open { display: flex; }
   .lc-hint { display: none; }
-  .stage-subbar { padding: 4px 6px; gap: 4px; }
+  .stage-subbar { padding: 4px 6px; gap: 4px; max-width: 100%; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
+  .stage-subbar > * { flex-shrink: 0; }
   .hide-xs { display: none; }
   .creation-dock { padding: 6px 8px 8px; gap: 6px; }
   .dock-main { gap: 6px; }
-  .transport-play { width: 44px; padding: 0; }
+  .transport-play { width: 34px; padding: 0; }
+  .chapter-strip { gap: 3px; }
   .transport-icon { width: 32px; }
   .chapter-card { flex-direction: column; justify-content: center; padding: 4px; gap: 2px; min-height: 46px; }
   .cc-thumb { width: 100%; height: 26px; }
@@ -2342,11 +2394,20 @@ function stamp(when?: string | number) {
   .creation-hud { padding: 6px 8px; gap: 4px; }
   .creation-topbar { min-height: 36px; padding: 3px 8px; }
   .hide-mobile-crumb, .hide-sm, .hide-when-compact-chip { display: none; }
-  .stage-subbar { display: none; }
+  .stage-subbar { display: inline-flex; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start;
+    padding: 2px 5px; max-width: 100%; }
+  .stage-subbar > * { flex-shrink: 0; }
+  .sub-pill { min-height: 28px; padding: 4px 8px; }
+  .stage-subbar .sub-seg.hide-xs, .ct-scopes { display: none; }
+  .concept-easel { display: none; }
   .creation-dock { padding: 4px 8px 6px; gap: 4px; }
   .scrub-rail-wrap { height: 10px; }
   .chapter-card { min-height: 40px; padding: 3px 6px; }
   .cc-thumb { width: 32px; height: 26px; }
+  @media (max-width: 960px) {
+    .cc-meta .cc-long { display: none; }
+    .cc-meta .cc-short { display: block; }
+  }
   .transport-play, .transport-icon { height: 38px; }
   .lineage-compact-chip { display: inline-flex; }
   .lineage-card {

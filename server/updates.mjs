@@ -72,6 +72,35 @@ function defaultCachePath() {
   return path.join(home, "update-check.json");
 }
 
+function defaultPrefsPath() {
+  const home = process.env.BLUEDRAFT_HOME || path.join(os.homedir(), ".bluedraft");
+  return path.join(home, "update-prefs.json");
+}
+
+export function readUpdatePrefs(prefsPath = defaultPrefsPath()) {
+  try {
+    if (prefsPath && fs.existsSync(prefsPath)) {
+      const parsed = JSON.parse(fs.readFileSync(prefsPath, "utf8"));
+      return { autoUpdate: Boolean(parsed?.autoUpdate) };
+    }
+  } catch {
+    // ignore corrupted prefs
+  }
+  return { autoUpdate: false };
+}
+
+export function writeUpdatePrefs(next = {}, prefsPath = defaultPrefsPath()) {
+  const current = readUpdatePrefs(prefsPath);
+  const merged = {
+    autoUpdate: next.autoUpdate !== undefined ? Boolean(next.autoUpdate) : current.autoUpdate,
+  };
+  if (prefsPath) {
+    fs.mkdirSync(path.dirname(prefsPath), { recursive: true });
+    fs.writeFileSync(prefsPath, JSON.stringify(merged, null, 2) + "\n", "utf8");
+  }
+  return merged;
+}
+
 function whichBinary(bin) {
   if (!bin) return null;
   if (path.isAbsolute(bin)) {
@@ -132,6 +161,12 @@ function gitSync(repoDir, args) {
   } catch {
     return null;
   }
+}
+
+function isWorkingTreeDirty(repoDir) {
+  if (!repoDir) return false;
+  const out = gitSync(repoDir, ["status", "--porcelain"]);
+  return Boolean(out && out.length > 0);
 }
 
 function isGitAncestor(repoDir, ancestorSha, descendantRef = "HEAD") {
@@ -211,6 +246,7 @@ function detectLocalCompanion() {
   const repoDir = findEnclosingGitRepo(COMPANION_ROOT);
   const sha = repoDir ? gitSync(repoDir, ["rev-parse", "HEAD"]) : null;
   const branch = repoDir ? gitSync(repoDir, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
+  const dirty = repoDir ? isWorkingTreeDirty(repoDir) : false;
   const distIndex = path.join(COMPANION_ROOT, "dist", "index.html");
   const rebuildNeeded = repoDir ? checkRebuildNeeded(repoDir, distIndex, REPO_SPECS.companion.buildPaths) : false;
 
@@ -221,6 +257,7 @@ function detectLocalCompanion() {
     sha,
     shortSha: sha ? sha.slice(0, 7) : null,
     branch,
+    dirty,
     repoDir: repoDir || COMPANION_ROOT,
     binaryPath: path.join(COMPANION_ROOT, "bin", "bluedraft-companion.mjs"),
     rebuildNeeded,
@@ -275,6 +312,7 @@ function detectLocalBluedraft() {
   const repoDir = findEnclosingGitRepo(realBin);
   const sha = repoDir ? gitSync(repoDir, ["rev-parse", "HEAD"]) : null;
   const branch = repoDir ? gitSync(repoDir, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
+  const dirty = repoDir ? isWorkingTreeDirty(repoDir) : false;
   const rebuildNeeded = repoDir ? checkRebuildNeeded(repoDir, realBin, REPO_SPECS.bluedraft.buildPaths) : false;
 
   return {
@@ -285,6 +323,7 @@ function detectLocalBluedraft() {
     sha,
     shortSha: sha ? sha.slice(0, 7) : null,
     branch,
+    dirty,
     repoDir,
     binaryPath: binPath,
     rebuildNeeded,
@@ -317,6 +356,7 @@ function detectLocalBaker() {
   const repoDir = findEnclosingGitRepo(realBin);
   const sha = repoDir ? gitSync(repoDir, ["rev-parse", "HEAD"]) : null;
   const branch = repoDir ? gitSync(repoDir, ["rev-parse", "--abbrev-ref", "HEAD"]) : null;
+  const dirty = repoDir ? isWorkingTreeDirty(repoDir) : false;
   const rebuildNeeded = repoDir ? checkRebuildNeeded(repoDir, realBin, REPO_SPECS["bluedraft-baker"].buildPaths) : false;
 
   return {
@@ -326,6 +366,7 @@ function detectLocalBaker() {
     sha,
     shortSha: sha ? sha.slice(0, 7) : null,
     branch,
+    dirty,
     repoDir,
     binaryPath: probed.path,
     rebuildNeeded,
@@ -451,6 +492,7 @@ export function evaluateComponentUpdate(spec, local, remote, opts = {}) {
     installedSha: local.sha || null,
     installedShortSha: local.shortSha || (local.sha ? local.sha.slice(0, 7) : null),
     branch: local.branch || null,
+    dirty: Boolean(local.dirty),
     repoDir: local.repoDir || null,
     binaryPath: local.binaryPath || null,
     latestVersion: remote?.latestVersion || remote?.latestTag || null,
@@ -461,6 +503,7 @@ export function evaluateComponentUpdate(spec, local, remote, opts = {}) {
     compareUrl: null,
     localAhead: false,
     rebuildNeeded: Boolean(local.rebuildNeeded),
+    canAutoUpdate: false,
     status: "up-to-date",
     reason: null,
     error: null,
@@ -524,6 +567,13 @@ export function evaluateComponentUpdate(spec, local, remote, opts = {}) {
   } else {
     base.status = "up-to-date";
     base.reason = base.localAhead ? "Up to date (local commits ahead of main)" : "Up to date";
+  }
+
+  const onMainBranch = !base.branch || base.branch === spec.branch;
+  if (base.status === "rebuild-needed") {
+    base.canAutoUpdate = Boolean(base.repoDir);
+  } else if (base.status === "update-available") {
+    base.canAutoUpdate = Boolean(base.repoDir && !base.dirty && onMainBranch);
   }
 
   return base;
@@ -609,7 +659,10 @@ export function buildUpdateGuidance(components) {
 
 function localFingerprint(locals) {
   return locals
-    .map((l) => `${l.id}:${l.installed ? 1 : 0}:${l.version || ""}:${l.sha || ""}:${l.rebuildNeeded ? 1 : 0}:${l.compatible ? 1 : 0}`)
+    .map(
+      (l) =>
+        `${l.id}:${l.installed ? 1 : 0}:${l.version || ""}:${l.sha || ""}:${l.rebuildNeeded ? 1 : 0}:${l.compatible ? 1 : 0}:${l.dirty ? 1 : 0}:${l.branch || ""}`
+    )
     .join("|");
 }
 
@@ -669,7 +722,8 @@ export async function checkForUpdates(opts = {}) {
       typeof cached.checkedAtMs === "number" &&
       now - cached.checkedAtMs < ttlMs
     ) {
-      return { ...cached.report, cached: true };
+      const prefs = readUpdatePrefs(opts.prefsPath);
+      return { ...cached.report, cached: true, autoUpdate: prefs.autoUpdate, applyJob: getApplyStatus() };
     }
   }
 
@@ -721,12 +775,16 @@ export async function checkForUpdates(opts = {}) {
     const offline = validComponents.length > 0 && validComponents.every((c) => c.status === "offline");
     const guidance = buildUpdateGuidance(validComponents);
 
+    const prefs = readUpdatePrefs(opts.prefsPath);
     const report = {
       checkedAt: new Date(now).toISOString(),
       cached: false,
       offline,
       hasUpdate: updates.length > 0,
       updateCount: updates.length,
+      canAutoUpdateCount: updates.filter((c) => c.canAutoUpdate).length,
+      autoUpdate: prefs.autoUpdate,
+      applyJob: getApplyStatus(),
       components: validComponents,
       aiPrompt: guidance.aiPrompt,
       shellCommands: guidance.shellCommands,
@@ -745,4 +803,203 @@ export async function checkForUpdates(opts = {}) {
     return inflightPromise;
   }
   return run();
+}
+
+let activeApplyJob = null;
+let lastApplyJob = null;
+
+function cloneJob(job) {
+  if (!job) return null;
+  return {
+    ...job,
+    steps: job.steps.map((s) => ({ ...s })),
+  };
+}
+
+export function getApplyStatus() {
+  return cloneJob(activeApplyJob || lastApplyJob);
+}
+
+async function defaultRunCommand(cmd, args, { cwd, timeoutMs = 10 * 60 * 1000 } = {}) {
+  const pathEnv = process.env.PATH || "";
+  const home = os.homedir();
+  const extraDirs = [
+    path.join(home, ".local/bin"),
+    path.join(home, ".cargo/bin"),
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+  ];
+  const mergedPath = [...new Set([...extraDirs, ...pathEnv.split(path.delimiter)])].filter(Boolean).join(path.delimiter);
+  const { stdout, stderr } = await execFileAsync(cmd, args, {
+    cwd,
+    timeout: timeoutMs,
+    maxBuffer: 8 * 1024 * 1024,
+    env: { ...process.env, PATH: mergedPath, GIT_TERMINAL_PROMPT: "0" },
+  });
+  return { stdout: String(stdout || ""), stderr: String(stderr || "") };
+}
+
+/**
+ * Safely apply available updates for clean local git checkouts (or rebuild-needed repos).
+ * Never overwrites uncommitted changes (dirty working trees are safely skipped) and always
+ * uses fast-forward-only pulls (`git pull --ff-only`).
+ */
+export async function applyUpdates(opts = {}) {
+  if (activeApplyJob) return cloneJob(activeApplyJob);
+
+  const onProgress = typeof opts.onProgress === "function" ? opts.onProgress : () => {};
+  const runCommand = opts.runCommand || defaultRunCommand;
+  const checkDirty = opts.checkDirty || isWorkingTreeDirty;
+  const detectPkgManager =
+    opts.detectPkgManager ||
+    ((dir) => (fs.existsSync(path.join(dir, "pnpm-lock.yaml")) && whichBinary("pnpm") ? "pnpm" : "npm"));
+
+  const report = opts.report || (await checkForUpdates({ force: true, ...opts.checkOpts }));
+  const filterSet = Array.isArray(opts.components) && opts.components.length ? new Set(opts.components) : null;
+  const targets = (report.components || []).filter(
+    (c) =>
+      (c.status === "update-available" || c.status === "rebuild-needed") &&
+      (!filterSet || filterSet.has(c.id))
+  );
+
+  const job = {
+    id: `upd_${Date.now().toString(36)}`,
+    state: "running",
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    needsRestart: false,
+    restarting: false,
+    updatedCount: 0,
+    skippedCount: 0,
+    errorCount: 0,
+    steps: targets.map((c) => ({
+      id: c.id,
+      name: c.name,
+      action: c.status === "rebuild-needed" ? "rebuild" : "update",
+      status: "pending",
+      phase: "queued",
+      message: "Queued",
+      output: "",
+    })),
+  };
+
+  if (targets.length === 0) {
+    job.state = "done";
+    job.finishedAt = new Date().toISOString();
+    lastApplyJob = cloneJob(job);
+    onProgress(cloneJob(job));
+    return cloneJob(job);
+  }
+
+  activeApplyJob = job;
+  const emitProgress = () => {
+    lastApplyJob = cloneJob(job);
+    onProgress(cloneJob(job));
+  };
+  emitProgress();
+
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      const c = targets[i];
+      const step = job.steps[i];
+      const spec = REPO_SPECS[c.id];
+      const repoDir = c.repoDir;
+      step.status = "running";
+
+      if (!spec || !repoDir) {
+        step.status = "skipped";
+        step.phase = "skipped";
+        step.message = "No local git checkout found";
+        job.skippedCount++;
+        emitProgress();
+        continue;
+      }
+
+      try {
+        let pulled = false;
+        if (c.status === "update-available") {
+          const branch = c.branch || spec.branch;
+          if (branch !== spec.branch) {
+            step.status = "skipped";
+            step.phase = "skipped";
+            step.message = `Skipped: on branch "${branch}" (not ${spec.branch})`;
+            job.skippedCount++;
+            emitProgress();
+            continue;
+          }
+          if (checkDirty(repoDir)) {
+            step.status = "skipped";
+            step.phase = "skipped";
+            step.message = "Skipped: uncommitted local changes — commit or stash first";
+            job.skippedCount++;
+            emitProgress();
+            continue;
+          }
+          step.phase = "pull";
+          step.message = `Pulling origin/${spec.branch}…`;
+          emitProgress();
+          const pullRes = await runCommand("git", ["-C", repoDir, "pull", "--ff-only", "origin", spec.branch], {
+            cwd: repoDir,
+            timeoutMs: 60_000,
+          });
+          step.output = [pullRes.stdout, pullRes.stderr].filter(Boolean).join("\n").slice(-1200);
+          pulled = true;
+        }
+
+        if (c.id === "companion") {
+          const pm = detectPkgManager(repoDir);
+          if (pulled) {
+            step.phase = "install";
+            step.message = `Syncing dependencies (${pm})…`;
+            emitProgress();
+            const installArgs = pm === "pnpm" ? ["install", "--frozen-lockfile"] : ["ci"];
+            try {
+              await runCommand(pm, installArgs, { cwd: repoDir, timeoutMs: 180_000 });
+            } catch {
+              // Fall back to regular install if lockfile changed across updates
+              await runCommand(pm, ["install"], { cwd: repoDir, timeoutMs: 180_000 });
+            }
+          }
+          step.phase = "build";
+          step.message = "Building Companion UI bundle…";
+          emitProgress();
+          const buildRes = await runCommand(pm, ["run", "build"], { cwd: repoDir, timeoutMs: 180_000 });
+          step.output = [buildRes.stdout, buildRes.stderr].filter(Boolean).join("\n").slice(-1200);
+          if (pulled) job.needsRestart = true;
+        } else if (c.id === "bluedraft" || c.id === "bluedraft-baker") {
+          step.phase = "build";
+          step.message = `Compiling ${c.name} (cargo build --release)…`;
+          emitProgress();
+          const buildRes = await runCommand("cargo", ["build", "--release", "--locked"], {
+            cwd: repoDir,
+            timeoutMs: 10 * 60 * 1000,
+          });
+          step.output = [buildRes.stdout, buildRes.stderr].filter(Boolean).join("\n").slice(-1200);
+        }
+
+        step.status = "done";
+        step.phase = "done";
+        step.message = pulled ? "Updated and rebuilt" : "Rebuilt cleanly";
+        job.updatedCount++;
+        emitProgress();
+      } catch (err) {
+        step.status = "error";
+        step.phase = "error";
+        step.message = err?.message ? String(err.message).split("\n")[0].slice(0, 180) : "Update failed";
+        step.output = String(err?.stderr || err?.stdout || err?.message || "").slice(-1600);
+        job.errorCount++;
+        emitProgress();
+      }
+    }
+
+    job.state = job.errorCount > 0 && job.updatedCount === 0 ? "error" : "done";
+    job.finishedAt = new Date().toISOString();
+    clearUpdateCache();
+  } finally {
+    lastApplyJob = cloneJob(job);
+    activeApplyJob = null;
+    onProgress(cloneJob(job));
+  }
+
+  return cloneJob(job);
 }

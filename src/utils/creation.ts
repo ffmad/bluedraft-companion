@@ -193,6 +193,7 @@ export interface RecordedReplayStep {
   label: string;
   ms: number;
   checkpointUrl?: string | null;
+  checkpointId?: string;
   status?: string;
   phase?: string;
 }
@@ -216,6 +217,7 @@ export function buildRecordedReplaySteps(
       label: `S${cp.stage} · ${cp.label}`,
       ms: 2200,
       checkpointUrl: cp.url || null,
+      checkpointId: cp.id,
     }));
   }
 
@@ -240,6 +242,31 @@ export function buildRecordedReplaySteps(
     return out;
   }
   return [];
+}
+
+// While a nested scene is being authored, sub/*.glb and the bare root
+// sculpt can appear before (or between) complete assemblies. Those files
+// remain available in Files. The live stage should keep the whole layout.
+export function primaryBuildAsset(p: Pick<ProjectManifest, "blueprint" | "glbs" | "pipeline" | "tomlFile">) {
+  const glbs = p.glbs || [];
+  const root = glbs.find(g => !g.name.startsWith("sub/"));
+  if (!p.blueprint?.parts?.some(part => part.detail_level === "expanded")) return root || glbs[0];
+  const stem = p.tomlFile?.replace(/\.bp\.toml$/i, "");
+  const assembled = glbs.find(g => !g.name.startsWith("sub/") && !isDebugGlb(g.name) &&
+    /(?:^|[._-])(?:baked?|animated|raw|assembled)(?=[._-])/i.test(g.name));
+  if (assembled && (!root || root.name === stem + ".glb" || isDebugGlb(root.name))) return assembled;
+  if (p.pipeline?.active && (!root || root.name === stem + ".glb")) return undefined;
+  return root || glbs[0];
+}
+
+export function creationEntry(p: Pick<ProjectManifest, "pipeline" | "glbs"> | null) {
+  const pipe = p?.pipeline;
+  const latest = pipe?.stages?.filter(usableStage).at(-1)?.id;
+  const waitingForFirstBuild = !p?.glbs?.length && !pipe?.events?.length;
+  return {
+    stage: pipe?.active ? pipe.currentStage || 1 : latest || (p?.glbs?.length ? 5 : 1),
+    follow: !!pipe?.active || waitingForFirstBuild,
+  };
 }
 
 export function usableStage(stage: PipelineStageItem) {
@@ -285,7 +312,7 @@ export interface PartLineageDossier {
   partId: string;
   label: string;
   part: BlueprintPart | null;
-  joint: BlueprintJoint | null;
+  joint: (BlueprintJoint & { label?: string }) | null;
   dfm: DfmPartMetric | null;
   dfmMinWallThreshold: number;
   tex: MeshTexMetric | null;
@@ -310,7 +337,7 @@ export function buildPartLineage(project: ProjectManifest | null, partId: string
     project.blueprint?.parts?.find((p) => p.label.toLowerCase() === low) ||
     null;
 
-  const joint =
+  const joint: PartLineageDossier["joint"] =
     project.blueprint?.joints?.find((j) =>
       (j.part_ids || []).some((pid) => pid.toLowerCase() === low),
     ) || null;
@@ -329,6 +356,8 @@ export function buildPartLineage(project: ProjectManifest | null, partId: string
 
   const checks = (project.checks || []).filter((c) => checkMatchesPart(c, part?.id || partId));
 
+  const wallFlag = checks.some(c => c.scope === "dfm" && c.severity !== "pass" &&
+    (c.code === "thin_wall" || c.code === "dfm_thin_wall"));
   const subAssembly =
     (project.subParts || []).find(
       (sp) => sp.id.toLowerCase() === low || (sp.partIds || []).some((pid) => pid.toLowerCase() === low),
@@ -376,7 +405,7 @@ export function buildPartLineage(project: ProjectManifest | null, partId: string
             : `Solved blueprint volume for ${label}.`;
         case 3:
           if (dfm) {
-            const thin = dfm.min_wall_mm != null && dfm.min_wall_mm < dfmMinWallThreshold;
+            const thin = wallFlag;
             return thin
               ? `Sculpted ${dfm.tris ?? "—"} tris · min wall ${dfm.min_wall_mm?.toFixed(2)} mm vs ${dfmMinWallThreshold} mm ${dfmProcessLabel} advisory.`
               : `Sculpted ${dfm.tris ?? "—"} tris · min wall ${dfm.min_wall_mm?.toFixed(2) ?? "—"} mm (${dfmProcessLabel}), ${dfm.standing_overhang_pct?.toFixed(0) ?? 0}% overhang.`;
@@ -417,7 +446,7 @@ export function buildPartLineage(project: ProjectManifest | null, partId: string
       } else if (stageId === 3) {
         if (dfm?.tris != null) out.push({ label: "Tris", value: dfm.tris.toLocaleString() });
         if (dfm?.min_wall_mm != null) {
-          const thin = dfm.min_wall_mm < dfmMinWallThreshold;
+          const thin = wallFlag;
           out.push({
             label: "Min wall",
             value: `${dfm.min_wall_mm.toFixed(2)} / ${dfmMinWallThreshold} mm`,
@@ -446,6 +475,19 @@ export function buildPartLineage(project: ProjectManifest | null, partId: string
       return out;
     },
   };
+}
+
+/** Mask live reports while a recorded asset is visible. Revisited blobs
+ * may have different proofs, so a replay beat also supplies its entry ID. */
+export function projectAtCheckpoint(project: ProjectManifest, url?: string | null, id?: string | null): ProjectManifest {
+  const path = url?.split("?")[0];
+  if (!path) return project;
+  const entries = project.pipeline?.checkpoints || [];
+  const cp = [...entries].reverse().find(c => c.url?.split("?")[0] === path && (!id || id === c.id));
+  if (!cp && !path.includes("/.bluedraft-checkpoints/")) return project;
+  const proof = cp?.proof && cp.proof.hash === cp.hash ? cp.proof : null;
+  return { ...project, viewedCheckpoint: cp, checks: proof?.checks || [], checkScopes: proof?.checkScopes,
+    geoReport: null, texReport: null, dfmReport: null, ecad: null, diffs: [] };
 }
 
 export interface StageContextAction {
@@ -496,6 +538,19 @@ export function stageSummaryAndAction(
   const subPrefix = activeSub ? `${activeSub.label || activeSub.id}: ` : "";
   const subTotalsPrefix = activeSub ? `${activeSub.label || activeSub.id} · Root totals: ` : "";
   const glbRes = distinctStageAsset(stageId, project.glbs || [], project.pipeline?.checkpoints || []);
+
+  const cp = project.viewedCheckpoint;
+  if (cp && stageId >= 3) {
+    const scopes = project.checkScopes;
+    const results = [scopes?.geo, scopes?.tex, scopes?.dfm]
+      .filter(s => s && s.status !== "none").map(s => s!.headline);
+    const sentence = [subTotalsPrefix ? subTotalsPrefix.trim() : "", cp.label, results.join(" · ") || "No checks saved"]
+      .filter(Boolean).join(" · ");
+    return { sentence, action: stageId === 5
+      ? project.renders?.length ? { id: "split_render", label: "Split Render", icon: "compare" }
+        : { id: "open_checks", label: "All Checks", icon: "shield" }
+      : { id: "clay_pbr", label: "Clay ↔ PBR", icon: "compare" } };
+  }
 
   switch (stageId) {
     case 1: {

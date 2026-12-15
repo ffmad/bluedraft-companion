@@ -1,14 +1,72 @@
 // Domain-agnostic BlueDraft look-dev & lighting engine shared across Companion,
 // Studio (via scripts/sync-runtime.mjs), ProjectView, StudyStage, and offline HTML viewers.
+// Powered by Three.js WebGPURenderer + TSL.
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { upgradeFurMaterial } from "./stageFur";
+import {
+  PMREMGenerator,
+  PhysicalLightingModel,
+  RenderPipeline,
+  type UniformNode,
+  type WebGPURenderer,
+  type WebGPURendererParameters,
+  Renderer, WebGPUBackend, StandardNodeLibrary,
+} from "three/webgpu";
+import {
+  cameraViewMatrix,
+  clamp,
+  diffuseColor,
+  dot,
+  float,
+  mix,
+  mrt,
+  normalView,
+  normalize,
+  output,
+  pass,
+  positionViewDirection,
+  pow,
+  uniform,
+  vec3,
+  vec4,
+} from "three/tsl";
+import { ao } from "three/examples/jsm/tsl/display/GTAONode.js";
+import { bloom } from "three/examples/jsm/tsl/display/BloomNode.js";
+import { upgradeFurMaterial, upgradeStandardToNodeMaterial } from "./stageFur";
 
-export { upgradeFurMaterial };
+export { upgradeFurMaterial, upgradeStandardToNodeMaterial };
+export type StageRenderer = WebGPURenderer;
+
+
+export const GPU_REQUIRED = "WebGPU is unavailable. Open this page over HTTPS or localhost in a WebGPU-enabled browser with hardware acceleration.";
+
+/** Reproduce Three r187's native renderer setup via its public constructor
+ * parameters. Never construct a second backend or depend on private fields. */
+export function createWebGPU(options: Omit<WebGPURendererParameters, "forceWebGL" | "getFallback"> = {}): WebGPURenderer {
+  const config = { ...options, getFallback: null };
+  const renderer = new Renderer(new WebGPUBackend(config), config);
+  return Object.assign(renderer, {
+    library: new StandardNodeLibrary(),
+    isWebGPURenderer: true as const,
+  });
+}
+
+export async function initWebGPU(renderer: WebGPURenderer): Promise<void> {
+  if (!(globalThis.navigator as (Navigator & { gpu?: unknown }) | undefined)?.gpu || !globalThis.isSecureContext)
+    throw new Error(GPU_REQUIRED);
+  try {
+    if (!(renderer.backend instanceof WebGPUBackend)) throw new Error("Unexpected graphics backend");
+    await renderer.init();
+    if (getRendererBackendLabel(renderer) !== "WebGPU") throw new Error("No WebGPU device");
+    if ("dataset" in renderer.domElement) renderer.domElement.dataset.backend = "WebGPU";
+  } catch (cause) {
+    throw new Error(GPU_REQUIRED, { cause });
+  }
+}
+
+export function getRendererBackendLabel(renderer?: WebGPURenderer | null): "WebGPU" | "none" {
+  const b = renderer?.backend as {isWebGPUBackend?:boolean,device?:unknown}|undefined;
+  return b?.isWebGPUBackend && b.device ? "WebGPU" : "none";
+}
 
 export type StudioLightingMode = "studio" | "bright" | "fixed";
 export type LightingPreset = "studio" | "editorial_sunlit" | "overcast_daylight" | "gallery_dramatic";
@@ -280,7 +338,7 @@ function normPreset(raw?: string, fallback: LightingPreset = "studio"): Lighting
   if (s === "editorial_sunlit" || s === "sunlit_interior" || s === "sunlit" || s === "architectural") return "editorial_sunlit";
   if (s === "overcast_daylight" || s === "overcast") return "overcast_daylight";
   if (s === "gallery_dramatic" || s === "dramatic" || s === "gallery") return "gallery_dramatic";
-  if (s === "studio") return "studio";
+  if (s === "studio" || s === "studio_dark" || s === "studio_light") return "studio";
   return fallback;
 }
 
@@ -383,7 +441,7 @@ function mulberry32(seed: number) {
 }
 
 const goboTextureCache = new Map<string, THREE.CanvasTexture>();
-const sunlitPmremCache = new WeakMap<THREE.WebGLRenderer, Map<string, THREE.Texture>>();
+const sunlitPmremCache = new WeakMap<WebGPURenderer, Map<string, THREE.Texture>>();
 
 /**
  * Procedural sun gobo cookie generator for Three.js `SpotLight.map`.
@@ -600,9 +658,8 @@ export function createGoboTexture(
  * Build a 360° continuous studio light-tent PMREM environment (zero black reflection holes!).
  * Ideal for consumer hardware, watches, cameras, and precision mechanical assemblies.
  */
-export function createStudioLightTentEnv(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
+export function createStudioLightTentEnv(renderer: WebGPURenderer): THREE.Texture {
+  const pmrem = new PMREMGenerator(renderer);
 
   const envScene = new THREE.Scene();
 
@@ -659,7 +716,7 @@ export function createStudioLightTentEnv(renderer: THREE.WebGLRenderer): THREE.T
  * chrome, marble, oak, and plaster carry coherent warm indirect reflections instead of cool grey.
  */
 export function createSunlitPmremEnv(
-  renderer: THREE.WebGLRenderer,
+  renderer: WebGPURenderer,
   envSpec: ResolvedLightingSpec["environment"],
   sunSpec: ResolvedLightingSpec["sun"]
 ): THREE.Texture {
@@ -672,8 +729,7 @@ export function createSunlitPmremEnv(
   const hit = byKey.get(key);
   if (hit) return hit;
 
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
+  const pmrem = new PMREMGenerator(renderer);
 
   const envScene = new THREE.Scene();
 
@@ -741,7 +797,7 @@ export function createSunlitPmremEnv(
   return envRT.texture;
 }
 
-function disposeTempScene(envScene: THREE.Scene, domeTex: THREE.Texture, pmrem: THREE.PMREMGenerator) {
+function disposeTempScene(envScene: THREE.Scene, domeTex: THREE.Texture, pmrem: PMREMGenerator) {
   envScene.traverse((obj) => {
     const m = obj as THREE.Mesh;
     m.geometry?.dispose();
@@ -1088,6 +1144,9 @@ export function buildDraftingLines(
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+  const normals = new Float32Array(pts.length);
+  for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+  geo.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
   const mat = new THREE.LineBasicMaterial({
     color: new THREE.Color(draft.color || "#d6ecff"),
     transparent: true,
@@ -1113,99 +1172,103 @@ export function buildDraftingLines(
 }
 
 interface BotanicalSssUniforms {
-  uBdSunDir: { value: THREE.Vector3 };
-  uBdSunColor: { value: THREE.Color };
-  uBdSssStrength: { value: number };
+  uBdSunDir: UniformNode<"vec3">;
+  uBdSunColor: UniformNode<"color">;
+  uBdSssStrength: UniformNode<"float">;
+}
+
+class BdBotanicalSssLightingModel extends PhysicalLightingModel {
+  private uniforms: BotanicalSssUniforms;
+
+  constructor(uniforms: BotanicalSssUniforms) {
+    super(false, false, false, false, false, false);
+    this.uniforms = uniforms;
+  }
+
+  finish(builder: any) {
+    super.finish(builder);
+    const { reflectedLight } = builder.context;
+    const bdSunView = normalize(cameraViewMatrix.mul(vec4(this.uniforms.uBdSunDir, 0.0)).xyz);
+    const bdTransDir = normalize(bdSunView.negate().add(normalView.mul(0.45)));
+    const bdBacklit = pow(clamp(dot(positionViewDirection, bdTransDir), 0.0, 1.0), 3.0);
+    const bdWrap = clamp(dot(normalView.negate(), bdSunView).mul(0.5).add(0.5), 0.0, 1.0).mul(0.22);
+    reflectedLight.directDiffuse.addAssign(
+      diffuseColor.rgb
+        .mul(this.uniforms.uBdSunColor)
+        .mul(bdBacklit.mul(0.45).add(bdWrap))
+        .mul(this.uniforms.uBdSssStrength)
+    );
+  }
 }
 
 function upgradeBotanicalCutoutMaterial(
   mat: THREE.Material,
-  opts?: { isWebGL2?: boolean; sunDir?: THREE.Vector3; sunColor?: THREE.Color; sssStrength?: number; isSkinned?: boolean }
-) {
+  opts?: { sunDir?: THREE.Vector3; sunColor?: THREE.Color; sssStrength?: number; isSkinned?: boolean }
+): THREE.Material {
   const std = mat as THREE.MeshStandardMaterial;
   const matName = (std.name || "").toLowerCase();
   const isFurOrHair =
     Boolean(opts?.isSkinned) ||
     Boolean((std as THREE.MeshPhysicalMaterial).sheen && (std as THREE.MeshPhysicalMaterial).sheen > 0.01) ||
-    Boolean(std.userData?.fur || std.userData?.hair || std.userData?.feather) ||
+    Boolean(std.userData?.fur || std.userData?.hair || std.userData?.feather || std.userData?.bdFur || std.userData?.bdFurCard) ||
     /fur|hair|whisker|eyelid|feather|coat|skin/.test(matName);
 
   // Never route animal fur, hair cards, or skinned creature layers through botanical leaf backlighting.
   if (isFurOrHair) {
-    if (std.alphaTest > 0 && opts?.isWebGL2 !== false && !std.alphaToCoverage) {
-      std.alphaToCoverage = true;
+    if (std.alphaToCoverage) {
+      std.alphaToCoverage = false;
       std.needsUpdate = true;
     }
-    return;
+    return mat;
   }
 
   const metalness = typeof std.metalness === "number" ? std.metalness : 0;
   const isFoliageCard =
     (std.alphaTest > 0 && std.side === THREE.DoubleSide && metalness < 0.25) ||
     Boolean(std.userData?.foliage || std.userData?.botanical);
-  if (!isFoliageCard) return;
-
-  if (opts?.isWebGL2 !== false && !std.alphaToCoverage) {
-    std.alphaToCoverage = true;
-    std.needsUpdate = true;
-  }
-  // Keep dielectric leaves deep and rich under bright PMREM studio/sky domes (no milky specular washout!)
-  if (typeof std.envMapIntensity !== "number" || std.envMapIntensity > 0.52) {
-    std.envMapIntensity = 0.52;
-  }
+  if (!isFoliageCard) return mat;
 
   const sunDir = opts?.sunDir ? opts.sunDir.clone().normalize() : new THREE.Vector3(-0.86, 0.48, -0.16).normalize();
   const sunColor = opts?.sunColor ? opts.sunColor.clone() : new THREE.Color("#ffd088");
   const sssStrength = opts?.sssStrength ?? 0.55;
 
-  const existing = std.userData.bdFoliageUniforms as BotanicalSssUniforms | undefined;
-  if (existing) {
+  const existing = std.userData?.bdFoliageUniforms as BotanicalSssUniforms | undefined;
+  if (existing && (mat as any).isNodeMaterial && std.userData?.__bdFoliagePatchedMat === mat) {
     existing.uBdSunDir.value.copy(sunDir);
     existing.uBdSunColor.value.copy(sunColor);
     existing.uBdSssStrength.value = sssStrength;
-    return;
+    std.alphaToCoverage = false;
+    return mat;
+  }
+
+  const nodeMat = upgradeStandardToNodeMaterial(mat);
+  nodeMat.alphaToCoverage = false;
+  // Keep dielectric leaves deep and rich under bright PMREM studio/sky domes (no milky specular washout!)
+  if (typeof nodeMat.envMapIntensity !== "number" || nodeMat.envMapIntensity > 0.52) {
+    nodeMat.envMapIntensity = 0.52;
   }
 
   const uniforms: BotanicalSssUniforms = {
-    uBdSunDir: { value: sunDir },
-    uBdSunColor: { value: sunColor },
-    uBdSssStrength: { value: sssStrength },
+    uBdSunDir: uniform(sunDir),
+    uBdSunColor: uniform(sunColor),
+    uBdSssStrength: uniform(sssStrength),
   };
-  std.userData.bdFoliageUniforms = uniforms;
-  const prevCompile = std.onBeforeCompile;
-  std.customProgramCacheKey = () => "bluedraft_botanical_sss_v1";
-  std.onBeforeCompile = (shader, renderer) => {
-    prevCompile?.call(std, shader, renderer);
-    if (!shader.fragmentShader.includes("#include <lights_fragment_end>")) return;
-    shader.uniforms.uBdSunDir = uniforms.uBdSunDir;
-    shader.uniforms.uBdSunColor = uniforms.uBdSunColor;
-    shader.uniforms.uBdSssStrength = uniforms.uBdSssStrength;
-    shader.fragmentShader =
-      `uniform vec3 uBdSunDir;\nuniform vec3 uBdSunColor;\nuniform float uBdSssStrength;\n` +
-      shader.fragmentShader.replace(
-        "#include <lights_fragment_end>",
-        `#include <lights_fragment_end>
-        {
-          vec3 bdSunView = normalize((viewMatrix * vec4(uBdSunDir, 0.0)).xyz);
-          vec3 bdTransDir = normalize(-bdSunView + normal * 0.45);
-          float bdBacklit = pow(clamp(dot(geometryViewDir, bdTransDir), 0.0, 1.0), 3.0);
-          float bdWrap = clamp(dot(-normal, bdSunView) * 0.5 + 0.5, 0.0, 1.0) * 0.22;
-          reflectedLight.directDiffuse += diffuseColor.rgb * uBdSunColor * (bdBacklit * 0.45 + bdWrap) * uBdSssStrength;
-        }`
-      );
-  };
-  std.needsUpdate = true;
+  nodeMat.userData = { ...nodeMat.userData, bdFoliageUniforms: uniforms, __bdFoliagePatchedMat: nodeMat };
+  const sssModel = new BdBotanicalSssLightingModel(uniforms);
+  (nodeMat as any).setupLightingModel = () => sssModel;
+  nodeMat.needsUpdate = true;
+  return nodeMat;
 }
 
 /**
  * Configure opaque vs transparent meshes cleanly for shadows, transparent-safe GTAO,
  * and generic botanical foliage shading (`alphaToCoverage` + sun-aligned backlit translucency
- * on dielectric `alphaTest > 0` + `DoubleSide` cutout cards).
+ * on dielectric `alphaTest > 0` + `DoubleSide` cutout cards) + TSL fur/feather shaders.
  */
 export function prepareShadowReceivers(
   root: THREE.Object3D,
   enableShadows: boolean,
-  opts?: { isWebGL2?: boolean; sunDir?: THREE.Vector3; sunColor?: THREE.Color; sssStrength?: number }
+  opts?: { sunDir?: THREE.Vector3; sunColor?: THREE.Color; sssStrength?: number }
 ) {
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -1215,7 +1278,8 @@ export function prepareShadowReceivers(
       obj.userData.skipGTAO = true;
       return;
     }
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    const isArr = Array.isArray(obj.material);
+    const mats = isArr ? (obj.material as THREE.Material[]).slice() : [obj.material as THREE.Material];
     const isTransparent = mats.some((m) => {
       if (!m) return false;
       const anyM = m as THREE.MeshPhysicalMaterial;
@@ -1233,17 +1297,24 @@ export function prepareShadowReceivers(
     if (isSkinned) {
       obj.frustumCulled = false;
     }
-    for (const m of mats) {
-      if (m) {
-        upgradeFurMaterial(m, obj, { isWebGL2: opts?.isWebGL2 });
-        upgradeBotanicalCutoutMaterial(m, opts ? { ...opts, isSkinned } : { isSkinned });
+    let replaced = false;
+    for (let i = 0; i < mats.length; i++) {
+      const orig = mats[i];
+      if (!orig) continue;
+      let next = upgradeFurMaterial(orig, obj);
+      next = upgradeBotanicalCutoutMaterial(next, opts ? { ...opts, isSkinned } : { isSkinned });
+      if (next !== orig) {
+        mats[i] = next;
+        replaced = true;
       }
+    }
+    if (replaced) {
+      obj.material = isArr ? mats : mats[0];
     }
     // Outer alpha-cutout skinned shells (fur layers, hair cards) skip castShadow to avoid
     // multi-layer shadow-map acne while the solid skinned core body casts crisp grounded shadows.
     obj.castShadow = enableShadows && !isTransparent && !(isSkinned && isCutout);
     obj.receiveShadow = enableShadows;
-    // Skip GTAOPass on transparent glazing AND alphaTest cutout layers (GTAOPass normal-override ignores alpha cutout!)
     if (isTransparent || isCutout) {
       obj.userData.skipGTAO = true;
     }
@@ -1267,7 +1338,7 @@ export interface EditorialLightingHandle {
  */
 export function createEditorialLightingRig(
   scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer,
+  renderer: WebGPURenderer,
   spec: ResolvedLightingSpec,
   bounds: THREE.Box3,
   bpToWorld = 0.001,
@@ -1419,14 +1490,15 @@ export function createEditorialLightingRig(
   // Sync sun direction & color into any upgraded botanical alpha-cutout materials in the scene
   const sunColorObj = new THREE.Color(spec.sun.color);
   prepareShadowReceivers(scene, spec.sun.enabled, {
-    isWebGL2: Boolean(renderer.capabilities?.isWebGL2),
     sunDir,
     sunColor: sunColorObj,
     sssStrength: spec.sun.enabled ? Math.min(1.0, spec.sun.intensity * 0.22) : 0.25,
   });
 
   scene.add(group);
-  renderer.shadowMap.needsUpdate = true;
+  if (sunLight?.shadow) {
+    sunLight.shadow.needsUpdate = true;
+  }
 
   return {
     spec,
@@ -1443,7 +1515,7 @@ export function createEditorialLightingRig(
 }
 
 export interface StagePostHandle {
-  composer: EffectComposer;
+  postProcessing: RenderPipeline;
   active: boolean;
   resize: (width: number, height: number, pixelRatio?: number) => void;
   render: () => void;
@@ -1451,13 +1523,13 @@ export interface StagePostHandle {
 }
 
 /**
- * Alpha-safe desktop WebGL2 HDR post-processing pipeline:
- * `HalfFloatType + 4x MSAA` -> `RenderPass` -> transparent-safe `GTAOPass` ->
- * alpha-preserving high-threshold `UnrealBloomPass` -> `OutputPass` (single AgX/ACES + sRGB).
+ * Alpha-safe TSL `RenderPipeline` pipeline for `WebGPURenderer`:
+ * `pass(scene, camera)` with MRT (`output`, `normal: normalView`) -> `ao()` (`GTAONode`) ->
+ * alpha-preserving high-threshold `bloom()` (`BloomNode`) -> single AgX/ACES tone-mapping + sRGB output.
  * Automatically returns `null` when both `contact_ao` and `bloom` are disabled (zero cost for products!).
  */
 export function createStagePostPipeline(
-  renderer: THREE.WebGLRenderer,
+  renderer: WebGPURenderer,
   scene: THREE.Scene,
   camera: THREE.PerspectiveCamera,
   postSpec: ResolvedLightingSpec["post"],
@@ -1470,120 +1542,79 @@ export function createStagePostPipeline(
 
   const w = Math.max(1, Math.round(width));
   const h = Math.max(1, Math.round(height));
-  const dpr = renderer.getPixelRatio();
-  const isWebGL2 = Boolean(renderer.capabilities?.isWebGL2);
-  const msaa = isWebGL2 ? Math.min(opts?.samples ?? 4, renderer.capabilities.maxSamples || 4) : 0;
+  const msaaSamples = Math.max(0, Math.min(4, opts?.samples ?? 4));
 
-  const rt = new THREE.WebGLRenderTarget(Math.round(w * dpr), Math.round(h * dpr), {
-    type: isWebGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType,
-    samples: msaa,
+  const postProcessing = new RenderPipeline(renderer);
+  // Note: WebGPU cannot resolve multisampled depth textures for GTAONode sampling;
+  // use MSAA when only bloom is active and full-DPR single-sample MRT when GTAO reads depth.
+  const scenePass = pass(scene, camera, {
+    type: THREE.HalfFloatType,
+    samples: postSpec.contact_ao ? 0 : msaaSamples,
   });
-
-  const composer = new EffectComposer(renderer, rt);
-  composer.setPixelRatio(dpr);
-  composer.setSize(w, h);
-
-  const renderPass = new RenderPass(scene, camera);
-  composer.addPass(renderPass);
-
-  let gtaoPass: GTAOPass | null = null;
   if (postSpec.contact_ao) {
-    gtaoPass = new GTAOPass(scene, camera, w, h);
-    gtaoPass.output = GTAOPass.OUTPUT.Default;
-    gtaoPass.blendIntensity = Math.max(0.1, Math.min(1.5, postSpec.ao_intensity));
-    gtaoPass.updateGtaoMaterial({
-      radius: Math.max(0.04, Math.min(1.2, postSpec.ao_radius)),
-      distanceExponent: 2.0,
-      thickness: 1.0,
-      scale: 1.0,
-      samples: 16,
-      distanceFallOff: 1.0,
-    });
+    scenePass.setMRT(
+      mrt({
+        output,
+        normal: normalView,
+      })
+    );
+  }
+  scenePass.setSize(Math.floor(w * renderer.getPixelRatio()), Math.floor(h * renderer.getPixelRatio()));
 
-    // CRITICAL: Hide transparent glazing, portals, lines & helpers during GTAOPass so they never turn solid black!
-    const origRender = gtaoPass.render.bind(gtaoPass);
-    gtaoPass.render = (r, wb, rb, dt, ma) => {
-      const hidden: THREE.Object3D[] = [];
-      scene.traverse((obj) => {
-        if (!obj.visible) return;
-        if (obj.userData.skipGTAO || obj.userData.isLightingPortal) {
-          obj.visible = false;
-          hidden.push(obj);
-          return;
-        }
-        if (obj instanceof THREE.Line || obj instanceof THREE.LineSegments || obj instanceof THREE.GridHelper) {
-          obj.visible = false;
-          hidden.push(obj);
-          return;
-        }
-        if (obj instanceof THREE.Mesh) {
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          const isTrans = mats.some((m) => {
-            const anyM = m as THREE.MeshPhysicalMaterial | undefined;
-            return Boolean(
-              anyM &&
-                (anyM.transparent ||
-                  (typeof anyM.opacity === "number" && anyM.opacity < 0.88) ||
-                  (typeof anyM.alphaTest === "number" && anyM.alphaTest > 0.05))
-            );
-          });
-          if (isTrans) {
-            obj.visible = false;
-            hidden.push(obj);
-          }
-        }
-      });
-      try {
-        origRender(r, wb, rb, dt, ma);
-      } finally {
-        for (const o of hidden) o.visible = true;
-      }
-    };
-    composer.addPass(gtaoPass);
+  const scenePassColor = scenePass.getTextureNode("output");
+  let rgbNode: any = scenePassColor.rgb;
+  let aoPass: ReturnType<typeof ao> | null = null;
+  let bloomPass: ReturnType<typeof bloom> | null = null;
+
+  if (postSpec.contact_ao) {
+    const scenePassNormal = scenePass.getTextureNode("normal");
+    const scenePassDepth = scenePass.getTextureNode("depth");
+    aoPass = ao(scenePassDepth, scenePassNormal, camera);
+    aoPass.resolutionScale = 0.75;
+    aoPass.radius.value = Math.max(0.04, Math.min(1.2, postSpec.ao_radius));
+    aoPass.distanceExponent.value = 2.0;
+    aoPass.thickness.value = 1.0;
+    aoPass.scale.value = 1.0;
+    aoPass.samples.value = 16;
+    aoPass.distanceFallOff.value = 1.0;
+
+    const aoWeight = Math.max(0.1, Math.min(1.5, postSpec.ao_intensity));
+    // Blend GTAO by intensity and restrict strictly to rendered pixels (scenePassColor.a > 0)
+    const aoFactor = mix(float(1.0), aoPass.getTextureNode().r, float(aoWeight).mul(scenePassColor.a));
+    rgbNode = rgbNode.mul(aoFactor);
   }
 
-  let bloomPass: UnrealBloomPass | null = null;
   if (postSpec.bloom) {
-    bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(w, h),
+    bloomPass = bloom(
+      scenePassColor,
       Math.max(0, Math.min(0.8, postSpec.bloom_strength)),
       Math.max(0, Math.min(1.0, postSpec.bloom_radius)),
       Math.max(0.85, postSpec.bloom_threshold)
     );
-    // Preserve destination alpha channel so `alpha: true` transparent canvases never turn opaque black!
-    bloomPass.blendMaterial.blending = THREE.CustomBlending;
-    bloomPass.blendMaterial.blendEquation = THREE.AddEquation;
-    bloomPass.blendMaterial.blendSrc = THREE.OneFactor;
-    bloomPass.blendMaterial.blendDst = THREE.OneFactor;
-    bloomPass.blendMaterial.blendEquationAlpha = THREE.AddEquation;
-    bloomPass.blendMaterial.blendSrcAlpha = THREE.ZeroFactor;
-    bloomPass.blendMaterial.blendDstAlpha = THREE.OneFactor;
-    composer.addPass(bloomPass);
+    // Keep bloom within rendered alpha so `alpha: true` transparent canvases stay crisp with zero opaque backdrop bleed!
+    rgbNode = rgbNode.add(bloomPass.rgb.mul(scenePassColor.a));
   }
 
-  const outputPass = new OutputPass();
-  composer.addPass(outputPass);
+  postProcessing.outputNode = vec4(rgbNode, scenePassColor.a);
+  postProcessing.outputColorTransform = true;
+  postProcessing.needsUpdate = true;
 
   return {
-    composer,
+    postProcessing,
     active: true,
     resize: (nextW: number, nextH: number, nextDpr?: number) => {
-      const rw = Math.max(1, Math.round(nextW));
-      const rh = Math.max(1, Math.round(nextH));
-      if (nextDpr) composer.setPixelRatio(nextDpr);
-      composer.setSize(rw, rh);
-      if (gtaoPass) gtaoPass.setSize(rw, rh);
-      if (bloomPass) bloomPass.setSize(rw, rh);
+      // r187 PassNode works in physical pixels, matching renderer.getDrawingBufferSize().
+      const dpr = nextDpr ?? renderer.getPixelRatio();
+      scenePass.setSize(Math.max(1, Math.floor(nextW * dpr)), Math.max(1, Math.floor(nextH * dpr)));
     },
     render: () => {
-      composer.render();
+      postProcessing.render();
     },
     dispose: () => {
-      gtaoPass?.dispose();
+      aoPass?.dispose();
       bloomPass?.dispose();
-      outputPass.dispose();
-      composer.dispose();
-      rt.dispose();
+      scenePass.dispose();
+      postProcessing.dispose();
     },
   };
 }

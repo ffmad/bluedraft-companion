@@ -2,6 +2,12 @@
 // runs here. The Rust project preview subcommand only consumes declarative data.
 const { policy, provenance, requireTool, requireProject } = require("./compatibility.mjs");
 const { execFileSync } = require("node:child_process");
+const { projectLook, lookFile } = require("../design-brain/shaders.mjs");
+function validLook(bytes) {
+  if (bytes.length > 16384) return false;
+  try { return !!projectLook(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes))); }
+  catch { return false; }
+}
 function cliVersion(command = process.env.BLUEDRAFT_BIN || "bluedraft") {
   let output;
   try {
@@ -64,6 +70,7 @@ function validate(pkg) {
     previous = f.path;
     names.add(f.path.toLowerCase());
     const bytes = Buffer.from(f.data, "base64");
+    if (f.path === lookFile) check(validLook(bytes), "Invalid project look");
     total += bytes.length;
     check(
       total <= 32 * 1024 * 1024 && bytes.toString("base64") === f.data && f.sha256 === hash(bytes),
@@ -84,9 +91,10 @@ function applyChanges(pkg, edits, engine) {
     check(
       safe(name) &&
         typeof text === "string" &&
-        ((name.endsWith(".bp.toml") && Buffer.byteLength(text) <= 2097152) ||
+        ((name === lookFile && validLook(Buffer.from(text))) ||
+          (name.endsWith(".bp.toml") && Buffer.byteLength(text) <= 2097152) ||
           (/^knowledge\/[a-zA-Z0-9_-]+\.md$/.test(name) && Buffer.byteLength(text) <= 65536)),
-      "Expected a .bp.toml blueprint under 2 MiB or a knowledge note under 64 KiB",
+      "Expected a .bp.toml blueprint under 2 MiB or a knowledge note under 64 KiB or a valid project look",
     );
     files.set(name, { path: name, data: Buffer.from(text).toString("base64"), sha256: hash(text) });
   }

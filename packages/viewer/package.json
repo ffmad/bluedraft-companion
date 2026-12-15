@@ -3,7 +3,23 @@
   "version": "0.3.0",
   "type": "module",
   "exports": {
+    "./stageFinishes.ts": "./stageFinishes.ts",
+    "./finish.ts": "./finish.ts",
     "./stageMeshes.ts": "./stageMeshes.ts",
+    "./studioCards.ts": "./studioCards.ts",
+    "./performance.ts": "./performance.ts",
+    "./sightline.ts": "./sightline.ts",
+    "./bookmarks.ts": "./bookmarks.ts",
+    "./clipping.ts": "./clipping.ts",
+    "./finder.ts": "./finder.ts",
+    "./framing.ts": "./framing.ts",
+    "./rail.ts": "./rail.ts",
+    "./relight.ts": "./relight.ts",
+    "./walk.ts": "./walk.ts",
+    "./orientation.ts": "./orientation.ts",
+    "./cameraPath.ts": "./cameraPath.ts",
+    "./grounding.ts": "./grounding.ts",
+    "./kinematics.ts": "./kinematics.ts",
     "./stageJoints.ts": "./stageJoints.ts",
     "./stageLighting.ts": "./stageLighting.ts",
     "./ProjectView.vue": "./ProjectView.vue",
@@ -15,6 +31,6 @@
   },
   "peerDependencies": {
     "vue": "^3.5.0",
-    "three": "^0.180.0"
+    "three": "^0.187.0"
   }
 }

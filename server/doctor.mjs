@@ -1,3 +1,4 @@
+import { Worker } from "node:worker_threads";
 import runner from "./project-runner.cjs";
 import { probeBaker } from "./baker.mjs";
 import { execFileSync } from "node:child_process";
@@ -220,4 +221,27 @@ export function runDoctor(force = false) {
   };
   cachedDoctorAt = now;
   return cachedDoctor;
+}
+
+// Keep the synchronous function for the CLI. The HTTP server must remain
+// responsive during tool probes, including progress ticks from local builds.
+let pendingDoctor = null;
+export function runDoctorAsync(force = false) {
+  if (pendingDoctor) return pendingDoctor;
+  if (!force && cachedDoctor && Date.now() - cachedDoctorAt < DOCTOR_TTL_MS) {
+    return Promise.resolve(cachedDoctor);
+  }
+  pendingDoctor = new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./doctor-worker.mjs", import.meta.url), { execArgv: [] });
+    worker.once("message", (report) => {
+      cachedDoctor = report;
+      cachedDoctorAt = Date.now();
+      resolve(report);
+    });
+    worker.once("error", reject);
+    worker.once("exit", (code) => {
+      if (code) reject(new Error("Doctor worker stopped (" + code + ")"));
+    });
+  }).finally(() => { pendingDoctor = null; });
+  return pendingDoctor;
 }

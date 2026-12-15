@@ -2,6 +2,7 @@
   <Teleport to="body">
     <section
       class="bdp"
+      :inert="animating?.value || false"
       role="dialog"
       aria-modal="true"
       :aria-label="tr('Blueprint workspace')"
@@ -16,38 +17,61 @@
         >
         <div class="grow"></div>
         <slot name="preferences" />
-        <button @click="picker?.click()" :disabled="busy">{{ tr('Import') }}</button>
+        <button class="workspace-file" @click="picker?.click()" :title="tr('Import')" :aria-label="tr('Import')" :disabled="busy">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 16V3M6 9l6-6 6 6M4 15v5h16v-5"/></svg><span>{{ tr('Import') }}</span>
+        </button>
         <input ref="picker" type="file" hidden accept=".bdproject" @change="openFile" />
         <button
+          class="workspace-file" :aria-label="tr('Download project')"
           @click="download"
           :title="dirty ? 'Download unbuilt draft source' : 'Download this source revision'"
           :disabled="busy || !source"
         >
-          ↓ .bdproject
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v13M6 10l6 6 6-6M4 15v5h16v-5"/></svg><span>↓ .bdproject</span>
         </button>
         <button :aria-label="tr('Close workspace')" @click="close">✕</button>
       </header>
-      <main>
+      <main :class="{ 'view-wide':!showEditor }">
         <section class="stage">
-          <div class="bar">
+          <div class="bar workspace-top">
+            <select class="stage-pages" :aria-label="tr('Workspace view')" :value="drawing?'drawing':(registrySnapshot&&showSnapshot)?'linked':'model'"
+              @change="pickStage(($event.target as HTMLSelectElement).value)">
+              <option v-if="registrySnapshot" value="linked">{{tr("Linked scene")}}</option>
+              <option value="model">{{tr("3D assembly")}}</option>
+              <option value="drawing">{{tr("Drawing")}}</option>
+            </select>
             <button v-if="registrySnapshot" :class="{ chosen: !drawing && showSnapshot }"
               @click="drawing = false; showSnapshot = true">{{ tr('Linked scene') }}</button>
             <button :class="{ chosen: !drawing && !(registrySnapshot && showSnapshot) }"
               @click="drawing = false; showSnapshot = false">{{ tr('3D assembly') }}</button>
             <button :class="{ chosen: drawing }" @click="drawing = true">{{ tr('Drawing') }}</button>
             <span class="grow"></span>
-            <small v-if="report"
+            <button v-if="animate && !slug && !drawing && result?.model" class="animate-project"
+              :disabled="busy || dirty || report?.revision !== pkg?.revision"
+              @click="startTake()">
+              <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="1.8" fill="none" aria-hidden="true"><path d="m3 6 16-4 1.2 4.4-16 4zM4 10.5h17V21H4zM7 5l3 3.5M13 3.5l3 3.5"/><path fill="currentColor" stroke="none" d="M10.6 12.8v6l5.5-3z"/></svg>
+              {{ tr('Animate') }}
+            </button>
+            <small class="build-note" v-if="report"
               >{{ tr(registrySnapshot && showSnapshot && !drawing ? "Embedded preview" : report.profile === "layout" ? "Layout preview" : "Sculta geometry") }} ·
               {{ result.blueprint.parts.length }} {{ tr('parts') }}</small
             >
+            <button class="sidebar-switch" :aria-pressed="showEditor" :title="tr(showEditor?'Hide editor':'Edit blueprint')" :aria-label="tr(showEditor?'Hide editor':'Edit blueprint')" @click="toggleEditor">
+              <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.75" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 5v14"/><path v-if="showEditor" d="M16 5h4v14h-4z" fill="currentColor"/></svg>
+              <span>{{tr(showEditor?'Hide editor':'Edit')}}</span>
+            </button>
           </div>
           <div class="canvas">
             <template v-if="result?.model">
               <ProjectView
                 v-if="!drawing"
                 :model="(showSnapshot && registrySnapshot) || result.model"
+                :look="look"
                 :lighting="result?.blueprint?.lighting"
                 :units="result?.blueprint?.units"
+                :view-key="JSON.stringify([sourceId||localId||'local',pkg?.revision,showSnapshot&&!!registrySnapshot])"
+                :composable="!!animate && !slug && !busy && !dirty && report?.revision === pkg?.revision && !animating?.value"
+                @capture="startTake"
               />
               <img v-else :src="svgUrl" :alt="tr('Solved blueprint')" />
               <span class="pending" v-if="dirty || pkg?.revision !== report?.revision || busy"
@@ -71,7 +95,7 @@
             <small>{{ result.blueprint.units }} · v{{ report.engine }}</small>
           </div>
         </section>
-        <aside>
+        <aside v-show="showEditor">
           <nav class="bar">
             <button v-for="item in tabs" :key="item" :class="{ chosen: tab === item }" @click="tab = item">
               {{ tr(item) }}
@@ -247,11 +271,15 @@
 <script setup lang="ts">
 import { inject, type Component } from "vue";
 // Companion supplies its themed control. Standalone hosts can use the platform picker.
+import type {ViewTake} from "@bluedraft/viewer/performance.ts";
+const animate = inject<((id:string,name:string,model:string,blueprint?:unknown,take?:ViewTake,look?:import("../design-brain/shaders.mjs").Settings)=>void)|null>("bluedraft.animate",null);
+const animating = inject<{value:boolean}|null>("bluedraft.animating",null);
 const Dropdown = inject<Component | null>("bluedraft.dropdown", null);
 const locale = inject<{value:string}|null>("bluedraft.locale", null);
 const tr = inject<(value:string)=>string>("bluedraft.translate", value=>value);
 import { nextTick, ref, shallowRef, computed, onMounted, onBeforeUnmount } from "vue";
 import loft from "./loft.bdproject?raw";
+import { projectLook, lookFile } from "../design-brain/shaders.mjs";
 import ProjectView from "@bluedraft/viewer/ProjectView.vue";
 import {
   changeParameter,
@@ -276,6 +304,15 @@ const props = defineProps<{
   headers?: () => Record<string, string>;
 }>();
 const emit = defineEmits<{ close: []; iteration: [saved: { id: string; warning?: string }] }>();
+const showEditor=ref(true);
+let layoutChosen=false;
+function toggleEditor(){layoutChosen=true;showEditor.value=!showEditor.value}
+function startTake(view?:ViewTake){
+ if(!animate||props.slug||busy.value||dirty.value||!result.value?.model||report.value?.revision!==pkg.value?.revision)return
+ const snapshot=showSnapshot.value&&registrySnapshot.value
+ animate(sourceId.value||props.localId||'local:'+pkg.value?.revision,projectName.value,snapshot||result.value.model,snapshot?undefined:result.value.blueprint,view,look.value)
+}
+function pickStage(value:string){drawing.value=value==="drawing";showSnapshot.value=value==="linked"}
 const sourceId = ref("");
 const baseRevision = ref("");
 const pkg = shallowRef<ProjectPackage | null>(null),
@@ -316,6 +353,12 @@ const query = ref(""),
 const knowledgePanel = ref<HTMLDetailsElement>();
 const isBlueprint = (path: string) => path.endsWith(".bp.toml");
 const isNote = (path: string) => /^knowledge\/[a-zA-Z0-9_-]+\.md$/.test(path);
+const look = computed(() => {
+  const file = pkg.value?.files.find(f => f.path === lookFile);
+  if (!file || file.data.length > 24576) return;
+  try { return projectLook(JSON.parse(new TextDecoder().decode(decode(file.data)))); }
+  catch { return; }
+});
 const knowledge = computed(() => Object.keys(files.value).filter(isNote));
 const projectName = computed(() => {
   const root = pkg.value?.root || "main.bp.toml";
@@ -393,6 +436,7 @@ async function task(fn: () => Promise<void>) {
   try {
     await fn();
   } catch (e: any) {
+    showEditor.value=true;
     error.value = e.message;
   } finally {
     busy.value = false;
@@ -401,6 +445,7 @@ async function task(fn: () => Promise<void>) {
 const localEngine = ref<string>();
 function usePackage(p: ProjectPackage) {
   requireProject(p, localEngine.value);
+  if(!layoutChosen && !props.slug && animate && p.root==="scene.bp.toml")showEditor.value=false;
   const next: Record<string, string> = {};
   for (const f of p.files)
     if (isBlueprint(f.path) || isNote(f.path))
@@ -1102,6 +1147,7 @@ footer {
   color: #b8cedb;
   justify-content: space-between;
 }
+.bdp .animate-project { display:inline-flex;align-items:center;gap:6px;color:white;background:#2366e9;border-color:#447cf2 }
 @media (max-width: 760px) {
   .bdp main {
     grid-template-columns: 1fr;
@@ -1154,5 +1200,35 @@ footer {
     font-size: 11px;
     padding: 4px 7px;
   }
+}
+.bdp main.view-wide{grid-template-columns:minmax(0,1fr);grid-template-rows:100%}
+.stage{container:board / size}
+.sidebar-switch{display:inline-flex;gap:6px;align-items:center;justify-content:center}
+.bdp .sidebar-switch[aria-pressed=true]{color:var(--cyan,#a6ceff);background:var(--cyan-soft,#233654)}
+@container board (max-width:900px){.build-note,.sidebar-switch span{display:none}.workspace-top{flex-wrap:nowrap;gap:4px}.workspace-top button{display:flex;align-items:center;justify-content:center;min-height:36px}}
+@container board (max-width:540px){
+ .bdp .workspace-top button{font-size:12px;min-height:40px;padding:6px!important;white-space:nowrap}
+ .sidebar-switch{min-width:36px}
+ .animate-project svg{display:none}
+}
+.stage-pages,.workspace-file svg{display:none}
+.bdp .sidebar-switch{background:var(--bg-panel,#122235);border:1px solid var(--border-strong,#33495d);color:var(--text-main,#e7f1f6)}
+@container board (min-width:600.01px){.bdp .workspace-top select.stage-pages{display:none}}
+@container board (max-width:600px){
+ .bdp .workspace-top button:not(.animate-project,.sidebar-switch){display:none}
+ .bdp .workspace-top .stage-pages{display:block;min-height:40px;max-width:44cqw;width:auto}
+ .bdp .workspace-top button.animate-project{max-width:36cqw;overflow:hidden}
+}
+@media(max-width:620px){
+ .bdp header{flex-wrap:nowrap}
+ .bdp .workspace-file svg{display:block}
+ .bdp .workspace-file span{display:none}
+ .bdp header>button{display:grid;place-items:center;flex:0 0 36px;min-height:38px}
+ .bdp header .grow{flex-grow:0}
+ .bdp header strong{flex:1;max-width:initial}
+}
+@media (max-height:530px) and (orientation:landscape){
+ .bdp header{max-height:50px;flex-wrap:nowrap}
+ .stage .checks{display:none}
 }
 </style>

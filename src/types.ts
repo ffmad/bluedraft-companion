@@ -36,6 +36,12 @@ export interface ChildBlueprintRef {
 }
 
 export interface ProjectSummary {
+  assetKey?: string;
+  buildRevision?: string;
+  openPins?: number;
+  outputReason?: string;
+  study?: boolean;
+  benchmark?: { targetPassed: boolean | null; trials: number; triangles: number | null; ms: number | null };
   id: string;
   iteration?: ProjectIteration | false;
   historyRoot?: string;
@@ -84,6 +90,7 @@ export interface WorkspaceEntry {
 }
 
 export interface CatalogTreeProject {
+  access?:import("./utils/visibility").Access;
   id: string;
   iterationIds?: string[];
   name: string;
@@ -100,6 +107,7 @@ export interface CatalogTreeProject {
 }
 
 export interface CatalogTreeNode {
+  access?:import("./utils/visibility").Access;
   kind: "workspace" | "folder";
   key: string;
   name: string;
@@ -175,6 +183,7 @@ export interface CreationErrorDetail {
 }
 
 export interface CreationCheckpoint {
+  proof?: { hash: string; checks: ScopedCheckItem[]; checkScopes: CheckScopeMap } | null;
   id: string;
   stage: number;
   role: string;
@@ -364,6 +373,7 @@ export interface CheckScopeSummary {
   p1: number;
   total: number;
   unchecked?: number;
+  excluded?: number;
   headline: string;
 }
 
@@ -722,7 +732,58 @@ export interface ProjectEcadInfo {
   report?: EcadReport | null;
 }
 
+export interface MechPartMass {
+  part_id: string;
+  mesh_name: string;
+  material_class: string;
+  density_g_cm3: number;
+  fill_factor: number;
+  volume_cm3: number;
+  mass_g: number;
+  mass_pct: number;
+  com_m: [number, number, number];
+  articulated: boolean;
+}
+
+export interface MechPoseCheck {
+  pose_id: string;
+  joint_states: Record<string, number>;
+  com_m: [number, number, number];
+  tip_margin_mm: number;
+  stable: boolean;
+}
+
+export interface MechVerifyReport {
+  glb_path: string;
+  blueprint_name: string;
+  units: string;
+  mesh_count: number;
+  total_volume_cm3: number;
+  total_mass_g: number;
+  rest_com_m: [number, number, number];
+  ground_y_m: number;
+  support_polygon_xz_m: [number, number][];
+  support_area_cm2: number;
+  poses: MechPoseCheck[];
+  worst_pose: string;
+  min_tip_margin_mm: number;
+  min_required_margin_mm: number;
+  bom: MechPartMass[];
+  passed: boolean;
+}
+
 export interface ProjectManifest {
+  hasReferenceBrief?: boolean;
+  look?: import("../packages/design-brain/shaders.mjs").ProjectLook;
+  lookRevision?: string;
+  lookError?: string;
+  spatial?: { available: boolean; sources: string[] };
+  viewedCheckpoint?: CreationCheckpoint;
+  presentation?: {
+    cameraDirection?: [number, number, number];
+    lighting?: "soft";
+    referenceSubjects?: Record<string, string>;
+  };
   projectId?: string;
   brainPageId?: string;
   iteration?: ProjectIteration | false;
@@ -764,6 +825,7 @@ export interface ProjectManifest {
   diffs: EdgeDiffEntry[];
   geoReport: GeoVerifyReport | null;
   dfmReport?: DfmReport | null;
+  mechReport?: MechVerifyReport | null;
   texReport: TexVerifyReport | null;
   checks?: ScopedCheckItem[];
   checkScopes?: CheckScopeMap;
@@ -818,6 +880,7 @@ export interface UpdateComponentInfo {
   installedSha: string | null;
   installedShortSha: string | null;
   branch: string | null;
+  dirty?: boolean;
   repoDir: string | null;
   binaryPath: string | null;
   latestVersion: string | null;
@@ -828,9 +891,33 @@ export interface UpdateComponentInfo {
   compareUrl: string | null;
   localAhead: boolean;
   rebuildNeeded: boolean;
+  canAutoUpdate?: boolean;
   status: UpdateComponentStatus;
   reason: string | null;
   error: string | null;
+}
+
+export interface UpdateApplyStep {
+  id: string;
+  name: string;
+  action: "update" | "rebuild";
+  status: "pending" | "running" | "done" | "skipped" | "error";
+  phase: string;
+  message: string;
+  output?: string;
+}
+
+export interface UpdateApplyJob {
+  id: string;
+  state: "running" | "done" | "error";
+  startedAt: string;
+  finishedAt: string | null;
+  needsRestart: boolean;
+  restarting: boolean;
+  updatedCount: number;
+  skippedCount: number;
+  errorCount: number;
+  steps: UpdateApplyStep[];
 }
 
 export interface UpdateCheckReport {
@@ -839,6 +926,9 @@ export interface UpdateCheckReport {
   offline: boolean;
   hasUpdate: boolean;
   updateCount: number;
+  canAutoUpdateCount?: number;
+  autoUpdate?: boolean;
+  applyJob?: UpdateApplyJob | null;
   components: UpdateComponentInfo[];
   aiPrompt: string;
   shellCommands: string;
@@ -881,6 +971,16 @@ export interface BrainGraph {
 }
 
 export interface BrainBrief {
+  objective?: "original_design" | "family_relative" | "exact_replica";
+  references?: Array<{file:string; subject:string; view:string}>;
+  evidenceError?: string;
+  evidence?: {
+    passed: boolean;
+    counts: {certified: number; inferred: number; rejected: number};
+    blocking: Array<{code:string; target:string; property:string; message:string}>;
+    reopened_targets: string[];
+    comparisons?: Array<{target:string; property:string; value:string; sources:string[]}>;
+  } | null;
   scope: string;
   queryTerms: string;
   assumedDefaults: Array<{ id: string; title: string; scope: string; summary: string; confidence: string }>;
@@ -899,5 +999,5 @@ export interface SetupWorkspaceResponse {
 
 export type SectionAxis = "off" | "z" | "x" | "y";
 export type SectionScope = "shells" | "all";
-export type CameraPreset = "hero" | "front" | "side" | "back" | "top" | "bottom";
+export type CameraPreset = "hero" | "front" | "left" | "side" | "back" | "top" | "bottom";
 export type InspectorTab = "blueprint" | "ecad" | "diffs" | "verify" | "reviews" | "brain" | "doctor";

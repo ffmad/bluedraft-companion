@@ -4,6 +4,27 @@
  * & Universal Engineering Widgets for BlueDraft v0.5+ `[[sim.displays]]`.
  */
 import * as THREE from "three";
+import { MeshPhysicalNodeMaterial, type WebGPURenderer } from "three/webgpu";
+import {
+  Fn,
+  clamp,
+  dot,
+  float,
+  floor,
+  fract,
+  fwidth,
+  length,
+  max,
+  min,
+  mix,
+  sin,
+  smoothstep,
+  texture,
+  uv,
+  vec2,
+  vec3,
+  vec4,
+} from "three/tsl";
 import type { SimDisplaySpec, SimTouchAction, SimValue, SimWidgetSpec } from "../types";
 import { evalSimBool, evalSimExpr } from "@bluedraft/simulation/simEngine.ts";
 import type { OpticalViewfinder } from "@bluedraft/viewer/opticalViewfinder.ts";
@@ -15,7 +36,7 @@ export interface MountedDisplay {
   canvas: HTMLCanvasElement;
   ctx: CanvasRenderingContext2D;
   texture: THREE.CanvasTexture;
-  material: THREE.MeshPhysicalMaterial;
+  material: THREE.MeshPhysicalMaterial | THREE.MeshBasicMaterial;
   mesh: THREE.Mesh;
   parentMesh: THREE.Mesh;
   bounceLight: THREE.PointLight | null;
@@ -27,8 +48,10 @@ export interface MountedDisplay {
 }
 
 export interface DisplayRuntimeContext {
-  renderer?: THREE.WebGLRenderer | null;
+  nowMs?: number;
+  renderer?: WebGPURenderer | null;
   viewfinder?: OpticalViewfinder | null;
+  onViewfinderReady?: () => void;
   audio?: LiveAudioTelemetry | null;
   cameraYawRad?: number;
   cameraPitchRad?: number;
@@ -165,15 +188,16 @@ function resolveScreenShaderKind(spec: SimDisplaySpec): number {
 }
 
 /**
- * Create a physically based optical screen material:
+ * Create a physically based optical screen material using TSL `MeshPhysicalNodeMaterial`
+ * (native WebGPU):
  * - Self-luminous OLED/LCD/VFD/CRT pixels emit underneath glossy clearcoat cover glass (IOR 1.52)
  * - E-Ink renders as matte light-reactive paper (non-emissive)
  * - Analog dial renders as printed matte enamel face underneath glossy sapphire cover glass
- * - Lightweight GLSL `onBeforeCompile` injects zoom-adaptive subpixel microstructure + bezel shadow (0 KB textures!)
+ * - Zoom-adaptive subpixel microstructure + bezel shadow + diagonal AR sheen (0 KB textures!)
  */
 function createOpticalScreenMaterial(
   spec: SimDisplaySpec,
-  texture: THREE.CanvasTexture,
+  screenTexture: THREE.CanvasTexture,
   resW: number,
   resH: number
 ): THREE.MeshPhysicalMaterial {
@@ -182,101 +206,89 @@ function createOpticalScreenMaterial(
   const isAnalog = kind === 5;
   const isCircle = (spec.shape || "rect").toLowerCase() === "circle";
   const isMatte = spec.glass_finish === "matte";
+  const emissiveScale = isEink ? 0.0 : isAnalog ? (spec.emissive_intensity ?? 0.24) : (spec.emissive_intensity ?? 1.18);
 
-  const material = new THREE.MeshPhysicalMaterial({
+  const material = new MeshPhysicalNodeMaterial({
     color: isEink || isAnalog ? 0xffffff : 0x05070a,
-    map: isEink || isAnalog ? texture : null,
     emissive: isEink ? new THREE.Color(0x000000) : new THREE.Color(0xffffff),
-    emissiveMap: isEink ? null : texture,
-    emissiveIntensity: isEink ? 0.0 : isAnalog ? (spec.emissive_intensity ?? 0.24) : (spec.emissive_intensity ?? 1.18),
+    emissiveIntensity: emissiveScale,
     roughness: isEink ? 0.78 : isAnalog ? 0.14 : isMatte ? 0.24 : 0.045,
     metalness: 0.02,
     clearcoat: isEink ? 0.08 : isMatte ? 0.25 : 1.0,
     clearcoatRoughness: isMatte ? 0.2 : 0.035,
     ior: isAnalog ? 1.76 : 1.52,
-    reflectivity: isEink ? 0.12 : 0.92,
+    specularIntensity: isEink ? 0.12 : 0.92,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
   });
 
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uScreenRes = { value: new THREE.Vector2(resW, resH) };
-    shader.uniforms.uScreenKind = { value: kind };
-    shader.uniforms.uIsCircle = { value: isCircle ? 1.0 : 0.0 };
+  const buildOpticalRgb = Fn(() => {
+    const suv = uv();
+    const sampled = texture(screenTexture, suv);
+    let rgb: any = sampled.rgb.toVar();
 
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <common>",
-      `#include <common>
-      uniform vec2 uScreenRes;
-      uniform float uScreenKind;
-      uniform float uIsCircle;
-      `
-    );
+    // Subtle recessed inner bezel shadow (0.35mm glass-gap depth cue)
+    const bezelShadow = isCircle
+      ? smoothstep(0.0, 0.085, float(1.0).sub(length(suv.sub(0.5).mul(2.0))))
+      : smoothstep(0.0, 0.032, min(min(suv.x, float(1.0).sub(suv.x)), min(suv.y, float(1.0).sub(suv.y))));
+    rgb = rgb.mul(mix(0.64, 1.0, bezelShadow));
 
-    const uvVar = isEink || isAnalog ? "vMapUv" : "vEmissiveMapUv";
-    const hook = isEink || isAnalog ? "#include <map_fragment>" : "#include <emissivemap_fragment>";
-    const targetRgb = isEink || isAnalog ? "diffuseColor.rgb" : "totalEmissiveRadiance";
+    // Subtle cover-glass anti-reflective (AR) optical diagonal sheen
+    if (kind < 2.5 || kind > 3.5) {
+      const diagCoord = suv.x.mul(0.72).add(suv.y.mul(0.52));
+      const diag = smoothstep(0.18, 0.48, diagCoord).mul(smoothstep(0.86, 0.52, diagCoord));
+      rgb = rgb.add(vec3(0.014, 0.018, 0.026).mul(diag).mul(bezelShadow));
+    }
 
-    shader.fragmentShader = shader.fragmentShader.replace(
-      hook,
-      `${hook}
-      {
-        vec2 suv = ${uvVar};
-        // Subtle recessed inner bezel shadow (0.35mm glass-gap depth cue)
-        float bezelShadow;
-        if (uIsCircle > 0.5) {
-          float radial = 1.0 - length((suv - 0.5) * 2.0);
-          bezelShadow = smoothstep(0.0, 0.085, radial);
-        } else {
-          vec2 edge = min(suv, 1.0 - suv);
-          bezelShadow = smoothstep(0.0, 0.032, min(edge.x, edge.y));
-        }
-        ${targetRgb} *= mix(0.64, 1.0, bezelShadow);
+    // Zoom-adaptive subpixel microstructure (fades smoothly via fwidth -> 0 moire from afar!)
+    if (kind < 4.5) {
+      const pxCoord = suv.mul(vec2(resW, resH));
+      const fw = max(fwidth(pxCoord), vec2(1e-4, 1e-4));
+      const zoomVis = clamp(float(1.0).sub(max(fw.x, fw.y).mul(1.45)), 0.0, 1.0);
+      const cell = fract(pxCoord);
 
-        // Subtle cover-glass anti-reflective (AR) optical diagonal sheen
-        if (uScreenKind < 2.5 || uScreenKind > 3.5) {
-          float diag = smoothstep(0.18, 0.48, suv.x * 0.72 + suv.y * 0.52) *
-                       smoothstep(0.86, 0.52, suv.x * 0.72 + suv.y * 0.52);
-          ${targetRgb} += vec3(0.014, 0.018, 0.026) * diag * bezelShadow;
-        }
+      if (kind === 1) {
+        // OLED square dot-matrix pitch
+        const gap = smoothstep(0.0, 0.14, cell.x)
+          .mul(smoothstep(1.0, 0.86, cell.x))
+          .mul(smoothstep(0.0, 0.14, cell.y))
+          .mul(smoothstep(1.0, 0.86, cell.y));
+        rgb = rgb.mul(mix(1.0, float(0.78).add(gap.mul(0.34)), zoomVis.mul(0.72)));
+      } else if (kind === 2) {
+        // RGB vertical LCD subpixel triad
+        const gx = smoothstep(0.0, 0.1, cell.y).mul(smoothstep(1.0, 0.9, cell.y));
+        const triad = vec3(
+          smoothstep(0.02, 0.12, cell.x).mul(smoothstep(0.35, 0.25, cell.x)),
+          smoothstep(0.35, 0.45, cell.x).mul(smoothstep(0.68, 0.58, cell.x)),
+          smoothstep(0.68, 0.78, cell.x).mul(smoothstep(0.98, 0.88, cell.x))
+        );
+        const lcdMask = vec3(0.68, 0.68, 0.68).add(triad.mul(0.62)).mul(float(0.85).add(gx.mul(0.15)));
+        rgb = rgb.mul(mix(vec3(1.0, 1.0, 1.0), lcdMask, zoomVis.mul(0.52)));
+      } else if (kind === 3) {
+        // E-Ink matte paper micro-grain
+        const grain = fract(sin(dot(floor(pxCoord.mul(1.5)), vec2(12.9898, 78.233))).mul(43758.5453));
+        rgb = rgb.mul(mix(1.0, float(0.94).add(grain.mul(0.08)), zoomVis));
+      } else {
+        // VFD / CRT horizontal phosphor scanline mask
+        const scan = float(0.72).add(sin(pxCoord.y.mul(6.2831853)).mul(0.28));
+        rgb = rgb.mul(mix(1.0, scan, zoomVis.mul(0.65)));
+      }
+    }
 
-        // Zoom-adaptive subpixel microstructure (fades smoothly via fwidth -> 0 moire from afar!)
-        vec2 pxCoord = suv * uScreenRes;
-        vec2 fw = max(fwidth(pxCoord), vec2(1e-4));
-        float zoomVis = clamp(1.0 - max(fw.x, fw.y) * 1.45, 0.0, 1.0);
-        if (zoomVis > 0.02 && uScreenKind < 4.5) {
-          vec2 cell = fract(pxCoord);
-          if (uScreenKind < 1.5) {
-            // OLED square dot-matrix pitch
-            float gap = smoothstep(0.0, 0.14, cell.x) * smoothstep(1.0, 0.86, cell.x)
-                      * smoothstep(0.0, 0.14, cell.y) * smoothstep(1.0, 0.86, cell.y);
-            ${targetRgb} *= mix(1.0, 0.78 + 0.34 * gap, zoomVis * 0.72);
-          } else if (uScreenKind < 2.5) {
-            // RGB vertical LCD subpixel triad
-            float gx = smoothstep(0.0, 0.1, cell.y) * smoothstep(1.0, 0.9, cell.y);
-            vec3 triad = vec3(
-              smoothstep(0.02, 0.12, cell.x) * smoothstep(0.35, 0.25, cell.x),
-              smoothstep(0.35, 0.45, cell.x) * smoothstep(0.68, 0.58, cell.x),
-              smoothstep(0.68, 0.78, cell.x) * smoothstep(0.98, 0.88, cell.x)
-            );
-            ${targetRgb} *= mix(vec3(1.0), (0.68 + 0.62 * triad) * (0.85 + 0.15 * gx), zoomVis * 0.52);
-          } else if (uScreenKind < 3.5) {
-            // E-Ink matte paper micro-grain
-            float grain = fract(sin(dot(floor(pxCoord * 1.5), vec2(12.9898, 78.233))) * 43758.5453);
-            ${targetRgb} *= mix(1.0, 0.94 + 0.08 * grain, zoomVis);
-          } else {
-            // VFD / CRT horizontal phosphor scanline mask
-            float scan = 0.72 + 0.28 * sin(pxCoord.y * 6.2831853);
-            ${targetRgb} *= mix(1.0, scan, zoomVis * 0.65);
-          }
-        }
-      }`
-    );
-  };
-  material.customProgramCacheKey = () =>
-    `bd_optical_screen_k${kind}_m${isMatte ? 1 : 0}_c${isCircle ? 1 : 0}`;
-  return material;
+    return vec4(rgb, sampled.a);
+  });
+
+  if (isEink || isAnalog) {
+    material.colorNode = buildOpticalRgb();
+    if (isAnalog) {
+      material.emissiveNode = texture(screenTexture, uv()).rgb.mul(emissiveScale);
+    }
+  } else {
+    material.emissiveNode = buildOpticalRgb().rgb.mul(emissiveScale);
+  }
+
+  return material as unknown as THREE.MeshPhysicalMaterial;
 }
 
 /**
@@ -285,7 +297,8 @@ function createOpticalScreenMaterial(
 export function mountLiveDisplay(
   spec: SimDisplaySpec,
   parentMesh: THREE.Mesh,
-  bpToWorld: number
+  bpToWorld: number,
+  rendering: "optical" | "portable" = "optical"
 ): MountedDisplay {
   const resW = Math.max(64, Math.min(1024, spec.resolution?.[0] ?? 256));
   const resH = Math.max(32, Math.min(1024, spec.resolution?.[1] ?? 128));
@@ -301,7 +314,9 @@ export function mountLiveDisplay(
   const wantCrispPixels = spec.pixelated === true || (spec.theme === "oled_mono" && resW <= 192);
   texture.magFilter = wantCrispPixels ? THREE.NearestFilter : THREE.LinearFilter;
 
-  const material = createOpticalScreenMaterial(spec, texture, resW, resH);
+  const material = rendering === "portable"
+    ? new THREE.MeshBasicMaterial({ map: texture, alphaTest: 0.5, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+    : createOpticalScreenMaterial(spec, texture, resW, resH);
 
   const wM = spec.size_mm[0] * bpToWorld;
   const hM = spec.size_mm[1] * bpToWorld;
@@ -481,7 +496,7 @@ export function renderLiveDisplay(
   force = false,
   runtime?: DisplayRuntimeContext
 ): boolean {
-  const nowMs = performance.now();
+  const nowMs = runtime?.nowMs ?? performance.now();
   if (!force && nowMs - d.lastDrawMs < 38) return false;
 
   const { spec, ctx, canvas } = d;
@@ -1622,7 +1637,7 @@ function drawHistogram(
 
 /**
  * Real-time optical camera viewfinder:
- * Uses lazy-loaded Real 3D WebGLRenderTarget OpticalViewfinder (with 3-plane parallax DoF + live webcam + Photo Gallery)
+ * Uses lazy-loaded Real 3D WebGPU RenderTarget OpticalViewfinder (with 3-plane parallax DoF + live webcam + Photo Gallery)
  * when available, falling back seamlessly to 2D optical simulation on frame 0!
  */
 function drawViewfinderSim(
@@ -1661,14 +1676,18 @@ function drawViewfinderSim(
   ctx.clip();
 
   if (vf && runtime?.renderer) {
-    const frameCanvas = vf.renderFrame(runtime.renderer, {
-      ev,
-      fStop,
-      focusM,
-      yawRad: runtime.cameraYawRad ?? 0,
-      pitchRad: runtime.cameraPitchRad ?? 0,
-      flashT,
-    });
+    const frameCanvas = vf.renderFrame(
+      runtime.renderer,
+      {
+        ev,
+        fStop,
+        focusM,
+        yawRad: runtime.cameraYawRad ?? 0,
+        pitchRad: runtime.cameraPitchRad ?? 0,
+        flashT,
+      },
+      runtime.onViewfinderReady
+    );
     ctx.drawImage(frameCanvas, x, y, w, h);
   } else {
     // Instant zero-latency fallback while lazy OpticalViewfinder chunk loads (<5ms)

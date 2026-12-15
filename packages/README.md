@@ -8,7 +8,7 @@ Companion is the authoring checkout for these packages. Public source can be dev
 | `@bluedraft/project-ui` | Vue project workspace and starter project |
 | `@bluedraft/viewer` | Project viewer, blockout meshes, linked joints, optical viewfinder and exploded layout |
 | `@bluedraft/simulation` | Joint and device types, simulation, audio and tactile feedback |
-| `@bluedraft/design-brain` | Local Markdown and SQLite index plus mechanical knowledge pack |
+| `@bluedraft/design-brain` | Local SQLite knowledge store, Markdown mirrors, offline semantic retrieval and engineering reference pack |
 
 The Rust workspace defines the project format. Companion and Studio retain separate scene hosts, data sources and permissions. Companion's local Brain, credentials and filesystem adapters stay local. The older `server/brain.mjs` and `server/project-*.cjs` import paths continue to work.
 

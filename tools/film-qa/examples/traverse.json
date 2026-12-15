@@ -1,0 +1,21 @@
+{
+  "schema": "bluedraft.soundstage.v1",
+  "title": "Workshop traverse",
+  "notes": "A motor passes behind the column while the listener steps forward and turns to follow. The first and last stops are the same pair of contacts on opposite sides.",
+  "duration": 6,
+  "seed": 81,
+  "listener": {
+    "position": [[0,0,1.56,1.9],[2.9,0,1.55,1.3],[6,0.4,1.59,0.95]],
+    "right": [[0,1,0,0],[2.3,0.996,0,-0.09],[5.6,0.89,0,0.46]]
+  },
+  "reference_m": 2,
+  "room": {"min":[-6,0,-5],"max":[6,4,4],"walls":[0.22,0.42,0.53,0.25,0.17,0.16],"decay_s":0.83,"tail_db":-18.5},
+  "obstacles":[{"min":[-0.48,0,-0.7],"max":[0.48,3.8,-0.13],"loss_db":14,"cutoff_hz":590}],
+  "events": [
+    {"id":"release","at":0.38,"duration":0.27,"position":[-4,1,-1.9],"voice":"polymer","gain_db":-4},
+    {"id":"guide","at":0.43,"duration":0.91,"position":[-4,1,-1.9],"voice":"metal","gain_db":-9,"pitch_hz":416},
+    {"id":"traverse","at":0.5,"duration":4.51,"position":[[0,-4,1,-1.9],[0.5,-4,1,-1.9],[1.2,-3.55,1,-1.9],[2.3,-1.48,1,-1.9],[3.1,1.22,1,-1.9],[4.4,3.8,1,-1.9],[5,4,1,-1.9]],"voice":"motor","gain_db":-4,"pitch_hz":92},
+    {"id":"receiver","at":5.01,"duration":0.91,"position":[4,1,-1.9],"voice":"metal","gain_db":-9,"pitch_hz":416},
+    {"id":"latch","at":5.06,"duration":0.27,"position":[4,1,-1.9],"voice":"polymer","gain_db":-4}
+  ]
+}

@@ -8,6 +8,7 @@
       <StudioIcon :name="expanded ? 'chevron-down' : 'chevron-right'" :size="13" />
       <StudioIcon :name="node.kind === 'workspace' ? 'layers' : 'folder'" :size="13" />
       <span class="catalog-folder-name">{{ humanizeLabel(node.name) }}</span>
+      <Badge :access="node.access" />
       <span class="badge-count">{{ node.totalCount }}</span>
     </div>
 
@@ -68,6 +69,7 @@
           </div>
         </div>
 
+        <Badge :access="p.access" />
         <div class="part-actions" @click.stop>
           <button
             v-if="idx > 0"
@@ -101,6 +103,7 @@
 <script setup lang="ts">
 import { tr } from "../i18n";
 import { ref } from "vue";
+import Badge from "./VisibilityBadge.vue";
 import StudioIcon from "./StudioIcon.vue";
 import { humanizeLabel } from "../utils/format";
 import type { CatalogTreeNode, CatalogTreeProject } from "../types";

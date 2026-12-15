@@ -9,6 +9,9 @@ import {
   buildUpdateGuidance,
   checkForUpdates,
   clearUpdateCache,
+  readUpdatePrefs,
+  writeUpdatePrefs,
+  applyUpdates,
 } from "../server/updates.mjs";
 
 const COMP_SPEC = {
@@ -184,4 +187,85 @@ test("checkForUpdates caches by local fingerprint and auto-invalidates when loca
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test("update preferences persist cleanly and default to autoUpdate=false", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "bd-upd-prefs-"));
+  const prefsPath = path.join(tmpDir, "update-prefs.json");
+  try {
+    assert.deepEqual(readUpdatePrefs(prefsPath), { autoUpdate: false });
+    assert.deepEqual(writeUpdatePrefs({ autoUpdate: true }, prefsPath), { autoUpdate: true });
+    assert.deepEqual(readUpdatePrefs(prefsPath), { autoUpdate: true });
+    assert.deepEqual(writeUpdatePrefs({ autoUpdate: false }, prefsPath), { autoUpdate: false });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("applyUpdates pulls and rebuilds clean main repos, skips dirty or non-main repos, and rebuilds dirty rebuild-needed without git pull", async () => {
+  const calls = [];
+  const runCommand = async (cmd, args, opts) => {
+    calls.push({ cmd, args, cwd: opts?.cwd });
+    return { stdout: "ok", stderr: "" };
+  };
+
+  const report = {
+    components: [
+      {
+        id: "companion",
+        name: "BlueDraft Companion",
+        status: "update-available",
+        branch: "main",
+        dirty: false,
+        repoDir: "/mock/companion",
+      },
+      {
+        id: "bluedraft",
+        name: "BlueDraft Core",
+        status: "update-available",
+        branch: "main",
+        dirty: true,
+        repoDir: "/mock/core",
+      },
+      {
+        id: "bluedraft-baker",
+        name: "BlueDraft Baker",
+        status: "rebuild-needed",
+        branch: "main",
+        dirty: true,
+        repoDir: "/mock/baker",
+      },
+    ],
+  };
+
+  const progressSnapshots = [];
+  const job = await applyUpdates({
+    report,
+    runCommand,
+    checkDirty: (dir) => dir === "/mock/core" || dir === "/mock/baker",
+    detectPkgManager: () => "pnpm",
+    onProgress: (snap) => progressSnapshots.push(snap),
+  });
+
+  assert.equal(job.state, "done");
+  assert.equal(job.updatedCount, 2);
+  assert.equal(job.skippedCount, 1);
+  assert.equal(job.errorCount, 0);
+  assert.equal(job.needsRestart, true);
+  assert.equal(job.steps[0].status, "done");
+  assert.equal(job.steps[1].status, "skipped");
+  assert.match(job.steps[1].message, /uncommitted/i);
+  assert.equal(job.steps[2].status, "done");
+  assert.ok(progressSnapshots.length >= 4);
+
+  // Verify exact command sequence: companion pulled+installed+built, core untouched, baker only cargo-built (no git pull!)
+  assert.deepEqual(
+    calls.map((c) => `${c.cmd} ${c.args.join(" ")}`),
+    [
+      "git -C /mock/companion pull --ff-only origin main",
+      "pnpm install --frozen-lockfile",
+      "pnpm run build",
+      "cargo build --release --locked",
+    ],
+  );
 });

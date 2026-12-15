@@ -1,11 +1,22 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+import {
+  transaction,
+  openStore,
+  importMirrors,
+  guardMirror,
+  changed,
+  writeRow,
+  queueMirror,
+  flushMirrors,
+} from "./store.mjs";
+import { vectorStore, embedFeatures, queryVectors, compareFeatures } from "./recognition.mjs";
+import { shaderPlan } from "./shaders.mjs";
 import { MECHANICAL_KNOWLEDGE_PACK } from "./mechanical-knowledge-pack.mjs";
 
-export const DEFAULT_BRAIN_DIR =
-  process.env.BLUEDRAFT_BRAIN_DIR || path.join(os.homedir(), ".bluedraft", "brain");
+export const DEFAULT_BRAIN_DIR = process.env.BLUEDRAFT_BRAIN_DIR || path.join(os.homedir(), ".bluedraft", "brain");
 
 export const VALID_PAGE_TYPES = ["preference", "pattern", "lesson", "project", "question", "workspace"];
 const TYPE_PLURAL = {
@@ -103,7 +114,7 @@ export function parseBrainMarkdown(raw, fallbackId = "unknown") {
   while ((m = wikiRe.exec(cleanTruth)) !== null) {
     const target = m[1].trim();
     const k = `references|${target}`;
-    if (target && !seenEdges.has(k)) {
+    if (/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.~-]+)+$/.test(target) && !seenEdges.has(k)) {
       seenEdges.add(k);
       wikiEdges.push({ rel: "references", target });
     }
@@ -234,6 +245,7 @@ function pageIdToRelativePath(id, scope, type) {
     .replace(/^\/+/, "")
     .replace(/\.md$/i, "");
   const parts = cleanId.split("/").filter(Boolean);
+  if (parts.some((p) => p === "." || p === ".." || p.includes("\\"))) throw Error("Invalid Brain page ID");
 
   if (parts[0] === "global" && parts.length >= 3) {
     return path.join("global", ...parts.slice(1)) + ".md";
@@ -262,78 +274,87 @@ function canonicalIdFromRelPath(relPath) {
   return noExt;
 }
 
+function atomicWrite(file, body) {
+  const tmp = file + "." + randomUUID() + ".tmp";
+  try {
+    fs.writeFileSync(tmp, body, { flag: "wx", mode: 0o600, flush: true });
+    fs.renameSync(tmp, file);
+  } finally {
+    if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+  }
+}
+
 export class DesignBrain {
-  constructor(brainDir = DEFAULT_BRAIN_DIR) {
+  constructor(brainDir = DEFAULT_BRAIN_DIR, { modelDir, stateDir } = {}) {
     this.brainDir = path.resolve(brainDir);
-    this.dbPath = path.join(this.brainDir, ".index.sqlite");
-    this.catalogPath = path.join(this.brainDir, "catalog.json");
-    this.ensureLayout();
-    this.db = new DatabaseSync(this.dbPath);
-    this.initSchema();
-    this.reindexFromDisk();
-  }
-
-  close() {
+    fs.mkdirSync(this.brainDir, { recursive: true, mode: 0o700 });
+    this.dbPath = path.join(this.brainDir, "brain.sqlite");
+    this.db = openStore(this.brainDir);
+    // Old Companion processes can still be running. Never fork their catalog
+    // or release ledger into a stale copy. Fresh installations use a separate root.
+    const legacy = ["catalog.json", "project-space.json", "studio-releases.json"].some((name) =>
+      fs.existsSync(path.join(this.brainDir, name))
+    );
+    const appDir =
+      this.brainDir === path.join(os.homedir(), ".bluedraft", "brain")
+        ? path.join(os.homedir(), ".bluedraft", "companion")
+        : path.join(this.brainDir, ".companion");
+    this.stateDir = path.resolve(stateDir || (legacy ? this.brainDir : appDir));
+    this.catalogPath = path.join(this.stateDir, "catalog.json");
+    this.modelDir = modelDir;
     try {
-      this.db.close();
-    } catch {
-      // ignore
+      fs.mkdirSync(this.stateDir, { recursive: true, mode: 0o700 });
+      this.reindexFromDisk();
+    } catch (e) {
+      this.close();
+      throw e;
     }
   }
 
-  ensureLayout() {
-    for (const sub of [
-      "global/preferences",
-      "global/patterns",
-      "global/lessons",
-      "global/questions",
-      "workspaces",
-    ]) {
-      fs.mkdirSync(path.join(this.brainDir, sub), { recursive: true });
-    }
-    if (!fs.existsSync(this.catalogPath)) {
-      fs.writeFileSync(
-        this.catalogPath,
-        JSON.stringify({ version: 1, workspaces: {}, classifications: {} }, null, 2)
-      );
-    }
+  get vectors() {
+    return (this._vectors ??= vectorStore(this.db, this.modelDir));
+  }
+  close() {
+    this.db.close();
   }
 
-  initSchema() {
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS pages (
-        id TEXT PRIMARY KEY,
-        scope TEXT NOT NULL,
-        type TEXT NOT NULL,
-        title TEXT NOT NULL,
-        taxonomy_json TEXT NOT NULL,
-        tags_json TEXT NOT NULL,
-        confidence TEXT NOT NULL,
-        compiled_truth TEXT NOT NULL,
-        timeline TEXT NOT NULL,
-        file_path TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
+  reindexFromDisk(acceptId) {
+    const pending = flushMirrors(this);
+    const result = importMirrors(this, parseBrainMarkdown, canonicalIdFromRelPath, acceptId);
+    this.mirrorConflicts = [...new Set([...pending, ...result.conflicts])];
+    return { ...result, conflicts: this.mirrorConflicts };
+  }
 
-      CREATE TABLE IF NOT EXISTS edges (
-        src TEXT NOT NULL,
-        rel TEXT NOT NULL,
-        dst TEXT NOT NULL,
-        PRIMARY KEY (src, rel, dst)
-      );
+  write(fn) {
+    if (this.db.isTransaction) return fn();
+    const result = transaction(this.db, () => {
+      // A different process can commit between its SQL update and mirror drain.
+      // Replaying the queue is idempotent, including a crash just after rename.
+      flushMirrors(this);
+      this.pending = new Set();
+      try {
+        return fn();
+      } finally {
+        this.pending = null;
+      }
+    });
+    const conflicts = flushMirrors(this);
+    if (conflicts.length) this.mirrorConflicts = [...new Set([...this.mirrorConflicts, ...conflicts])];
+    return result;
+  }
 
-      CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
-        id UNINDEXED,
-        title,
-        tags,
-        taxonomy,
-        compiled_truth,
-        timeline
-      );
-    `);
+  withCatalog(fn) {
+    if (this.catalogSnapshot) return fn();
+    this.catalogSnapshot = this.loadCatalog();
+    try {
+      return fn();
+    } finally {
+      this.catalogSnapshot = null;
+    }
   }
 
   loadCatalog() {
+    if (this.catalogSnapshot) return this.catalogSnapshot;
     try {
       const data = JSON.parse(fs.readFileSync(this.catalogPath, "utf8"));
       return {
@@ -341,13 +362,14 @@ export class DesignBrain {
         workspaces: data.workspaces || {},
         classifications: data.classifications || {},
       };
-    } catch {
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
       return { version: 1, workspaces: {}, classifications: {} };
     }
   }
 
   saveCatalog(catalog) {
-    fs.writeFileSync(this.catalogPath, JSON.stringify(catalog, null, 2));
+    atomicWrite(this.catalogPath, JSON.stringify(catalog, null, 2));
   }
 
   listWorkspaces() {
@@ -362,7 +384,10 @@ export class DesignBrain {
     return cat.classifications[projectDirOrId] || null;
   }
 
-  removeWorkspace(slug) {
+  removeWorkspace(...args) {
+    return this.write(() => this._removeWorkspace(...args));
+  }
+  _removeWorkspace(slug) {
     const clean = slugify(slug);
     const cat = this.loadCatalog();
     if (!cat.workspaces[clean]) return false;
@@ -371,26 +396,19 @@ export class DesignBrain {
     return true;
   }
 
-  setClassification(projectKey, patch) {
+  setClassification(...args) {
+    return this.write(() => this._setClassification(...args));
+  }
+  _setClassification(projectKey, patch) {
     const cat = this.loadCatalog();
-    const prev = cat.classifications[projectKey] || {
-      workspace: "samples",
-      taxonomy: [],
-      order: 100,
-      tags: [],
-      displayName: null,
-      pinned: false,
-      archived: false,
-      notes: "",
-    };
+    // Store overrides only. An absent field inherits from the project
+    // manifest or repository. A tag edit must never unarchive or refile it.
+    const prev = cat.classifications[projectKey] || {};
     const next = {
       workspace: patch.workspace !== undefined ? slugify(patch.workspace) : prev.workspace,
       taxonomy:
         patch.taxonomy !== undefined
-          ? (Array.isArray(patch.taxonomy)
-              ? patch.taxonomy
-              : String(patch.taxonomy).split("/")
-            )
+          ? (Array.isArray(patch.taxonomy) ? patch.taxonomy : String(patch.taxonomy).split("/"))
               .map((s) => s.trim())
               .filter(Boolean)
           : prev.taxonomy,
@@ -404,10 +422,10 @@ export class DesignBrain {
       displayName:
         patch.displayName !== undefined
           ? String(patch.displayName || "").trim() || null
-          : prev.displayName ?? null,
-      pinned: patch.pinned !== undefined ? Boolean(patch.pinned) : Boolean(prev.pinned),
-      archived: patch.archived !== undefined ? Boolean(patch.archived) : Boolean(prev.archived),
-      notes: patch.notes !== undefined ? String(patch.notes || "").trim() : prev.notes || "",
+          : prev.displayName,
+      pinned: patch.pinned !== undefined ? Boolean(patch.pinned) : prev.pinned,
+      archived: patch.archived !== undefined ? Boolean(patch.archived) : prev.archived,
+      notes: patch.notes !== undefined ? String(patch.notes || "").trim() : prev.notes,
       updatedAt: nowIso(),
     };
     cat.classifications[projectKey] = next;
@@ -415,70 +433,10 @@ export class DesignBrain {
     return next;
   }
 
-  reindexFromDisk() {
-    const mdFiles = [];
-    const walk = (dir) => {
-      if (!fs.existsSync(dir)) return;
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.name.startsWith(".")) continue;
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(full);
-        else if (entry.isFile() && entry.name.endsWith(".md")) mdFiles.push(full);
-      }
-    };
-    walk(this.brainDir);
-
-    this.db.exec("DELETE FROM pages; DELETE FROM edges; DELETE FROM pages_fts;");
-    const insPage = this.db.prepare(
-      `INSERT OR REPLACE INTO pages
-       (id, scope, type, title, taxonomy_json, tags_json, confidence, compiled_truth, timeline, file_path, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    const insFts = this.db.prepare(
-      `INSERT INTO pages_fts (id, title, tags, taxonomy, compiled_truth, timeline)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    );
-    const insEdge = this.db.prepare(`INSERT OR IGNORE INTO edges (src, rel, dst) VALUES (?, ?, ?)`);
-
-    for (const file of mdFiles) {
-      const rel = path.relative(this.brainDir, file);
-      const fallbackId = canonicalIdFromRelPath(rel);
-      const parsed = parseBrainMarkdown(fs.readFileSync(file, "utf8"), fallbackId);
-      insPage.run(
-        parsed.id,
-        parsed.scope,
-        parsed.type,
-        parsed.title,
-        JSON.stringify(parsed.taxonomy),
-        JSON.stringify(parsed.tags),
-        parsed.confidence,
-        parsed.compiledTruth,
-        parsed.timeline,
-        file,
-        parsed.updated_at
-      );
-      insFts.run(
-        parsed.id,
-        parsed.title,
-        parsed.tags.join(" "),
-        parsed.taxonomy.join(" "),
-        parsed.compiledTruth,
-        parsed.timeline
-      );
-      for (const e of parsed.edges) {
-        insEdge.run(parsed.id, e.rel, e.target);
-      }
-    }
-  }
-
   hydrateRow(row) {
     if (!row) return null;
-    const edgeRows = this.db
-      .prepare("SELECT rel, dst as target FROM edges WHERE src = ?")
-      .all(row.id);
-    const backlinks = this.db
-      .prepare("SELECT src, rel FROM edges WHERE dst = ?")
-      .all(row.id);
+    const edgeRows = this.db.prepare("SELECT rel, dst as target FROM edges WHERE src = ?").all(row.id);
+    const backlinks = this.db.prepare("SELECT src, rel FROM edges WHERE dst = ?").all(row.id);
     return {
       id: row.id,
       scope: row.scope,
@@ -489,7 +447,8 @@ export class DesignBrain {
       confidence: row.confidence,
       compiledTruth: row.compiled_truth,
       timeline: row.timeline,
-      filePath: row.file_path,
+      filePath: path.join(this.brainDir, row.file_path),
+      revision: row.revision,
       updatedAt: row.updated_at,
       edges: edgeRows.map((e) => ({ rel: e.rel, target: e.target })),
       backlinks: backlinks.map((b) => ({ src: b.src, rel: b.rel })),
@@ -513,10 +472,9 @@ export class DesignBrain {
       params.push(type);
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const rows = this.db
-      .prepare(`SELECT * FROM pages ${where} ORDER BY updated_at DESC, id ASC`)
-      .all(...params);
-    return rows.map((r) => this.hydrateRow(r));
+    const rows = this.db.prepare(`SELECT * FROM pages ${where} ORDER BY updated_at DESC, id ASC`).all(...params);
+    const visible = this.visibility(scope);
+    return rows.map((r) => this.hydrateRow(r)).filter(visible);
   }
 
   /**
@@ -525,7 +483,10 @@ export class DesignBrain {
    * - Preserves existing Timeline (below `---`) and appends any new timeline event(s).
    * - Immediately updates SQLite FTS5 + typed edge table.
    */
-  upsertPage({
+  upsertPage(...args) {
+    return this.write(() => this._upsertPage(...args));
+  }
+  _upsertPage({
     id,
     scope = "global",
     type = "pattern",
@@ -536,24 +497,25 @@ export class DesignBrain {
     compiledTruth = "",
     edges = [],
     appendTimeline = null,
+    expectedRevision,
   }) {
     const safeScope = scope ? slugify(scope) : "global";
     const safeType = VALID_PAGE_TYPES.includes(type) ? type : "pattern";
-    const relPath = pageIdToRelativePath(id || `${safeScope}/${TYPE_PLURAL[safeType]}/${slugify(title)}`, safeScope, safeType);
-    const fullPath = path.join(this.brainDir, relPath);
+    const relPath = pageIdToRelativePath(
+      id || `${safeScope}/${TYPE_PLURAL[safeType]}/${slugify(title)}`,
+      safeScope,
+      safeType
+    );
     const canonicalId = canonicalIdFromRelPath(relPath);
+    const before = this.db.prepare("SELECT * FROM pages WHERE id=?").get(canonicalId);
+    if (!canonicalId.startsWith(safeScope + "/")) throw Error("Brain page scope mismatch");
+    const existing = this.hydrateRow(before);
+    if (expectedRevision !== undefined && expectedRevision !== (existing?.revision ?? 0))
+      throw changed(canonicalId);
+    if (!this.pending.has(canonicalId)) guardMirror(this, canonicalId, relPath, before?.exported);
 
-    let existing = null;
-    if (fs.existsSync(fullPath)) {
-      existing = parseBrainMarkdown(fs.readFileSync(fullPath, "utf8"), canonicalId);
-    }
-
-    const mergedTimelineLines = existing?.timeline ? existing.timeline.split(/\r?\n/).filter(Boolean) : [];
-    const additions = Array.isArray(appendTimeline)
-      ? appendTimeline
-      : appendTimeline
-        ? [appendTimeline]
-        : [];
+    const mergedTimelineLines = existing?.timeline ? existing.timeline.split("\n") : [];
+    const additions = Array.isArray(appendTimeline) ? appendTimeline : appendTimeline ? [appendTimeline] : [];
     for (const entry of additions) {
       const text = String(entry).trim();
       if (!text) continue;
@@ -571,7 +533,9 @@ export class DesignBrain {
       }
     }
 
-    const mergedTags = [...new Set([...(existing?.tags || []), ...(tags || [])].map((t) => slugify(t)).filter(Boolean))];
+    const mergedTags = [
+      ...new Set([...(existing?.tags || []), ...(tags || [])].map((t) => slugify(t)).filter(Boolean)),
+    ];
     const finalPage = {
       id: canonicalId,
       scope: safeScope,
@@ -582,36 +546,122 @@ export class DesignBrain {
       tags: mergedTags,
       updated_at: nowIso(),
       edges: Array.from(edgeMap.values()),
-      compiledTruth: compiledTruth !== undefined && compiledTruth !== "" ? compiledTruth : existing?.compiledTruth || "",
+      compiledTruth:
+        compiledTruth !== undefined && compiledTruth !== "" ? compiledTruth : existing?.compiledTruth || "",
       timeline: mergedTimelineLines.join("\n"),
     };
 
-    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
-    fs.writeFileSync(fullPath, serializeBrainMarkdown(finalPage));
-    this.reindexFromDisk();
+    const body = serializeBrainMarkdown(finalPage);
+    // Re-parse to derive exactly the same wiki edges as a subsequent import.
+    const parsed = parseBrainMarkdown(body, canonicalId);
+    writeRow(this.db, parsed, relPath, before, before ? "edit" : "create");
+    queueMirror(this.db, canonicalId, relPath, before?.exported, body);
+    this.pending.add(canonicalId);
     return this.getPage(canonicalId);
   }
 
-  deletePage(id) {
-    const existing = this.getPage(id);
-    if (!existing) return false;
-    if (existing.filePath && fs.existsSync(existing.filePath)) {
-      fs.unlinkSync(existing.filePath);
-    }
-    this.reindexFromDisk();
+  deletePage(...args) {
+    return this.write(() => this._deletePage(...args));
+  }
+  _deletePage(id, expectedRevision) {
+    const before = this.db.prepare("SELECT * FROM pages WHERE id=?").get(id);
+    if (!before) return false;
+    if (expectedRevision !== undefined && expectedRevision !== before.revision) throw changed(id);
+    guardMirror(this, id, before.file_path, before.exported);
+    this.db
+      .prepare("INSERT INTO page_events(id,at,action,previous) VALUES(?,?,?,?)")
+      .run(id, nowIso(), "delete", JSON.stringify(this.getPage(id)));
+    this.db.prepare("DELETE FROM pages WHERE id=?").run(id);
+    queueMirror(this.db, id, before.file_path, before.exported, null);
     return true;
+  }
+
+  mirrorText(id) {
+    const page = this.getPage(id);
+    if (!page) throw Error("Unknown Brain page");
+    return serializeBrainMarkdown({
+      ...page,
+      updated_at: page.updatedAt,
+      edges: page.edges.filter((e) => e.rel !== "references"),
+    });
+  }
+
+  history(id) {
+    return this.db
+      .prepare("SELECT revision,at,action,appended,previous FROM page_events WHERE id=? ORDER BY revision")
+      .all(id);
+  }
+
+  // Apply project boundaries to all brief channels, including global text
+  // derived from projects and the one-hop graph, before ranking or truncating.
+  visibility(scope, projectIds, excluded) {
+    if ((!scope || scope === "all") && !projectIds && !excluded) return () => true;
+    const denied = new Set(Array.isArray(excluded) ? excluded : [excluded]);
+    const allowed = (id) => {
+      if (scope && scope !== "all" && !id.startsWith(scope + "/") && !id.startsWith("global/")) return false;
+      return !id.includes("/projects/") || (!denied.has(id) && (!projectIds || projectIds.has(id)));
+    };
+    return (page) => {
+      if (!page || !allowed(page.id)) return false;
+      if (page.edges.some((e) => e.target.includes("/projects/") && !allowed(e.target))) return false;
+      const text = [page.title, page.compiledTruth, page.timeline, ...page.tags, ...page.taxonomy].join("\n");
+      for (const ref of text.matchAll(/\[\[([\w.~-]+\/[\w.~/\x2d]+)\]\]|\b([\w.~-]+\/projects\/[\w.~-]+)/g))
+        if (!allowed(ref[1] || ref[2])) return false;
+      page.edges = page.edges.filter((e) => allowed(e.target));
+      page.backlinks = page.backlinks.filter((e) => allowed(e.src));
+      return true;
+    };
+  }
+
+  // Invalidate scoped snapshots after any committed update from any connection.
+  // Derived vectors are keyed by model and feature bytes, never by project name.
+  pageVectors(scope, projectIds, excluded) {
+    const key = JSON.stringify([scope, projectIds ? [...projectIds].sort() : null, excluded]);
+    const revision = this.db.prepare("SELECT max(revision) AS r FROM page_events").get().r;
+    if (this._dense?.key === key && this._dense.revision === revision) return this._dense.rows;
+    const visible = this.visibility(scope, projectIds, excluded);
+    const rows = [];
+    const pages = this.listPages({ scope }).filter(
+      (p) => ["pattern", "lesson", "project"].includes(p.type) && visible(p)
+    );
+    transaction(this.db, () => {
+      for (const p of pages) {
+        const texts = [p.title, p.tags.join(" "), ...p.compiledTruth.split(/\n+/).slice(0, 8)];
+        rows.push({
+          id: p.id,
+          type: p.type,
+          features: embedFeatures(
+            this.vectors,
+            texts.map((text) => ({ text }))
+          ),
+        });
+      }
+    });
+    this._dense = { key, revision, rows };
+    return rows;
   }
 
   /**
    * Hybrid Search (FTS5 BM25 + 1-hop typed knowledge graph boost + scope/confidence weighting)
    */
-  search({ query = "", scope = null, types = null, limit = 12 } = {}) {
-    const rawTokens = String(query || "")
+  search({ query = "", scope = null, types = null, limit = 12, projectIds, excluded, semantic = true } = {}) {
+    const terms = String(query || "")
+      .normalize("NFKC")
       .toLowerCase()
-      .replace(/[^a-z0-9_ -]+/g, " ")
-      .split(/\s+/)
-      .filter((t) => t.length >= 2);
-
+      .trim();
+    const rawTokens = [...new Set(terms.match(/[\p{L}\p{N}]+(?:[-_][\p{L}\p{N}]+)*/gu) || [])].slice(0, 48);
+    if (terms && !rawTokens.length) return [];
+    const scoped = scope && scope !== "all";
+    const allowed = (id) => !scoped || id.startsWith(scope + "/") || id.startsWith("global/");
+    const visible = this.visibility(scope, projectIds, excluded);
+    const checked = new Map();
+    const permitted = (id) => {
+      if (!checked.has(id)) {
+        const p = this.getPage(id);
+        checked.set(id, visible(p) ? p : null);
+      }
+      return checked.get(id);
+    };
     const scoreMap = new Map(); // id -> { score, matchReasons: Set<string> }
     const addScore = (id, delta, reason) => {
       if (!scoreMap.has(id)) scoreMap.set(id, { score: 0, reasons: new Set() });
@@ -621,19 +671,42 @@ export class DesignBrain {
     };
 
     if (rawTokens.length > 0) {
-      const ftsQuery = rawTokens.map((t) => `"${t.replace(/"/g, "")}"*`).join(" OR ");
+      const ftsQuery = rawTokens.map((t) => `"${t}"${/\d/.test(t) ? "" : "*"}`).join(" OR ");
       try {
-        const ftsRows = this.db
-          .prepare(
-            `SELECT id, bm25(pages_fts, 3.0, 2.5, 2.0, 2.0, 0.8) as rank
-             FROM pages_fts WHERE pages_fts MATCH ? LIMIT 40`
-          )
-          .all(ftsQuery);
-        for (const r of ftsRows) {
-          // SQLite bm25 returns negative values (more negative = better match)
-          const bm = Math.max(0.1, 1.0 / (1.0 + Math.abs(r.rank)));
-          addScore(r.id, 3.0 + bm * 4.0, "fts5");
+        // FTS5 returns a smaller rank for a stronger match. Filter before
+        // truncation so unrelated workspaces cannot crowd out a scoped hit.
+        const filters = scoped ? ["(p.scope = ? OR p.scope = 'global')"] : [];
+        const bind = scoped ? [scope] : [];
+        if (types?.length) {
+          filters.push("p.type IN (" + types.map(() => "?").join(",") + ")");
+          bind.push(...types);
         }
+        const rows = this.db
+          .prepare(
+            `
+          SELECT f.id, bm25(pages_fts, 0, 3, 2.5, 2, 2, 0.8) AS rank
+          FROM pages_fts f JOIN pages p ON p.id=f.id
+          WHERE pages_fts MATCH ? ${filters.map((f) => "AND " + f).join(" ")}
+          ORDER BY rank, f.id
+        `
+          )
+          .iterate(ftsQuery, ...bind);
+        for (const { id, rank } of rows) {
+          if (scoreMap.size >= 40) break;
+          if (!permitted(id)) continue;
+          const strength = Math.max(0, -rank);
+          addScore(id, 4 + (4 * strength) / (1 + strength), "fts5");
+        }
+        // IDs are unindexed metadata. Also support exact identifier lookups
+        // when an opaque part/project code never appears in the prose.
+        for (const row of this.db
+          .prepare(
+            "SELECT id FROM pages p WHERE (p.id=? OR p.id LIKE ? ESCAPE '!') " +
+              filters.map((f) => "AND " + f).join(" ") +
+              " ORDER BY id"
+          )
+          .all(terms, "%/" + terms.replace(/[!%_]/g, "!$&"), ...bind))
+          if (permitted(row.id)) addScore(row.id, 12, "exact_id");
       } catch {
         // Fallback substring scan if FTS syntax rejects input
         for (const p of this.listPages({ scope })) {
@@ -643,16 +716,37 @@ export class DesignBrain {
         }
       }
 
+      // Dense comparisons are advisory only. Never expand a product code by
+      // similarity or learn a user preference from a nearest neighbour.
+      if (semantic && !/\d/.test(terms) && this.vectors.id) {
+        const q = queryVectors(this.vectors, rawTokens);
+        const dense = [];
+        for (const r of this.pageVectors(scope, projectIds, excluded)) {
+          if (types && !types.includes(r.type)) continue;
+          const match = compareFeatures(q, r.features);
+          if (match && match.score >= 0.42) dense.push({ id: r.id, score: match.score });
+        }
+        for (const r of dense.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, 4)) {
+          if (!scoreMap.has(r.id)) addScore(r.id, 3.5 * r.score, "semantic");
+          else if (rawTokens.length > 1) addScore(r.id, r.score * 2, "semantic");
+        }
+      }
+
       // 1-hop graph expansion from top direct FTS matches
-      const directIds = Array.from(scoreMap.keys()).slice(0, 8);
+      const directIds = [...scoreMap.keys()]
+        .filter(
+          (id) =>
+            permitted(id) && (scoreMap.get(id).reasons.has("fts5") || scoreMap.get(id).reasons.has("exact_id"))
+        )
+        .slice(0, 8);
       for (const srcId of directIds) {
         const outEdges = this.db.prepare("SELECT rel, dst FROM edges WHERE src = ?").all(srcId);
         for (const e of outEdges) {
-          addScore(e.dst, 1.8, `graph:${e.rel}`);
+          if (allowed(e.dst)) addScore(e.dst, 1.8, `graph:${e.rel}`);
         }
         const inEdges = this.db.prepare("SELECT rel, src FROM edges WHERE dst = ?").all(srcId);
         for (const e of inEdges) {
-          addScore(e.src, 1.4, `backlink:${e.rel}`);
+          if (allowed(e.src)) addScore(e.src, 1.4, `backlink:${e.rel}`);
         }
       }
     } else {
@@ -665,11 +759,15 @@ export class DesignBrain {
     const typeSet = types && types.length ? new Set(types) : null;
     const results = [];
     for (const [id, info] of scoreMap.entries()) {
-      const page = this.getPage(id);
+      const page = permitted(id);
       if (!page) continue;
       if (scope && scope !== "all" && page.scope !== scope && page.scope !== "global") continue;
       if (typeSet && !typeSet.has(page.type)) continue;
 
+      if (scoped) {
+        page.edges = page.edges.filter((e) => allowed(e.target));
+        page.backlinks = page.backlinks.filter((e) => allowed(e.src));
+      }
       let finalScore = info.score;
       if (scope && page.scope === scope) finalScore += 1.5; // workspace affinity
       if (page.confidence === "confirmed_by_user") finalScore += 1.2;
@@ -677,12 +775,14 @@ export class DesignBrain {
 
       results.push({
         ...page,
-        score: Math.round(finalScore * 100) / 100,
+        score: finalScore,
         matchReasons: Array.from(info.reasons),
       });
     }
 
-    results.sort((a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt));
+    results.sort(
+      (a, b) => b.score - a.score || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id)
+    );
     return results.slice(0, limit);
   }
 
@@ -736,20 +836,23 @@ export class DesignBrain {
     // revision, keep resolving the original name even if the draft is renamed.
     if (workspace === "live" && (!manifest.iteration || manifest.iteration.originalId)) {
       const oldKey = slugify(manifest.iteration?.originalName || manifest.name);
-      const legacy = [workspace, key].map(ws => `${ws}/projects/${oldKey}`)
-        .filter(id => this.getPage(id));
+      const legacy = [workspace, key].map((ws) => `${ws}/projects/${oldKey}`).filter((id) => this.getPage(id));
       if (legacy.length === 1) return legacy[0];
     }
     // Older live builds use [workspace, folder] as their taxonomy. Reuse a
     // uniquely tagged project dossier there. Never fuzzy-match across scopes.
     if (workspace !== "live" || !manifest.taxonomy?.[0] || !manifest.iteration) return direct;
     const owner = slugify(manifest.taxonomy[0]);
-    const matches = this.listPages({ scope: owner, type: "project" })
-      .filter(p => p.scope === owner && (p.id === `${owner}/projects/${key}` || p.taxonomy.at(-1) === key));
+    const matches = this.listPages({ scope: owner, type: "project" }).filter(
+      (p) => p.scope === owner && (p.id === `${owner}/projects/${key}` || p.taxonomy.at(-1) === key)
+    );
     return matches.length === 1 ? matches[0].id : direct;
   }
 
-  ingestProject(manifest, { scope = null } = {}) {
+  ingestProject(...args) {
+    return this.write(() => this._ingestProject(...args));
+  }
+  _ingestProject(manifest, { scope = null } = {}) {
     const pageId = this.projectPageId(manifest, scope);
     const [wsScope, , projSlug] = pageId.split("/");
     const existing = this.getPage(pageId);
@@ -764,7 +867,9 @@ export class DesignBrain {
 
     const materials = [...new Set((bp?.parts || []).map((p) => slugify(p.material_class)).filter(Boolean))];
     const jointKinds = [...new Set((bp?.joints || []).map((j) => slugify(j.kind)).filter(Boolean))];
-    const tags = [...new Set([manifest.category, ...materials, ...jointKinds, ...(manifest.tags || [])].filter(Boolean))];
+    const tags = [
+      ...new Set([manifest.category, ...materials, ...jointKinds, ...(manifest.tags || [])].filter(Boolean)),
+    ];
 
     const truthLines = [];
     if (bp?.envelope) {
@@ -772,7 +877,9 @@ export class DesignBrain {
       truthLines.push(
         `${env.width.toFixed(1)} × ${env.height.toFixed(1)} × ${env.depth.toFixed(1)} ${manifest.units} ${manifest.category} (` +
           `${bp.parts.length} parts, ${bp.joints.length} joints` +
-          (bp.mass_balance ? `, ${bp.mass_balance.total_mass_g.toFixed(1)}g, CoM margin +${(bp.mass_balance.worst_open_margin ?? bp.mass_balance.closed_margin).toFixed(1)}${manifest.units}` : "") +
+          (bp.mass_balance
+            ? `, ${bp.mass_balance.total_mass_g.toFixed(1)}g, CoM margin +${(bp.mass_balance.worst_open_margin ?? bp.mass_balance.closed_margin).toFixed(1)}${manifest.units}`
+            : "") +
           `).`
       );
       const specs = [];
@@ -794,17 +901,25 @@ export class DesignBrain {
       );
     }
     if (geo || tex) {
-      const geoTxt = geo ? `geo ${geo.passed ? "PASS" : `FAIL(${geo.p0_count} P0)`} (${geo.watertight_meshes}/${geo.mesh_count} watertight, ${geo.total_tris} tris)` : "";
-      const texTxt = tex ? `tex ${tex.passed ? "PASS" : `FAIL(${tex.p0_count} P0)`} (${tex.texel_density_min.toFixed(1)}-${tex.texel_density_max.toFixed(1)} px/${manifest.units})` : "";
+      const geoTxt = geo
+        ? `geo ${geo.passed ? "PASS" : `FAIL(${geo.p0_count} P0)`} (${geo.watertight_meshes}/${geo.mesh_count} watertight, ${geo.total_tris} tris)`
+        : "";
+      const texTxt = tex
+        ? `tex ${tex.passed ? "PASS" : `FAIL(${tex.p0_count} P0)`} (${tex.texel_density_min.toFixed(1)}-${tex.texel_density_max.toFixed(1)} px/${manifest.units})`
+        : "";
       truthLines.push(`Verification: ${[geoTxt, texTxt].filter(Boolean).join("; ")}.`);
     }
 
     const edges = [];
+    const patternId = (leaf) => {
+      const shared = "global/patterns/" + leaf;
+      return this.getPage(shared) ? shared : wsScope + "/patterns/" + leaf;
+    };
     for (const m of materials.slice(0, 6)) {
-      edges.push({ rel: "uses_material", target: `global/patterns/material-${m}` });
+      edges.push({ rel: "uses_material", target: patternId("material-" + m) });
     }
     for (const j of jointKinds) {
-      edges.push({ rel: "uses_mechanism", target: `global/patterns/joint-${j}` });
+      edges.push({ rel: "uses_mechanism", target: patternId("joint-" + j) });
     }
 
     const timelineEvents = [
@@ -863,7 +978,8 @@ export class DesignBrain {
 
     // Preserve the project's curated knowledge and validation level. A new
     // layout or a pin on an old build is evidence for that iteration only.
-    const keepDossier = existing && (version || manifest.hasIterations || existing.timeline.includes("ITERATION |"));
+    const keepDossier =
+      existing && (version || manifest.hasIterations || existing.timeline.includes("ITERATION |"));
     const projectPage = this.upsertPage({
       id: `${wsScope}/projects/${projSlug}`,
       scope: wsScope,
@@ -885,7 +1001,18 @@ export class DesignBrain {
    * Given a project scope + keywords/category + optional `plan_missing` JSON,
    * returns learned defaults to confirm in 1 line, defect risk alerts, and upgraded sharper questions.
    */
-  briefForPlan({ scope = "global", query = "", category = "", taxonomy = [], planMissing = null } = {}) {
+  briefForPlan({
+    scope = "global",
+    query = "",
+    category = "",
+    taxonomy = [],
+    planMissing = null,
+    discover = true,
+    projectIds,
+    excluded,
+  } = {}) {
+    if (scope === "all" || !scope) scope = "global";
+    const access = { projectIds: discover ? projectIds : new Set(), excluded };
     const terms = [
       query,
       category,
@@ -896,11 +1023,34 @@ export class DesignBrain {
       .filter(Boolean)
       .join(" ");
 
-    const matches = this.search({ query: terms, scope, limit: 18 });
-    const preferences = matches.filter((m) => m.type === "preference");
-    const patterns = matches.filter((m) => m.type === "pattern");
-    const lessons = matches.filter((m) => m.type === "lesson");
-    const questions = matches.filter((m) => m.type === "question");
+    const matches = terms.trim()
+      ? this.search({
+          query: terms,
+          scope,
+          ...access,
+          limit: 18,
+          types: discover ? null : ["lesson", "pattern", "preference", "question"],
+        })
+      : [];
+    // A link or a shared taxonomy alone must not manufacture a recommendation.
+    const anchors = (
+      String(query)
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]{3,}/gu) || []
+    ).filter((t) => !["the", "with", "from", "and", "for"].includes(t));
+    const relevant = matches.filter(
+      (m) =>
+        !anchors.length ||
+        m.matchReasons.includes("semantic") ||
+        m.matchReasons.includes("exact_id") ||
+        anchors.some((t) => [m.title, m.tags.join(" "), m.compiledTruth].join(" ").toLowerCase().includes(t))
+    );
+    const preferences = relevant.filter(
+      (m) => m.type === "preference" && m.matchReasons.some((r) => r === "fts5" || r === "exact_id")
+    );
+    const patterns = relevant.filter((m) => m.type === "pattern");
+    const lessons = relevant.filter((m) => m.type === "lesson");
+    const questions = relevant.filter((m) => m.type === "question");
     const relatedProjects = matches.filter((m) => m.type === "project").slice(0, 4);
 
     const assumedDefaults = preferences
@@ -923,6 +1073,8 @@ export class DesignBrain {
 
     const upgradedDirections = (planMissing?.decision_directions || []).map((dir) => {
       const axisHits = this.search({
+        ...access,
+        semantic: false,
         query: `${dir.axis} ${dir.trigger_evidence} ${category}`,
         scope,
         types: ["preference", "lesson", "question", "pattern"],
@@ -935,11 +1087,7 @@ export class DesignBrain {
 
       return {
         ...dir,
-        recommended_action: settledPref
-          ? "confirm_default"
-          : relevantLesson
-            ? "ask_sharp_with_risk"
-            : "ask_fresh",
+        recommended_action: settledPref ? "confirm_default" : relevantLesson ? "ask_sharp_with_risk" : "ask_fresh",
         brain_prior: settledPref
           ? `Learned preference (${settledPref.title}): ${settledPref.compiledTruth.split(/\r?\n/)[0]}`
           : relevantLesson
@@ -952,6 +1100,7 @@ export class DesignBrain {
     return {
       scope,
       queryTerms: terms.slice(0, 180),
+      shaderSuggestions: shaderPlan({ query: terms }),
       assumedDefaults,
       riskAlerts,
       reusablePatterns: patterns.slice(0, 8).map((p) => ({
@@ -977,7 +1126,10 @@ export class DesignBrain {
   /**
    * Record a user's answer to a planning question to improve future questioning & optionally promote to a Preference.
    */
-  recordAnswer({
+  recordAnswer(...args) {
+    return this.write(() => this._recordAnswer(...args));
+  }
+  _recordAnswer({
     scope = "global",
     axis,
     question,
@@ -1035,7 +1187,10 @@ export class DesignBrain {
    * - Flags dangling graph references and unreviewed inferred preferences.
    * - Produces an auditable consolidation report.
    */
-  dream({ scope = "all" } = {}) {
+  dream(...args) {
+    return this.write(() => this._dream(...args));
+  }
+  _dream({ scope = "all" } = {}) {
     const pages = this.listPages({ scope });
     const projects = pages.filter((p) => p.type === "project");
     const lessons = pages.filter((p) => p.type === "lesson");
@@ -1044,42 +1199,48 @@ export class DesignBrain {
 
     // Count recurring material / mechanism edges across projects
     const tagCounts = new Map();
-    const edgeCounts = new Map();
+    // Never promote an asset-specific label to global memory. Bind the
+    // derived hypothesis to its supporting projects, including old imports
+    // whose unmaterialized placeholder edges still point into global/.
+    const origins = new Map();
     for (const p of projects) {
       for (const t of p.tags) tagCounts.set(t, (tagCounts.get(t) || 0) + 1);
-      for (const e of p.edges) {
-        const key = `${e.rel}|${e.target}`;
-        edgeCounts.set(key, (edgeCounts.get(key) || 0) + 1);
+      for (const { rel, target } of p.edges) {
+        if (!["uses_material", "uses_mechanism"].includes(rel)) continue;
+        if (!target.startsWith(p.scope + "/patterns/") && !target.startsWith("global/patterns/")) continue;
+        if (target.startsWith("global/") && this.getPage(target)) continue;
+        const id = p.scope + "/patterns/" + target.split("/").pop();
+        if (!origins.has(id)) origins.set(id, { scope: p.scope, rel, sources: new Set() });
+        origins.get(id).sources.add(p.id);
       }
     }
-
-    // Materialize any referenced `global/patterns/*` placeholder that appears in >=1 project into a real Pattern dossier
     const promotedPatterns = [];
-    for (const [key, count] of edgeCounts.entries()) {
-      const [rel, target] = key.split("|");
-      if ((rel === "uses_material" || rel === "uses_mechanism") && target.startsWith("global/patterns/")) {
-        const existing = this.getPage(target);
-        const label = target.split("/").pop().replace(/^(material|joint)-/, "").replace(/-/g, " ");
-        const linkedProjects = projects
-          .filter((p) => p.edges.some((e) => e.target === target))
-          .map((p) => `[[${p.id}]]`);
-
-        const pat = this.upsertPage({
-          id: target,
-          scope: "global",
-          type: "pattern",
-          title: `${rel === "uses_material" ? "Material" : "Mechanism"} Pattern: ${label}`,
-          tags: [slugify(label), rel === "uses_material" ? "material" : "mechanism"],
-          confidence: count >= 2 ? "verified" : "inferred",
-          compiledTruth:
-            `Recurring ${rel === "uses_material" ? "material class" : "kinematic mechanism"} observed across ${count} project(s): ${linkedProjects.join(", ")}.` +
-            (existing?.compiledTruth && !existing.compiledTruth.startsWith("Recurring ")
-              ? `\n${existing.compiledTruth}`
-              : ""),
-          appendTimeline: `DREAM | Consolidated across ${count} project(s).`,
-        });
-        promotedPatterns.push(pat.id);
-      }
+    for (const [id, { scope: owner, rel, sources }] of origins) {
+      const existing = this.getPage(id);
+      if (existing && !existing.edges.some((e) => e.rel === "derived_from")) continue;
+      const label = id
+        .split("/")
+        .pop()
+        .replace(/^(material|joint)-/, "")
+        .replace(/-/g, " ");
+      const kind = rel === "uses_material" ? "Material" : "Mechanism";
+      const edges = [...sources].map((target) => ({ rel: "derived_from", target }));
+      if (existing && edges.every((x) => existing.edges.some((e) => e.rel === x.rel && e.target === x.target)))
+        continue;
+      const pat = this.upsertPage({
+        id,
+        scope: owner,
+        type: "pattern",
+        title: kind + " Pattern: " + label,
+        tags: [slugify(label), kind.toLowerCase()],
+        confidence: existing?.confidence || "inferred",
+        edges,
+        compiledTruth:
+          existing?.compiledTruth ||
+          kind + " candidate " + label + ". Inspect an authorized specimen before applying it.",
+        appendTimeline: "DREAM | Derived from project relationships.",
+      });
+      promotedPatterns.push(pat.id);
     }
 
     // Check dangling edges & low-utility questions
@@ -1093,9 +1254,7 @@ export class DesignBrain {
       }
     }
 
-    const lowUtilityQuestions = questions
-      .filter((q) => /Utility:\s*0%/.test(q.compiledTruth))
-      .map((q) => q.id);
+    const lowUtilityQuestions = questions.filter((q) => /Utility:\s*0%/.test(q.compiledTruth)).map((q) => q.id);
 
     const summary = {
       timestamp: nowIso(),
@@ -1153,10 +1312,7 @@ export class DesignBrain {
           scan(path.join(dir, e.name), depth + 1);
         } else if (e.isFile()) {
           const relFile = relDir ? `${relDir}/${e.name}` : e.name;
-          if (
-            depth <= 2 &&
-            /^(AGENTS|README|ARCHITECTURE|DESIGN|STYLE|LORE).*\.md$/i.test(e.name)
-          ) {
+          if (depth <= 2 && /^(AGENTS|README|ARCHITECTURE|DESIGN|STYLE|LORE).*\.md$/i.test(e.name)) {
             discoveredDocs.push(relFile);
           } else if (e.name === "blueprint.json" || e.name.endsWith(".bp.toml")) {
             discoveredBlueprints.push(relFile);
@@ -1179,22 +1335,25 @@ export class DesignBrain {
       }
     }
 
-    const catalog = this.loadCatalog();
-    const wsEntry = {
-      slug: wsSlug,
-      name: wsName,
-      rootDir: absRoot,
-      description: description || `Workspace registered at ${absRoot}`,
-      taxonomyHints: Array.from(suggestedTaxonomies).sort().slice(0, 24),
-      discoveredDocs: discoveredDocs.slice(0, 15),
-      discoveredBlueprints: discoveredBlueprints.slice(0, 30),
-      discoveredGlbDirCount: discoveredGlbDirs.size,
-      status: "onboarding_pending",
-      createdAt: catalog.workspaces[wsSlug]?.createdAt || nowIso(),
-      updatedAt: nowIso(),
-    };
-    catalog.workspaces[wsSlug] = wsEntry;
-    this.saveCatalog(catalog);
+    const wsEntry = this.write(() => {
+      const catalog = this.loadCatalog();
+      const wsEntry = {
+        slug: wsSlug,
+        name: wsName,
+        rootDir: absRoot,
+        description: description || `Workspace registered at ${absRoot}`,
+        taxonomyHints: Array.from(suggestedTaxonomies).sort().slice(0, 24),
+        discoveredDocs: discoveredDocs.slice(0, 15),
+        discoveredBlueprints: discoveredBlueprints.slice(0, 30),
+        discoveredGlbDirCount: discoveredGlbDirs.size,
+        status: "onboarding_pending",
+        createdAt: catalog.workspaces[wsSlug]?.createdAt || nowIso(),
+        updatedAt: nowIso(),
+      };
+      catalog.workspaces[wsSlug] = wsEntry;
+      this.saveCatalog(catalog);
+      return wsEntry;
+    });
 
     // Write starter workspace overview page in Brain
     const wsPage = this.upsertPage({
@@ -1230,7 +1389,10 @@ export class DesignBrain {
    * into `global/patterns/` so `brain_brief` retrieves real engineering tolerances &
    * mechanism decompositions instead of guessing ("au doigt mouillé").
    */
-  seedMechanicalKnowledgePack({ force = false } = {}) {
+  seedMechanicalKnowledgePack(...args) {
+    return this.write(() => this._seedMechanicalKnowledgePack(...args));
+  }
+  _seedMechanicalKnowledgePack({ force = false } = {}) {
     let added = 0;
     let updated = 0;
     let skipped = 0;
@@ -1269,7 +1431,10 @@ export class DesignBrain {
   /**
    * Seed minimal generic baseline + verified mechanical reference pack when brain is empty.
    */
-  seedStarterIfEmpty(sampleManifest = null) {
+  seedStarterIfEmpty(...args) {
+    return this.write(() => this._seedStarterIfEmpty(...args));
+  }
+  _seedStarterIfEmpty(sampleManifest = null) {
     const existing = this.listPages({ scope: "all" });
     if (existing.length > 0) return false;
 

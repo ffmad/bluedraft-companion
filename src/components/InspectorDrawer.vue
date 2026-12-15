@@ -494,6 +494,52 @@
           </div>
         </template>
 
+        <!-- Physics & Articulated Tip-Over Stability -->
+        <template v-if="mech">
+          <div class="section-title">
+            <span>{{ tr('Physics & Stability') }}</span>
+            <span class="pill" :class="mech.passed ? 'pass' : 'fail'">
+              {{ mech.passed ? tr('STABLE') : tr('TIP RISK') }}
+            </span>
+          </div>
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-label">{{ tr('Estimated Mass') }}</div>
+              <div class="stat-value">
+                {{ mech.total_mass_g >= 1000 ? `${(mech.total_mass_g / 1000).toFixed(2)} kg` : `${mech.total_mass_g.toFixed(1)} g` }}
+              </div>
+              <div class="stat-sub">
+                {{ fmtNum(mech.total_volume_cm3, 1) }} cm³ · {{ new Set(mech.bom.map(b => b.part_id)).size }} {{ tr('parts') }}<template v-if="new Set(mech.bom.map(b => b.part_id)).size !== mech.bom.length"> ({{ mech.bom.length }} {{ tr('solids') }})</template>
+              </div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">{{ tr('Min Tip Margin') }}</div>
+              <div class="stat-value">
+                {{ mech.min_tip_margin_mm >= 0 ? "+" : "" }}{{ fmtNum(mech.min_tip_margin_mm, 1) }} mm
+              </div>
+              <div class="stat-sub">
+                {{ tr('Worst') }}: {{ mech.worst_pose }} ({{ mech.poses.length }} {{ tr('poses') }})
+              </div>
+            </div>
+          </div>
+          <div v-if="mech.bom.length" class="layer-summary-card">
+            <div class="layer-summary-head">
+              <span>{{ tr('Mass BOM') }}</span>
+              <span class="pill cyan">{{ tr('Support') }} {{ fmtNum(mech.support_area_cm2, 1) }} cm²</span>
+            </div>
+            <div class="layer-chips">
+              <span
+                v-for="item in mech.bom.slice(0, 6)"
+                :key="item.part_id + ':' + item.mesh_name"
+                class="layer-chip pass"
+                :title="`${item.mesh_name} · ${item.material_class} (${item.density_g_cm3} g/cm³)`"
+              >
+                {{ mech.bom.filter(b => b.part_id === item.part_id).length > 1 ? item.mesh_name : item.part_id }} · {{ item.mass_g >= 1000 ? `${(item.mass_g / 1000).toFixed(1)} kg` : `${item.mass_g.toFixed(1)} g` }} ({{ item.mass_pct.toFixed(0) }}%)
+              </span>
+            </div>
+          </div>
+        </template>
+
         <!-- Texture & PBR Verification -->
         <div class="section-title">
           <span>{{ tr('Texture / PBR QA') }}</span>
@@ -842,6 +888,7 @@ const bp = computed(() => props.project?.blueprint || null);
 const units = computed(() => props.project?.units || "mm");
 const diffs = computed(() => props.project?.diffs || []);
 const geo = computed(() => props.project?.geoReport || null);
+const mech = computed(() => props.project?.mechReport || null);
 const tex = computed(() => props.project?.texReport || null);
 const reviews = computed(() => props.project?.reviews || []);
 const hasEcad = computed(

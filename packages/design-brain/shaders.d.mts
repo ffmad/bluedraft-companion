@@ -1,0 +1,14 @@
+export type ShaderId = "response" | "daylight" | "glaze" | "foam" | "nap" | "metal" | "timber" | "stone" | "vapor" | "mist" | "flakes" | "scatter";
+export type Settings = { enabled: boolean; gains: Partial<Record<ShaderId,number>> };
+export type Hint = { material?:string; part?:string; effect?:string; metalness?:number; projected?:boolean };
+export type Recommendation = { id:ShaderId; title:string; domain:"surface"|"motion"|"air"|"light"; strength:number; description:string; evidence:string[] };
+export type Evidence = { query?:string; materials?:Array<string | Hint>; climate?:{weather:string; precipitation:number; mist?:number}; emitter?:boolean; lights?:boolean; aperture?:boolean };
+export const shaderCatalog: (Omit<Recommendation,"evidence"> & {tags:string[]})[];
+export const presets: Record<string,number>;
+export function normalizeShaders(input?:unknown):Settings;
+export function shaderGain(input:Settings | undefined, id:ShaderId):number;
+export function surfaceHint(hint:Hint):ShaderId | undefined;
+export function shaderPlan(input?:Evidence):Recommendation[];
+export type ProjectLook = Settings & { version: 1 };
+export const lookFile: "look.bdlook.json";
+export function projectLook(input: unknown): ProjectLook | undefined;

@@ -178,6 +178,10 @@ class GenericSynthBus implements FirmwareAudioHost {
   }
 }
 
+// Only modules the user has already opened in this page can supply silent
+// instances to a scene. No import occurs when a take is restored or shared.
+const opened = new Map<string, FirmwareModuleExports>();
+const moduleKey = (project: string, spec: SimDisplaySpec) => JSON.stringify([project, spec.firmware]);
 export class FirmwareInstance {
   public readonly displayId: string;
   public readonly spec: SimDisplaySpec;
@@ -200,6 +204,28 @@ export class FirmwareInstance {
       const mod = (await import(/* @vite-ignore */ url)) as FirmwareModuleExports;
       if (this.disposed) return;
       this.mod = mod;
+      this.reset();
+      if (!this.loadError) opened.set(moduleKey(projectId, this.spec), mod);
+    } catch (err) {
+      this.loadError = err instanceof Error ? err.message : String(err);
+      console.warn(`[BlueDraft FirmwareHost] Failed to load ${url}:`, err);
+    }
+  }
+
+  static replay(projectId: string, spec: SimDisplaySpec) {
+    const mod = opened.get(moduleKey(projectId, spec));
+    if (!mod) return;
+    const host = new FirmwareInstance(spec);
+    host.mod = mod;
+    host.setAudioState(false, 0, "speaker");
+    host.reset();
+    return host;
+  }
+
+  reset() {
+    const mod = this.mod;
+    if (!mod || this.disposed) return;
+    try {
       const w = this.spec.resolution?.[0] ?? 256;
       const h = this.spec.resolution?.[1] ?? 128;
       if (typeof mod.init === "function") {
@@ -210,7 +236,6 @@ export class FirmwareInstance {
       this.loadError = null;
     } catch (err) {
       this.loadError = err instanceof Error ? err.message : String(err);
-      console.warn(`[BlueDraft FirmwareHost] Failed to load ${url}:`, err);
     }
   }
 

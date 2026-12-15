@@ -37,15 +37,18 @@ export function relevantNotes(pages: BrainPage[], project: ProjectManifest | nul
     );
   const partWords = terms(part || "");
   const general = terms([project.name, project.category, ...project.taxonomy, ...project.tags].join(" "));
+  // A project-wide category such as 'product' alone isn't a reason to
+  // recommend an unrelated assembly on the model inspector.
+  const identity=terms([project.name,project.displayName].join(" "));
   return pages
     .filter((p) => p.scope === "global" || p.scope === project.workspace || p.scope === project.brainPageId?.split("/")[0])
     .map((page) => {
       const words = terms([page.title, ...page.tags, ...page.taxonomy, page.compiledTruth.slice(0, 1200)].join(" "));
-      let score = page.id === project.brainPageId ? 100 : 0;
-      for (const key of words) score += partWords.has(key) ? 6 : general.has(key) ? 1 : 0;
+      let score = page.id && page.id === project.brainPageId ? 100 : 0;
+      for (const key of words) score += partWords.has(key) ? 6 : identity.has(key) ? 3 : general.has(key) ? 1 : 0;
       return { page, score };
     })
-    .filter((x) => x.score > 0)
+    .filter((x) => x.score >= 3)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
     .map((x) => x.page);

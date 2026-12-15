@@ -44,6 +44,21 @@ export function parseProgressValue(raw, unit = "") {
  * `<projectDir>/.bluedraft-checkpoints/` independent of user iterations.
  * Deduplicates by SHA-256 and retains the latest MAX_CHECKPOINTS_PER_PROJECT entries.
  */
+// Keep the checks with the chronological entry. A filename may be reused
+// many times and even the same GLB can be checked with different settings.
+function savedProof(dir, hash) {
+  const exact = (name) => {
+    const report = readJsonSafe(path.join(dir, name));
+    return report?.glb_sha256 === hash ? report : null;
+  };
+  const geoReport = exact("verify_geo.json");
+  const texReport = exact("verify_tex.json");
+  const dfmReport = exact("dfm_report.json");
+  if (!geoReport && !texReport && !dfmReport) return null;
+  const { checks, checkScopes } = buildScopedChecks({ geoReport, texReport, dfmReport });
+  return { hash, checkScopes, checks };
+}
+
 export function recordImmutableCheckpoint(projectDir, sourceFile, meta = {}, existingList = []) {
   if (!sourceFile) return { checkpoint: null, checkpoints: Array.isArray(existingList) ? existingList : [] };
   const absDir = path.resolve(projectDir);
@@ -77,11 +92,13 @@ export function recordImmutableCheckpoint(projectDir, sourceFile, meta = {}, exi
   const prev = list.at(-1) || null;
   // Deduplicate blob storage on disk by SHA-256 above, while preserving ordered chronological
   // checkpoint history (including A -> B -> A reverts!). Only collapse an immediate identical repeat.
+  const proof = ext === ".glb" ? savedProof(absDir, hash) : null;
   const isImmediateDuplicate =
     prev &&
     prev.hash === hash &&
     prev.stage === stage &&
     prev.role === role &&
+    JSON.stringify(prev.proof ?? null) === JSON.stringify(proof) &&
     (prev.runId || null) === runIdVal;
 
   const record = {
@@ -90,6 +107,7 @@ export function recordImmutableCheckpoint(projectDir, sourceFile, meta = {}, exi
     role,
     relPath,
     sourceName: path.basename(absSrc),
+    proof,
     hash,
     sizeKb: Math.round((buf.length / 1024) * 10) / 10,
     createdAt,
@@ -148,17 +166,25 @@ export function hydrateCheckpoints(projectId, projectDir, rawList = []) {
  */
 export function buildTraceRegistrations(projectDir, files, refs, traces, projectId) {
   const out = [];
+  const assigned = files.includes("reference-intent.json");
+  const brief = assigned && readJsonSafe(path.join(projectDir,"reference-intent.json"));
   const traceJsonFiles = files.filter((f) => /^trace_.*\.json$/i.test(f)).sort();
   for (const jf of traceJsonFiles) {
     const data = readJsonSafe(path.join(projectDir, jf));
     if (!data || typeof data !== "object") continue;
+    // A label alone is not a calibration. Ambiguous or missing subject matches
+    // must not overlay a different object, even if it has the same camera angle.
+    if (assigned && !["front","side","back","top","bottom"].includes(data.view)) continue;
     const view = String(data.view || jf.replace(/^trace_/i, "").replace(/\.json$/i, "")).toLowerCase();
     const width = Number(data.width);
     const height = Number(data.height);
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) continue;
 
-    const matchedRef =
+    const roles = Array.isArray(brief?.references) ? brief.references.filter(r =>
+      r?.view === view && r.subject && r.subject !== "unknown" && (!data.subject || data.subject === r.subject)) : [];
+    const matchedRef = assigned ? (roles.length === 1 && refs.find(r => r.name === roles[0].file)) :
       refs.find((r) => r.key === `ref_${view}` || r.key === view || r.key.includes(view)) || null;
+    if (assigned && !matchedRef) continue;
     const matchedOverlay =
       traces.find((t) => t.key === view || t.key.includes(view)) || null;
 
@@ -185,7 +211,7 @@ export function buildTraceRegistrations(projectDir, files, refs, traces, project
   return out;
 }
 
-const DEBUG_RENDER_RE = /(?:^|[_-])(?:qa|proof|webgl2|4state|debug|contact|strip)(?:[_-]|$)/i;
+const DEBUG_RENDER_RE = /(?:^|[_-])(?:qa|proof|clay-review|clay-residuals|webgpu|webgl2|4state|debug|contact|strip)(?:[_-]|$)/i;
 const SHEET_RENDER_RE = /(?:4view|sheet|grid|quad|showcase|compare)/i;
 
 /**
@@ -372,12 +398,11 @@ export function buildScopedChecks({ blueprint, geoReport, dfmReport, texReport, 
   // 3. DFM manufacturability (`dfm_report.json`) — strictly distinct from Texture STRICT PASS!
   if (dfmReport && Array.isArray(dfmReport.parts)) {
     const minWallThresh = Number(dfmReport.thresholds?.min_wall_mm ?? 1.2);
-    const maxOverhangThresh = Number(dfmReport.thresholds?.max_overhang_deg ?? 45);
     const dfmDefects = Array.isArray(dfmReport.defects) ? dfmReport.defects : [];
     let p0 = Number(dfmReport.p0_count ?? 0);
     let p1 = Number(dfmReport.p1_count ?? 0);
 
-    // Derive per-part wall-thickness advisories when explicit defects list isn't populated or complement it.
+    // Legacy reports can supply metrics only. Never override an explicit solver verdict.
     const recordedParts = new Set();
     const splitPartIds = (raw) =>
       String(raw || "")
@@ -439,7 +464,9 @@ export function buildScopedChecks({ blueprint, geoReport, dfmReport, texReport, 
       });
     }
 
-    if (dfmDefects.length === 0) {
+    const estimate = !Array.isArray(dfmReport.defects) && dfmReport.passed == null &&
+      dfmReport.p0_count == null && dfmReport.p1_count == null;
+    if (estimate) {
       let thinCount = 0;
       for (const p of dfmReport.parts) {
         const pid = p.blueprint_part || p.mesh_name;
@@ -451,7 +478,7 @@ export function buildScopedChecks({ blueprint, geoReport, dfmReport, texReport, 
             scope: "dfm",
             severity: "advisory",
             code: "thin_wall",
-            title: `${pid} · Wall thickness`,
+            title: `${pid} · Wall thickness (viewer estimate)`,
             partId: pid,
             location: Array.isArray(p.thinnest_point_mm) ? p.thinnest_point_mm : null,
             measured: `${roundNum(p.min_wall_mm, 2)} mm`,
@@ -465,21 +492,31 @@ export function buildScopedChecks({ blueprint, geoReport, dfmReport, texReport, 
       if (p1 === 0 && thinCount > 0) p1 = thinCount;
     }
 
-    const totalBpParts = Array.isArray(blueprint?.parts) ? blueprint.parts.length : 0;
-    const uncheckedParts = totalBpParts > dfmReport.parts.length ? totalBpParts - dfmReport.parts.length : 0;
-    const procLabel = dfmReport.process || "dfm";
+    const parts = Array.isArray(blueprint?.parts) ? blueprint.parts : [];
+    const excluded = new Set(dfmReport.excluded_parts || []);
+    for (const p of parts) {
+      if (p.role === "non_manufactured" && p.detail_level !== "expanded") excluded.add(p.id);
+    }
+    const eligible = new Set(parts.filter(p => p.detail_level !== "expanded" && !excluded.has(p.id)).map(p => p.id));
+    const inspected = new Set(dfmReport.parts.map(p => p.blueprint_part || p.mesh_name).filter(Boolean));
+    const uncheckedParts = [...eligible].filter(id => !inspected.has(id)).length;
+    const procLabel = (dfmReport.process || "dfm") + (estimate ? ", viewer estimate" : "");
     scopes.dfm.p0 = p0;
     scopes.dfm.p1 = p1;
-    scopes.dfm.total = dfmReport.parts.length;
+    scopes.dfm.total = inspected.size;
     scopes.dfm.unchecked = uncheckedParts;
-    scopes.dfm.status = p0 > 0 ? "fail" : p1 > 0 ? "advisory" : dfmReport.parts.length > 0 ? "pass" : "info";
-    const uncheckedSuffix = uncheckedParts > 0 ? ` · ${uncheckedParts} unchecked` : "";
+    scopes.dfm.excluded = excluded.size;
+    scopes.dfm.status = p0 > 0 || dfmReport.passed === false ? "fail" : p1 > 0 ? "advisory" :
+      inspected.size && !uncheckedParts && !estimate ? "pass" : "info";
+    const uncheckedSuffix = (uncheckedParts ? ` · ${uncheckedParts} unchecked` : "") +
+      (excluded.size ? ` · ${excluded.size} excluded` : "");
     scopes.dfm.headline =
+      dfmReport.passed === false && !p0 ? "Manufacturing check failed" + uncheckedSuffix :
       p0 > 0
         ? `${p0} P0 · ${p1} P1 (${procLabel})${uncheckedSuffix}`
         : p1 > 0
           ? `${p1} P1 advisor${p1 === 1 ? "y" : "ies"} (${procLabel})${uncheckedSuffix}`
-          : `${dfmReport.parts.length} parts clear (${procLabel}, ${maxOverhangThresh}°)${uncheckedSuffix}`;
+          : `${inspected.size} checked (${procLabel})${uncheckedSuffix}`;
   }
 
   // 4. Texture & Material verification (`verify_tex.json`)

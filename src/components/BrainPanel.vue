@@ -25,11 +25,14 @@
         <button :class="{ chosen: subView === 'graph' }" @click="subView = 'graph'">
           <StudioIcon name="graph" :size="17" /> {{ tr("Graph") }}
         </button>
+        <button v-if="!compact" :class="{ chosen: subView === 'photos' }" @click="subView='photos';showNewForm=false;mobileReading=false">
+          <StudioIcon name="photo-match" :size="17"/> {{ tr("Photos") }}
+        </button>
       </nav>
-      <button class="btn" @click="showNewForm = !showNewForm">
+      <button v-if="subView!=='photos'" class="btn" @click="showNewForm = !showNewForm">
         <StudioIcon :name="showNewForm ? 'x' : 'plus'" :size="17" />{{ tr(showNewForm ? "Cancel" : "New note") }}
       </button>
-      <DropdownMenu class="brain-menu" :label="tr('More')">
+      <DropdownMenu v-if="subView!=='photos'" class="brain-menu" :label="tr('More')">
         <button type="button" role="menuitem" tabindex="-1" :disabled="!project || busy" @click="ingestActive">
           <StudioIcon name="cube" :size="17" />{{ tr("Learn from project") }}
         </button>
@@ -52,7 +55,8 @@
       {{ statusBanner }}
       <button class="icon-action" @click="statusBanner = ''" :title="tr('Close')"><StudioIcon name="x" /></button>
     </div>
-    <div v-if="showNewForm" class="note-editor">
+    <PhotoDesk v-if="!compact && subView==='photos'" :scopes="availableScopes" :preferred="scopeFilter==='all'?'live':scopeFilter" can-create @create="$emit('photo-brief',$event)" />
+    <div v-else-if="showNewForm" class="note-editor">
       <div class="action-row">
         <ChoiceDropdown
           v-model="newForm.type"
@@ -208,7 +212,9 @@
 
 <script setup lang="ts">
 import { tr } from "../i18n";
-import { computed, onMounted, reactive, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, reactive, ref, watch } from "vue";
+import type {PhotoBrief} from "../brain/photos";
+const PhotoDesk = defineAsyncComponent(()=>import("../brain/PhotoDesk.vue"));
 import ChoiceDropdown from "./ChoiceDropdown.vue";
 import DropdownMenu from "./DropdownMenu.vue";
 import StudioIcon from "./StudioIcon.vue";
@@ -225,13 +231,22 @@ const props = defineProps<{
   workspaces: WorkspaceEntry[];
 }>();
 
-const subView = ref<"truths" | "graph" | "brief">("truths");
+const subView = ref<"truths" | "graph" | "brief" | "photos">(
+  !props.compact && new URLSearchParams(location.search).get("view")==="photos"?"photos":"truths"
+);
+watch(subView,(next,old)=>{
+  if(props.compact || location.pathname!=="/brain" || (old!=="photos" && next!=="photos")) return;
+  const url = new URL(location.href);
+  if(next==="photos")url.searchParams.set("view","photos");
+  else url.searchParams.delete("view");
+  history.replaceState(history.state,"",url);
+});
 const scopeFilter = ref("all");
 const typeFilter = ref("all");
 const searchQuery = ref("");
 const pages = ref<BrainPage[]>([]);
 const searchResults = ref<BrainPage[] | null>(null);
-defineEmits<{ "open-model": [] }>();
+defineEmits<{ "open-model": []; "photo-brief":[data:PhotoBrief] }>();
 const mobileReading = ref(false);
 const loading = ref(true);
 const groups = [
@@ -472,6 +487,7 @@ async function openBriefView() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
+      assetId: props.project?.hasReferenceBrief ? props.project.id : undefined,
       scope: props.project?.brainPageId?.split("/")[0] || props.project?.workspace || "global",
       query: `${props.project?.projectId || ""} ${props.project?.name || ""} ${props.project?.description || ""}`,
       category: props.project?.category || "",

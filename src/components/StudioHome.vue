@@ -277,12 +277,13 @@
                   ><StudioIcon name="cpu" :size="15" />PCB · {{ p.summary.ecadDrcErrors ?? "—" }} DRC</span
                 >
                 <span v-if="p.published" class="spec-check"
-                  ><StudioIcon name="upload" :size="14" />{{ tr("Published") }}</span
+                  ><StudioIcon name="folder" :size="14" />{{ tr("Local export") }}</span
                 >
                 <span v-for="tag in p.tags.slice(0, 2)" :key="tag">#{{ tag }}</span>
               </span>
             </div>
           </button>
+          <Badge class="library-share" :access="board?accessFor(board.state,scopes.get(id)):undefined" :name="title" :editable="!!p && scopes.has(id)" @edit="emit('visibility',scopes.get(id)!)"/>
           <button
             v-if="p"
             class="icon-action card-pin"
@@ -361,15 +362,20 @@ import ChoiceDropdown from "./ChoiceDropdown.vue";
 import DropdownMenu from "./DropdownMenu.vue";
 import StudioIcon from "./StudioIcon.vue";
 import { humanizeLabel, formatTimeAgo } from "../utils/format";
+import Badge from "./VisibilityBadge.vue";
+import {accessFor,assetScope,type Scope} from "../utils/visibility";
+import type {Board} from "../utils/projectSpace";
 import type { ProjectSummary, WorkspaceEntry } from "../types";
 
 const props = defineProps<{
+  board?:Board;
   projects: ProjectSummary[];
   reload: number;
   workspaces: WorkspaceEntry[];
 }>();
 
 const emit = defineEmits<{
+  (e:"visibility",scope:Scope):void;
   (e: "open-editor", id?: string, room?: boolean): void;
   (e: "import"): void;
   (e: "open-project", id: string): void;
@@ -473,6 +479,7 @@ function stamp(t?: number) {
   return formatTimeAgo(new Date(t).toISOString(), now.value);
 }
 onUnmounted(() => clearInterval(timer));
+const scopes=computed(()=>new Map(props.board?.main.map(a=>[a.build.id,assetScope(a)])));
 const viewMode = ref<"grid" | "list">("grid");
 const sortIcons: Record<Order, string> = {
   activity: "clock",

@@ -3,7 +3,8 @@
   "version": "0.2.0",
   "type": "module",
   "exports": {
-    "./brain.mjs": "./brain.mjs"
+    "./brain.mjs": "./brain.mjs",
+    "./shaders.mjs": "./shaders.mjs"
   },
   "engines": {
     "node": ">=24"

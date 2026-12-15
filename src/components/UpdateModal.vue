@@ -104,11 +104,83 @@
               <div v-else-if="c.error && c.status === 'offline'" class="upd-reason">
                 {{ c.error }}
               </div>
+              <div v-if="c.dirty && c.status === 'update-available'" class="upd-dirty-note">
+                <StudioIcon name="alert" :size="12" />
+                <span>{{ tr('Uncommitted local changes — auto-update skips this repo') }}</span>
+              </div>
             </div>
           </div>
 
+          <!-- 1-Click Self-Update + Live Progress -->
+          <div v-if="updates.hasUpdate || activeJob" class="upd-apply-card">
+            <div class="upd-apply-head">
+              <div class="upd-ai-title">
+                <StudioIcon :name="isUpdating || restarting ? 'refresh' : 'update'" :size="15" :class="{ 'upd-spin': isUpdating || restarting }" />
+                <strong>
+                  <template v-if="restarting">{{ tr('Restarting Companion…') }}</template>
+                  <template v-else-if="isUpdating">{{ tr('Updating local tools…') }}</template>
+                  <template v-else>{{ tr('1-click local update') }}</template>
+                </strong>
+              </div>
+              <button
+                v-if="updates.hasUpdate && autoUpdatableCount > 0"
+                type="button"
+                class="upd-cta upd-apply-btn"
+                :disabled="isUpdating || restarting"
+                @click="$emit('apply')"
+              >
+                <StudioIcon :name="isUpdating || restarting ? 'refresh' : 'update'" :size="15" :class="{ 'upd-spin': isUpdating || restarting }" />
+                <span>
+                  <template v-if="restarting">{{ tr('Restarting…') }}</template>
+                  <template v-else-if="isUpdating">{{ tr('Updating…') }}</template>
+                  <template v-else-if="willRestartCompanion">{{ tr('Update & restart') }}</template>
+                  <template v-else>{{ tr('Update now') }}</template>
+                </span>
+              </button>
+            </div>
+            <p v-if="!isUpdating && !restarting && updates.hasUpdate && autoUpdatableCount === 0" class="upd-apply-hint">
+              {{ tr('Local uncommitted edits detected — commit or stash first, or use the AI prompt below.') }}
+            </p>
+            <div v-if="activeJob?.steps?.length" class="upd-job-steps">
+              <div v-for="step in activeJob.steps" :key="step.id" class="upd-job-step" :class="step.status">
+                <StudioIcon
+                  :name="step.status === 'done' ? 'check' : step.status === 'error' ? 'alert' : step.status === 'running' ? 'refresh' : 'clock'"
+                  :size="13"
+                  :class="{ 'upd-spin': step.status === 'running' }"
+                />
+                <div class="upd-job-copy">
+                  <b>{{ step.name }}</b>
+                  <span>{{ step.message }}</span>
+                  <details v-if="step.status === 'error' && step.output" class="upd-err-details">
+                    <summary>{{ tr('Details') }}</summary>
+                    <pre class="upd-cmd-box">{{ step.output }}</pre>
+                  </details>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Auto-Update Preference -->
+          <label class="upd-auto-row">
+            <span class="upd-auto-copy">
+              <strong>{{ tr('Auto-update clean repos') }}</strong>
+              <small>{{ tr('Pulls & rebuilds on launch when on main with no local edits') }}</small>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              class="upd-switch"
+              :class="{ on: Boolean(updates.autoUpdate) }"
+              :aria-checked="Boolean(updates.autoUpdate)"
+              :disabled="savingAutoUpdate"
+              @click="$emit('toggle-auto-update', !updates.autoUpdate)"
+            >
+              <span class="upd-switch-thumb" />
+            </button>
+          </label>
+
           <!-- AI Agent Update Card -->
-          <div class="upd-ai-card" :class="{ primary: updates.hasUpdate }">
+          <div class="upd-ai-card" :class="{ primary: updates.hasUpdate && autoUpdatableCount === 0 }">
             <div class="upd-ai-head">
               <div class="upd-ai-title">
                 <StudioIcon name="sparkles" :size="15" />
@@ -161,18 +233,35 @@
 import { computed, ref } from "vue";
 import { tr } from "../i18n";
 import StudioIcon from "./StudioIcon.vue";
-import type { UpdateCheckReport, UpdateComponentInfo, UpdateComponentStatus } from "../types";
+import type { UpdateApplyJob, UpdateCheckReport, UpdateComponentInfo, UpdateComponentStatus } from "../types";
 
 const props = defineProps<{
   open: boolean;
   updates: UpdateCheckReport | null;
   checking: boolean;
+  applyJob?: UpdateApplyJob | null;
+  restarting?: boolean;
+  savingAutoUpdate?: boolean;
 }>();
 
 defineEmits<{
   (e: "close"): void;
   (e: "refresh"): void;
+  (e: "apply"): void;
+  (e: "toggle-auto-update", enabled: boolean): void;
 }>();
+
+const activeJob = computed(() => props.applyJob || props.updates?.applyJob || null);
+const isUpdating = computed(() => activeJob.value?.state === "running");
+const autoUpdatableCount = computed(
+  () =>
+    (props.updates?.components || []).filter(
+      (c) => (c.status === "update-available" || c.status === "rebuild-needed") && c.canAutoUpdate !== false,
+    ).length,
+);
+const willRestartCompanion = computed(() =>
+  (props.updates?.components || []).some((c) => c.id === "companion" && c.status === "update-available" && c.canAutoUpdate !== false),
+);
 
 const copiedKey = ref<"prompt" | "shell" | null>(null);
 let copiedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -637,6 +726,146 @@ async function copyText(text: string, key: "prompt" | "shell") {
 }
 .upd-spin {
   animation: upd-rotate 0.85s linear infinite;
+}
+.upd-dirty-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--amber);
+}
+.upd-apply-card {
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.08), transparent 90%), var(--bg-elev);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.upd-apply-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.upd-apply-btn {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  height: 34px;
+}
+.upd-apply-btn:disabled {
+  opacity: 0.72;
+  cursor: wait;
+}
+.upd-apply-hint {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.upd-job-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 8px;
+}
+.upd-job-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.upd-job-step.running {
+  color: var(--cyan);
+}
+.upd-job-step.done {
+  color: var(--green);
+}
+.upd-job-step.skipped {
+  color: var(--amber);
+}
+.upd-job-step.error {
+  color: var(--red, #ef4444);
+}
+.upd-job-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.upd-job-copy b {
+  color: var(--text-main);
+  font-size: 12px;
+}
+.upd-job-copy span {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.upd-err-details {
+  margin-top: 4px;
+}
+.upd-err-details summary {
+  font-size: 11px;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+.upd-auto-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elev);
+}
+.upd-auto-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.upd-auto-copy strong {
+  font-size: 12.5px;
+  color: var(--text-main);
+}
+.upd-auto-copy small {
+  font-size: 11px;
+  color: var(--text-dim);
+}
+.upd-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-panel);
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.upd-switch.on {
+  background: var(--blue, #2563eb);
+  border-color: var(--blue, #2563eb);
+}
+.upd-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 140ms ease;
+}
+.upd-switch.on .upd-switch-thumb {
+  transform: translateX(18px);
 }
 @keyframes upd-rotate {
   from { transform: rotate(0deg); }

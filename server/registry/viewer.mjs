@@ -1,20 +1,26 @@
 import * as T from "three";
+
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   createEditorialLightingRig,
   prepareShadowReceivers,
   resolveLightingSpec,
+  createWebGPU, initWebGPU,
 } from "../../packages/viewer/stageLighting.ts";
 
 async function run() {
-  const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+  const renderer = createWebGPU({
+    alpha: true,
+    antialias: true,
+
+  });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   renderer.toneMapping = T.AgXToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
-  renderer.shadowMap.autoUpdate = false;
+  await initWebGPU(renderer);
 
   document.body.prepend(renderer.domElement);
   const scene = new T.Scene(),
@@ -50,7 +56,6 @@ async function run() {
   camera.far = span * 32;
   controls.minDistance = span / 2000;
   controls.maxDistance = span * 6;
-  renderer.shadowMap.needsUpdate = true;
   function draw() {
     camera.near = Math.max(span / 20000, controls.getDistance() / 120);
     camera.updateProjectionMatrix();

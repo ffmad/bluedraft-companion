@@ -9,6 +9,7 @@ export async function offlineViewer(project, model, lighting = null) {
     entryPoints: [fileURLToPath(new URL("viewer.mjs", import.meta.url))],
     bundle: true,
     format: "iife",
+    target: "es2022",
     platform: "browser",
     minify: true,
     write: false,

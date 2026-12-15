@@ -1,0 +1,1541 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self' file: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Film review · BlueDraft</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f1f4f3;
+        --muted: #9fa7b0;
+        --paper: #101214;
+        --line: #2d3237;
+        --accent: #82e2d4;
+        --gold: #ffbd76;
+        --pink: #ff817e;
+        --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        font:
+          14px/1.45 system-ui,
+          -apple-system,
+          sans-serif;
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        max-width: 1640px;
+        margin: auto;
+        padding: 0 clamp(16px, 3vw, 52px) 52px;
+      }
+      button,
+      a {
+        color: inherit;
+      }
+      button {
+        font: inherit;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        padding: 0;
+      }
+      button:hover,
+      a:hover {
+        color: var(--accent);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+      button:disabled {
+        opacity: 0.28;
+        cursor: default;
+      }
+      svg {
+        vertical-align: middle;
+      }
+      .mast,
+      .row,
+      header,
+      nav,
+      .transport,
+      .control {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+      .mast,
+      header,
+      .transport,
+      .row {
+        justify-content: space-between;
+      }
+      .mast {
+        padding: 22px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .brand {
+        font-size: 17px;
+        letter-spacing: -0.7px;
+        white-space: nowrap;
+        font-weight: 650;
+      }
+      .brand svg {
+        margin-right: 8px;
+        color: var(--accent);
+      }
+      .brand span {
+        color: #a9b0b6;
+        margin-left: 10px;
+        font-weight: 450;
+      }
+      a,
+      .small,
+      .meta {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      a {
+        text-underline-offset: 4px;
+      }
+      .mono,
+      code,
+      time,
+      .stat strong,
+      .clock {
+        font-family: var(--mono);
+        font-variant-numeric: tabular-nums;
+      }
+      header {
+        margin: 24px 0 21px;
+        align-items: flex-end;
+        gap: 24px;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(21px, 2.3vw, 34px);
+        letter-spacing: -0.04em;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
+        font-weight: 580;
+      }
+      .meta {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-top: 9px;
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+      .meta span {
+        white-space: nowrap;
+      }
+      .status {
+        font-size: 12px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        color: var(--accent);
+        font-weight: 550;
+        white-space: nowrap;
+      }
+      .status:before {
+        content: '';
+        width: 7px;
+        height: 7px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      .status.review,
+      .status.error,
+      .review .pin {
+        color: var(--gold);
+      }
+      .error .pin,
+      .status.error {
+        color: var(--pink);
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(280px, 24vw, 345px);
+        gap: clamp(16px, 2vw, 32px);
+      }
+      section,
+      aside {
+        min-width: 0;
+      }
+      aside {
+        border-left: 1px solid var(--line);
+        padding-left: clamp(16px, 2vw, 32px);
+        max-height: calc(100svh - 204px);
+        min-height: 455px;
+        display: flex;
+        flex-direction: column;
+      }
+      .preview {
+        background: #070809;
+        height: clamp(320px, 47svh, 760px);
+        display: flex;
+        position: relative;
+        justify-content: center;
+        align-items: center;
+        border: 1px solid #282c30;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+      .preview a {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        flex: 1;
+        min-width: 0;
+      }
+      .preview a + a {
+        border-left: 1px solid #4a5054;
+      }
+      .preview img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      .preview .label {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        padding: 5px 8px;
+        border-radius: 4px;
+        background: rgba(7, 9, 12, 0.84);
+        color: white;
+        font-size: 11px;
+        font-family: var(--mono);
+        max-width: 95%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .preview .blank {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .paired-controls:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        margin-top: 10px;
+      }
+      .paired-controls button {
+        font-size: 12px;
+        font-weight: 550;
+        color: var(--muted);
+        line-height: 2.4;
+        padding: 0 7px;
+        border-radius: 4px;
+      }
+      .paired-controls button[aria-pressed='true'] {
+        background: #173330;
+        color: var(--accent);
+      }
+      .paired-controls input {
+        flex: 1;
+        min-width: 86px;
+        accent-color: var(--accent);
+        margin: 0;
+      }
+      .preview.stack a + a {
+        position: absolute;
+        inset: 0;
+        border: 0;
+      }
+      .preview.delta a + a {
+        mix-blend-mode: difference;
+        pointer-events: none;
+      }
+      .preview.wipe a + a {
+        clip-path: inset(0 0 0 var(--split));
+      }
+      .preview.wipe:after {
+        content: '';
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: var(--split);
+        width: 1px;
+        background: var(--accent);
+        pointer-events: none;
+      }
+      .preview.wipe a + a .label {
+        left: auto;
+        right: 10px;
+      }
+      .preview.delta .label,
+      .preview.stack .mark {
+        display: none;
+      }
+      .preview.zoom-mode .primary {
+        cursor: crosshair;
+      }
+      .marks {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+      }
+      .mark {
+        position: absolute;
+        box-shadow:
+          0 0 0 1px rgba(0, 0, 0, 0.5),
+          inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+        border: 1px solid var(--gold);
+      }
+      .mark.on {
+        outline: 2px solid var(--gold);
+        outline-offset: 2px;
+      }
+      #detail {
+        padding: 14px 0;
+        border-top: 1px solid var(--line);
+      }
+      #regions {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      #regions button {
+        border-radius: 5px;
+        padding: 6px 9px;
+        background: #1c2125;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #regions button[aria-pressed='true'] {
+        color: var(--gold);
+        background: #372a1d;
+      }
+      #details {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+        max-width: 660px;
+        margin: 0 auto 10px;
+      }
+      .crop {
+        position: relative;
+        background: #191d20;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        border-radius: 4px;
+      }
+      .crop img {
+        position: absolute;
+      }
+      .triplet time {
+        font: 11px var(--mono);
+        display: block;
+        text-align: center;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+      .triplet:nth-child(2) time {
+        color: var(--gold);
+      }
+      .triplet:nth-child(2) .crop {
+        outline: 1px solid var(--gold);
+      }
+      #detail p {
+        text-align: center;
+      }
+      .preview:fullscreen {
+        height: 100%;
+        border: 0;
+      }
+      .transport {
+        padding: 15px 0;
+      }
+      .clock {
+        font-size: 14px;
+        letter-spacing: -0.3px;
+      }
+      .clock span {
+        color: var(--muted);
+      }
+      .control button {
+        min-width: 34px;
+        min-height: 34px;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 0 9px;
+        font-size: 15px;
+      }
+      .control {
+        gap: 6px;
+      }
+      .control .wide {
+        font-size: 12px;
+      }
+      .control .active {
+        color: var(--accent);
+        background: #173330;
+        border-color: #28504a;
+      }
+      #sound {
+        margin: 4px 0 20px;
+        min-width: 0;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      #sound .row {
+        flex-wrap: wrap;
+        gap: 6px 12px;
+        margin-bottom: 8px;
+      }
+      #sound p {
+        line-height: 1.55;
+        margin: 7px 0;
+        overflow-wrap: anywhere;
+      }
+      #sound h3 {
+        font-size: 13px;
+        margin: 0;
+        color: var(--ink);
+      }
+      #wave {
+        height: 54px;
+        background: #171b1e;
+        border-radius: 6px;
+      }
+      #sound summary {
+        padding: 6px 0;
+        color: var(--accent);
+        cursor: pointer;
+      }
+      #lags {
+        display: grid;
+        gap: 5px;
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+        max-height: 182px;
+        overflow-y: auto;
+      }
+      #lags button {
+        display: grid;
+        height: auto;
+        gap: 3px;
+        justify-items: start;
+        text-align: left;
+        padding: 10px 9px;
+        white-space: normal;
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+      }
+      #lags button[aria-current='true'] {
+        border-color: var(--accent);
+      }
+      #lags button span {
+        color: var(--accent);
+        font-size: 12px;
+      }
+      #lags button.suspect span {
+        color: #fcb865;
+      }
+      .chart {
+        position: relative;
+        background: #171b1e;
+        border-radius: 5px;
+        overflow: hidden;
+        line-height: 0;
+      }
+      canvas {
+        width: 100%;
+        height: 78px;
+        display: block;
+        cursor: crosshair;
+        touch-action: pan-y;
+      }
+      .legend {
+        margin: 9px 0 17px;
+        display: flex;
+        gap: 16px;
+        font-size: 11px;
+        color: var(--muted);
+        flex-wrap: wrap;
+      }
+      .legend b {
+        font-weight: 500;
+        color: var(--ink);
+        margin-left: 3px;
+      }
+      .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        background: var(--accent);
+        margin-right: 6px;
+      }
+      .luma {
+        background: #9fa7ff;
+      }
+      .row {
+        margin: 0 0 12px;
+      }
+      h2 {
+        font-weight: 590;
+        font-size: 16px;
+        letter-spacing: -0.3px;
+      }
+      h3 {
+        font-size: 13px;
+        font-weight: 620;
+      }
+      .strip {
+        display: flex;
+        gap: 8px;
+        padding-bottom: 10px;
+        overflow-x: auto;
+        scrollbar-width: thin;
+        scrollbar-color: #394349 transparent;
+      }
+      .strip button {
+        flex: 0 0 108px;
+        overflow: hidden;
+        border: 1px solid transparent;
+        border-radius: 4px;
+        text-align: left;
+        color: #9fa7b0;
+        padding: 3px;
+      }
+      .strip img {
+        display: block;
+        width: 100%;
+        height: 66px;
+        object-fit: contain;
+        background: #090a0c;
+        border-radius: 3px;
+      }
+      .strip button time {
+        display: block;
+        font-size: 11px;
+        padding: 5px 2px 1px;
+      }
+      .strip button[aria-current='true'] {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .tabs {
+        display: flex;
+        gap: 14px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 8px;
+      }
+      .tabs button {
+        position: relative;
+        padding-bottom: 11px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .tabs button[aria-selected='true'] {
+        color: white;
+      }
+      .tabs button[aria-selected='true']:after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -1px;
+        height: 2px;
+        background: var(--accent);
+      }
+      .list {
+        overflow: auto;
+        scrollbar-width: thin;
+        max-height: 100%;
+        scrollbar-color: #394349 transparent;
+        overscroll-behavior: contain;
+      }
+      .event {
+        padding: 14px 6px 15px 0;
+        display: block;
+        text-align: left;
+        width: 100%;
+        border-bottom: 1px solid var(--line);
+      }
+      .event[aria-current='true'] {
+        background: #1c2628;
+        padding-left: 10px;
+        box-shadow: inset 2px 0 var(--accent);
+      }
+      .event time {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .event .pin {
+        font-weight: 590;
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+      }
+      .event p {
+        color: #aab2ba;
+        font-size: 12px;
+        line-height: 1.55;
+        margin: 5px 0 0;
+      }
+      .event:hover .pin {
+        color: var(--accent);
+      }
+      .empty {
+        margin: 20px 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .empty h3 {
+        margin-bottom: 7px;
+        color: var(--ink);
+      }
+      .checks {
+        margin-top: 17px;
+        border-top: 1px solid var(--line);
+        padding: 15px 0;
+      }
+      .checks summary {
+        cursor: pointer;
+        font-weight: 550;
+        font-size: 13px;
+      }
+      .checks p {
+        display: flex;
+        justify-content: space-between;
+        padding-top: 7px;
+        font-size: 12px;
+        color: var(--muted);
+        gap: 10px;
+      }
+      .checks b {
+        color: var(--accent);
+      }
+      .checks .bad {
+        color: var(--pink);
+      }
+      .railfoot {
+        overflow: auto;
+        max-height: 45%;
+        flex-shrink: 0;
+      }
+      .stats {
+        margin-top: 23px;
+        padding: 19px 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+        gap: 20px;
+        border-block: 1px solid var(--line);
+      }
+      .stat {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .stat strong {
+        font-weight: 520;
+        font-size: 17px;
+        color: #eef1f3;
+      }
+      .fine {
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.7;
+        margin-top: 16px;
+        max-width: 102ch;
+        overflow-wrap: anywhere;
+      }
+      #sample-info {
+        overflow-wrap: anywhere;
+      }
+      #attention {
+        color: var(--gold);
+        margin-top: 9px;
+        font-size: 12px;
+      }
+      .stat span {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 930px) {
+        .layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        aside {
+          border: 0;
+          padding: 0;
+          min-height: auto;
+          max-height: none;
+        }
+        .list {
+          max-height: 310px;
+        }
+        .railfoot {
+          max-height: none;
+        }
+        .preview {
+          height: clamp(270px, 45svh, 620px);
+        }
+        .mast {
+          padding: 16px 0;
+        }
+        .control button {
+          min-height: 40px;
+          min-width: 40px;
+        }
+        header {
+          margin: 19px 0;
+          align-items: start;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        .meta {
+          gap: 7px 12px;
+        }
+        .strip button {
+          flex-basis: 90px;
+        }
+        .brand span {
+          font-size: 14px;
+        }
+        .stats {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .transport {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .row {
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+      }
+      @media (max-width: 570px) {
+        .brand {
+          font-size: 16px;
+        }
+        .mast a {
+          font-size: 11px;
+        }
+        .clock {
+          font-size: 12px;
+        }
+        .transport .control {
+          gap: 4px;
+        }
+        .control button {
+          min-height: 36px;
+          min-width: 35px;
+        }
+        .control .wide {
+          font-size: 11px;
+        }
+        .preview.pair {
+          flex-direction: column;
+          height: 59svh;
+        }
+        .preview.pair a {
+          min-height: 0;
+          width: 100%;
+        }
+        .preview.pair a + a {
+          border: 0;
+          border-top: 1px solid var(--line);
+        }
+        .legend {
+          gap: 5px 10px;
+        }
+        canvas {
+          height: 56px;
+        }
+      }
+      @media (max-height: 480px) and (min-width: 571px) {
+        .mast {
+          padding: 9px 0;
+        }
+        header {
+          margin: 9px 0;
+        }
+        .preview {
+          height: 60svh;
+        }
+        .layout {
+          grid-template-columns: minmax(0, 1fr) 235px;
+        }
+        .transport {
+          padding: 7px 0;
+        }
+        aside {
+          max-height: 90svh;
+        }
+        .list {
+          max-height: 55svh;
+        }
+        h1 {
+          font-size: 18px;
+        }
+        .meta {
+          font-size: 10px;
+        }
+        .tabs {
+          gap: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mast">
+        <div class="brand">
+          <svg
+            width="24"
+            height="25"
+            viewBox="0 0 24 25"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.65"
+            stroke-linejoin="round"
+          >
+            <path d="m12 1 10 5.5v12L12 24 2 18.5v-12zM2 6.5 12 12l10-5.5M12 12v12" />
+            <path d="m7 4 10 5.3v6" /></svg
+          >BlueDraft<span>Film review</span>
+        </div>
+        <a href="report.json" download>Download data ↗</a>
+      </div>
+      <header>
+        <div>
+          <h1 id="name"></h1>
+          <div class="meta" id="meta"></div>
+          <p
+            id="paired"
+            hidden
+            style="margin-top: 9px; color: var(--accent); font-size: 12px; overflow-wrap: anywhere"
+          ></p>
+        </div>
+        <div class="status" id="status"></div>
+      </header>
+      <div class="layout">
+        <section>
+          <div class="preview" id="preview"></div>
+          <div id="compare" class="paired-controls" hidden>
+            <button id="wipe" aria-pressed="false">Wipe</button>
+            <button
+              id="delta"
+              aria-pressed="false"
+              title="Absolute differences between the two retained images"
+            >
+              Difference
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="0.25"
+              value="50"
+              id="split"
+              aria-label="Position of A/B wipe"
+              hidden
+            />
+            <span id="compare-info" class="small"></span>
+          </div>
+          <div class="transport">
+            <div class="control">
+              <button id="prev" aria-label="Previous sample">←</button
+              ><button id="next" aria-label="Next sample">→</button>
+            </div>
+            <div class="clock"><b id="at"></b> <span id="frame"></span></div>
+            <div class="control">
+              <button class="wide" id="pair" hidden>Side by side</button
+              ><button class="wide" id="switch" hidden>Show B</button
+              ><button
+                class="wide"
+                id="magnify"
+                aria-pressed="false"
+                title="Select an area in A and see matching crops of its neighbours"
+              >
+                Loupe
+              </button>
+              <button id="expand" aria-label="Enter fullscreen" title="Fullscreen">⛶</button>
+            </div>
+          </div>
+          <div id="detail" hidden>
+            <div class="row">
+              <h3>One frame in detail · A</h3>
+              <div id="regions"></div>
+            </div>
+            <div id="details"></div>
+            <p class="small" id="region-info"></p>
+          </div>
+          <div class="chart">
+            <canvas
+              id="graph"
+              aria-label="All decoded frames, select closest sampled time"
+              role="slider"
+              tabindex="0"
+              aria-valuemin="0"
+            ></canvas>
+          </div>
+          <div class="legend">
+            <span><i class="dot"></i>Motion<b id="motion"></b></span
+            ><span><i class="dot luma"></i>Luminance<b id="luma"></b></span><span id="comparison"></span>
+          </div>
+          <section id="sound" hidden aria-label="Soundtrack analysis">
+            <div class="row">
+              <h3>Soundtrack</h3>
+              <span id="levels"></span>
+            </div>
+            <canvas
+              id="wave"
+              role="slider"
+              aria-label="Audio waveform, jump to nearest retained frame"
+              tabindex="0"
+              aria-valuemin="0"
+            ></canvas>
+            <p id="audio-clock"></p>
+            <details id="anchors" hidden>
+              <summary id="audio-summary"></summary>
+              <p id="master-name"></p>
+              <div id="lags"></div>
+            </details>
+          </section>
+          <div class="row">
+            <h2>Filmstrip</h2>
+            <span class="small" id="sample-info"></span>
+          </div>
+          <div id="strip" class="strip"></div>
+          <p id="attention" hidden></p>
+        </section>
+        <aside>
+          <div class="row">
+            <h2>Inspection</h2>
+            <span class="small" id="scope"></span>
+          </div>
+          <nav class="tabs" role="tablist">
+            <button role="tab" id="reviews">Review</button><button role="tab" id="cuts">Cuts</button
+            ><button role="tab" id="every">All</button>
+          </nav>
+          <div class="list" id="events" role="tabpanel"></div>
+          <div class="railfoot" id="checks"></div>
+        </aside>
+      </div>
+      <div id="stats" class="stats"></div>
+      <p class="fine" id="explain"></p>
+      <p class="fine mono" id="fingerprint"></p>
+    </main>
+    <script>
+      'use strict';
+      const d = __REPORT_PAYLOAD__;
+      const $ = (id) => document.getElementById(id);
+      const text = (id, v) => ($(id).textContent = v);
+      const el = (tag, content, cls) => {
+        const o = document.createElement(tag);
+        if (content != null) o.textContent = content;
+        if (cls) o.className = cls;
+        return o;
+      };
+      const pct = (n) => (Number.isFinite(n) ? (100 * n).toFixed(2) + '%' : '—');
+      const clock = (t) => {
+        const ms = Math.round(t * 1000);
+        return (
+          String(Math.floor(ms / 60000)).padStart(2, '0') +
+          ':' +
+          String((ms / 1000) % 60 | 0).padStart(2, '0') +
+          '.' +
+          String(ms % 1000).padStart(3, '0')
+        );
+      };
+      const video = d.video;
+      let active = 0,
+        mode = d.comparison ? 'pair' : 'a';
+      text('name', video.name);
+      document.title = video.name + ' · Film review';
+      for (const s of [
+        video.width + ' × ' + video.height,
+        video.codec.toUpperCase(),
+        video.fps + ' fps',
+        clock(video.duration),
+        video.frames + ' frames',
+      ])
+        $('meta').append(el('span', s));
+      const watch = d.issues.filter((e) => ['review', 'error'].includes(e.severity)),
+        cuts = d.issues.filter((e) => ['cut', 'expected'].includes(e.severity));
+      text(
+        'status',
+        d.state === 'error'
+          ? 'Technical check failed'
+          : d.state === 'review'
+            ? 'Inspect ' + watch.length + ' finding' + (watch.length === 1 ? '' : 's')
+            : 'No automatic flags',
+      );
+      $('status').classList.add(d.state);
+      text('scope', video.measurementWidth + ' × ' + video.measurementHeight + ' grid');
+      text('reviews', 'Review ' + watch.length);
+      text('cuts', 'Cuts ' + cuts.length);
+      text('every', 'All ' + d.issues.length);
+      text('sample-info', d.samples.length + ' retained frames · ← → to step');
+      for (const s of d.samples) {
+        const b = el('button');
+        const img = el('img');
+        img.src = s.image;
+        img.alt = 'Frame ' + s.frame;
+        img.loading = 'lazy';
+        b.append(img, el('time', clock(s.time)));
+        b.addEventListener('click', () => {
+          show(d.samples.indexOf(s));
+          if ($('preview').getBoundingClientRect().top < 0) $('preview').scrollIntoView({ block: 'start' });
+        });
+        $('strip').append(b);
+      }
+      const signedMs = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + Number(v.toFixed(3)) + ' ms');
+      const sound = d.sound,
+        refAudio = sound?.reference;
+      if (sound) {
+        $('sound').hidden = false;
+        text(
+          'audio-clock',
+          'Start ' +
+            signedMs(sound.startMs) +
+            ' · Tail ' +
+            signedMs(sound.tailMs) +
+            ' · ' +
+            (sound.breaks.length ? sound.breaks.length + ' discontinuities' : 'Continuous timestamps') +
+            (sound.correlationLR != null ? ' · L/R correlation ' + sound.correlationLR.toFixed(2) : ''),
+        );
+        $('wave').onpointerdown = (e) =>
+          show(sampleAt((e.offsetX / $('wave').clientWidth) * video.duration));
+        $('wave').setAttribute('aria-valuemax', video.duration);
+      }
+      if (refAudio) {
+        $('anchors').hidden = false;
+        text(
+          'audio-summary',
+          refAudio.matched +
+            ' of ' +
+            refAudio.checked +
+            ' windows matched · Median ' +
+            signedMs(refAudio.medianLagMs) +
+            ' · Worst ' +
+            (refAudio.maxAbsoluteLagMs ?? '—') +
+            ' ms',
+        );
+        text(
+          'master-name',
+          refAudio.name +
+            ' · ' +
+            refAudio.clock +
+            ' time. Positive means audio is late. Select a window to see the nearest retained picture.',
+        );
+        for (const a of refAudio.windows) {
+          const b = el('button');
+          b.classList.toggle('suspect', a.state !== 'matched' || Math.abs(a.lagMs) > refAudio.reviewMs);
+          b.append(
+            el('time', clock(a.time)),
+            el('span', a.state === 'matched' ? signedMs(a.lagMs) : a.state),
+          );
+          b.title =
+            'Master ' +
+            clock(a.source) +
+            (a.correlation != null ? ' · Correlation ' + a.correlation.toFixed(4) : '');
+          b.onclick = () => {
+            show(sampleAt(a.time));
+            $('preview').scrollIntoView({ block: 'nearest' });
+          };
+          $('lags').append(b);
+        }
+      }
+      function waveform(t) {
+        if (!sound) return;
+        const c = $('wave'),
+          p = c.getContext('2d'),
+          scale = Math.min(2, devicePixelRatio || 1);
+        const w = (c.width = Math.max(1, Math.round(c.clientWidth * scale))),
+          h = (c.height = Math.max(2, Math.round(c.clientHeight * scale)));
+        const n = sound.peak.length;
+        for (const [data, col] of [
+          [sound.peak, '#294746'],
+          [sound.rms, '#72d6c2'],
+        ]) {
+          p.fillStyle = col;
+          for (let i = 0; i < n; i++) {
+            if (data[i] == null) continue;
+            const a = Math.min(1, data[i]) ** 0.55 * (h - 6 * scale);
+            p.fillRect(Math.floor((w * i) / n), (h - a) / 2, Math.max(1, Math.ceil(w / n)), Math.max(1, a));
+          }
+        }
+        let nearest = null,
+          dist = Infinity;
+        for (const [i, a] of (refAudio?.windows ?? []).entries()) {
+          p.fillStyle =
+            a.state === 'matched' && Math.abs(a.lagMs) <= refAudio.reviewMs ? '#8ea8ef' : '#f6bb6b';
+          p.fillRect(Math.floor((w * a.time) / video.duration), 0, scale * 2, scale * 5);
+          if (Math.abs(a.time - t) < dist) {
+            dist = Math.abs(a.time - t);
+            nearest = i;
+          }
+        }
+        for (const g of sound.breaks) {
+          p.fillStyle = '#e7776e';
+          p.fillRect(Math.round((w * g.time) / video.duration), 0, scale * 2, h);
+        }
+        [...$('lags').children].forEach((b, i) => b.setAttribute('aria-current', i === nearest));
+        p.fillStyle = '#fff';
+        p.fillRect(Math.min(w - scale * 2, Math.round((w * t) / video.duration)), 0, scale * 2, h);
+        c.setAttribute('aria-valuenow', t);
+        c.setAttribute('aria-valuetext', clock(t));
+        const index = Math.min(n - 1, Math.floor((t / video.duration) * n));
+        const level = (v) =>
+          v == null ? 'No sample' : v > 0 ? (20 * Math.log10(v)).toFixed(1) + ' dBFS' : '−∞ dBFS';
+        text('levels', 'Peak ' + level(sound.peak[index]) + ' · RMS ' + level(sound.rms[index]));
+      }
+      function graph() {
+        waveform(d.samples[active].time);
+        const c = $('graph'),
+          p = c.getContext('2d'),
+          scale = Math.min(2, devicePixelRatio),
+          w = (c.width = Math.round(c.clientWidth * scale)),
+          h = (c.height = Math.round(c.clientHeight * scale));
+        const x = (t) => Math.round((t / video.duration) * (w - 1)),
+          normalize = Math.max(0.05, d.metrics.delta?.p95 * 1.8 || 0);
+        p.fillStyle = '#22574e';
+        p.beginPath();
+        p.moveTo(0, h);
+        for (const f of d.frames)
+          p.lineTo(x(f.time), h - 4 - (h - 9) * Math.min(1, (f.delta ?? 0) / normalize));
+        p.lineTo(w, h);
+        p.closePath();
+        p.fill();
+        p.strokeStyle = '#a7affc';
+        p.globalAlpha = 0.8;
+        p.lineWidth = scale;
+        p.beginPath();
+        for (const f of d.frames) p.lineTo(x(f.time), h - 4 - (h - 8) * f.luma);
+        p.stroke();
+        p.globalAlpha = 0.8;
+        for (const mark of d.issues) {
+          p.fillStyle =
+            mark.severity === 'error' ? '#ff6f67' : mark.severity === 'review' ? '#fcb865' : '#73e2ce';
+          p.fillRect(x(mark.time), 0, Math.max(2 * scale, x(mark.end) - x(mark.time)), 6 * scale);
+        }
+        p.globalAlpha = 1;
+        p.fillStyle = '#fff';
+        p.fillRect(Math.min(w - 2 * scale, x(d.samples[active].time)), 0, 2 * scale, h);
+      }
+      const sampleAt = (time) =>
+        d.samples.reduce(
+          (best, s, i) => (Math.abs(s.time - time) < Math.abs(d.samples[best].time - time) ? i : best),
+          0,
+        );
+      // Map source-pixel boxes into the actual contained image, including letterbox margins.
+      function placeMarks() {
+        const img = $('preview').querySelector('.primary img'),
+          marks = $('preview').querySelector('.marks');
+        if (!img?.naturalWidth || !marks) return;
+        const scale = Math.min(img.clientWidth / img.naturalWidth, img.clientHeight / img.naturalHeight);
+        const w = img.naturalWidth * scale,
+          h = img.naturalHeight * scale;
+        Object.assign(marks.style, {
+          width: w + 'px',
+          height: h + 'px',
+          top: (img.clientHeight - h) / 2 + 'px',
+          left: (img.clientWidth - w) / 2 + 'px',
+        });
+      }
+      const sampleByIndex = new Map(d.samples.map((s) => [s.frame, s]));
+      const percent = (x) => 100 * x + '%';
+      let focusPoint = null;
+      // A manually chosen point stays in source coordinates while stepping.
+      function manualArea(f) {
+        if (!focusPoint) return f;
+        const [u, v] = focusPoint,
+          w = video.width,
+          h = video.height;
+        const side = Math.max(1, Math.round(0.056 * Math.min(w, h)));
+        const x = Math.max(0, Math.min(w - side, Math.round(u * w - side / 2)));
+        const y = Math.max(0, Math.min(h - side, Math.round(v * h - side / 2)));
+        return { ...f, manual: true, regions: [{ rect: [x, y, side, side] }] };
+      }
+      function detail(f, selection = 0) {
+        const regions = f.regions || [],
+          marks = $('preview').querySelector('.marks');
+        $('detail').hidden = !regions.length;
+        $('regions').replaceChildren();
+        $('details').replaceChildren();
+        marks?.replaceChildren();
+        if (!regions.length) return;
+        const { width: w, height: h } = video;
+        for (const [i, r] of regions.entries()) {
+          const [x, y, a, b] = r.rect;
+          const btn = el('button', 'Area ' + (i + 1));
+          btn.setAttribute('aria-pressed', selection === i);
+          btn.onclick = () => {
+            detail(f, i);
+            $('regions').children[i].focus({ preventScroll: true });
+          };
+          if (f.manual) $('regions').append(el('span', 'Click picture to move', 'small'));
+          else $('regions').append(btn);
+          const mark = el('div', null, i === selection ? 'mark on' : 'mark');
+          Object.assign(mark.style, {
+            left: percent(x / w),
+            top: percent(y / h),
+            width: percent(a / w),
+            height: percent(b / h),
+          });
+          marks?.append(mark);
+        }
+        placeMarks();
+        const [x, y, a, b] = regions[selection].rect;
+        const width = Math.min(w, Math.max(0.08 * w, 3.1 * a, 4 * b)),
+          height = Math.min(h, Math.max(0.1 * h, 2.6 * b, width * 0.62));
+        const l = Math.max(0, Math.min(w - width, x + (a - width) / 2)),
+          t = Math.max(0, Math.min(h - height, y + (b - height) / 2));
+        const missing = [];
+        for (const index of [f.index - 1, f.index, f.index + 1]) {
+          const s = sampleByIndex.get(index);
+          const cell = el('div', null, 'triplet');
+          const crop = el('div', null, 'crop');
+          crop.style.aspectRatio = width + '/' + height;
+          if (s) {
+            const img = el('img');
+            img.src = s.image;
+            img.alt = 'Area ' + (selection + 1) + ' in frame ' + index;
+            Object.assign(img.style, {
+              width: percent(w / width),
+              height: percent(h / height),
+              left: percent(-l / width),
+              top: percent(-t / height),
+            });
+            crop.append(img);
+          } else {
+            crop.append(el('span', d.frames[index] ? 'Missing' : 'Outside film', 'small'));
+            if (d.frames[index]) missing.push(d.frames[index].time);
+          }
+          cell.append(crop, el('time', d.frames[index] ? 'F' + index : '—'));
+          $('details').append(cell);
+        }
+        text(
+          'region-info',
+          a +
+            ' × ' +
+            b +
+            ' px at (' +
+            x +
+            ', ' +
+            y +
+            ') · ' +
+            (missing.length
+              ? 'Retain neighbours with --around ' + f.time
+              : 'Crops of review stills. Check the source for fine detail.'),
+        );
+      }
+      function show(i, target) {
+        active = Math.min(d.samples.length - 1, Math.max(0, i));
+        const sample = d.samples[active],
+          f = d.frames[sample.frame],
+          preview = $('preview');
+        preview.replaceChildren();
+        if (mode !== 'a' || target != null) focusPoint = null;
+        preview.classList.toggle('zoom-mode', !!focusPoint);
+        $('magnify').setAttribute('aria-pressed', !!focusPoint);
+        $('magnify').classList.toggle('active', !!focusPoint);
+        preview.classList.toggle('pair', mode === 'pair');
+        const stack = mode === 'wipe' || mode === 'delta';
+        for (const cls of ['delta', 'wipe']) {
+          preview.classList.toggle(cls, mode === cls);
+          $(cls).setAttribute('aria-pressed', mode === cls);
+        }
+        $('compare').hidden = !d.comparison;
+        const sameAspect =
+          d.comparison &&
+          Math.abs(video.width * d.comparison.video.height - video.height * d.comparison.video.width) < 1;
+        $('delta').disabled = $('wipe').disabled = !sameAspect || !sample.reference;
+        const overlay = stack && sameAspect && sample.reference;
+        preview.classList.toggle('stack', Boolean(overlay));
+        if (!overlay) preview.classList.remove('wipe', 'delta');
+        $('split').hidden = mode !== 'wipe' || !overlay;
+        preview.style.setProperty('--split', $('split').value + '%');
+        text(
+          'compare-info',
+          !sample.reference
+            ? 'No aligned frame'
+            : !sameAspect
+              ? 'Aspect ratios differ'
+              : mode === 'delta'
+                ? 'JPEG comparison · darker means closer'
+                : mode === 'wipe'
+                  ? 'A left · B right'
+                  : '',
+        );
+        function draw(src, name, frame, t) {
+          if (!src) {
+            preview.append(el('div', 'No aligned sample', 'blank'));
+            return;
+          }
+          const a = el('a');
+          a.href = src;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          const img = el('img');
+          img.src = src;
+          img.alt = name + ' frame ' + frame;
+          a.append(img);
+          if (name === 'A' && (f.regions || focusPoint)) {
+            a.className = 'primary';
+            a.append(el('div', null, 'marks'));
+            img.onload = placeMarks;
+            if (focusPoint) {
+              a.onclick = (e) => {
+                e.preventDefault();
+                const box = a.querySelector('.marks').getBoundingClientRect();
+                const u = (e.clientX - box.x) / box.width,
+                  v = (e.clientY - box.y) / box.height;
+                if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+                  focusPoint = [u, v];
+                  detail(manualArea(f));
+                }
+              };
+            }
+          }
+          if (d.comparison) a.append(el('span', name + '  ' + clock(t), 'label'));
+          preview.append(a);
+        }
+        if (mode !== 'b' || !sample.reference) draw(sample.image, 'A', f.index, f.time);
+        if (mode !== 'a' && (!stack || overlay)) draw(sample.reference, 'B', f.match?.frame, f.match?.time);
+        detail(manualArea(f));
+        $('pair').classList.toggle('active', mode === 'pair');
+        text('switch', mode === 'b' ? 'Show A' : 'Show B');
+        text('at', clock(f.time));
+        text('frame', ' / F' + f.index);
+        $('prev').disabled = !active;
+        $('next').disabled = active === d.samples.length - 1;
+        text('luma', pct(f.luma));
+        text('motion', pct(f.delta));
+        text('comparison', d.comparison ? 'A/B difference  ' + pct(f.referenceDelta) : '');
+        const buttons = [...$('strip').children];
+        buttons.forEach((b, j) => b.setAttribute('aria-current', j === active));
+        const b = buttons[active],
+          s = $('strip');
+        if (
+          b.offsetLeft - s.offsetLeft < s.scrollLeft ||
+          b.offsetLeft - s.offsetLeft + b.offsetWidth > s.scrollLeft + s.clientWidth
+        )
+          s.scrollLeft = b.offsetLeft - s.offsetLeft - s.clientWidth / 2 + b.offsetWidth / 2;
+        for (const line of $('events').querySelectorAll('button'))
+          line.setAttribute('aria-current', Number(line.dataset.frame) === f.index);
+        $('graph').setAttribute('aria-valuemax', video.duration);
+        $('graph').setAttribute('aria-valuenow', f.time);
+        $('graph').setAttribute('aria-valuetext', clock(f.time));
+        $('attention').hidden = target == null || target === f.index;
+        if (!$('attention').hidden)
+          text(
+            'attention',
+            'Showing nearest retained frame. For frame ' +
+              target +
+              ' add --times ' +
+              d.frames[target].time +
+              ' to the review command.',
+          );
+        graph();
+      }
+      const titles = {
+        integrity: 'Delivery mismatch',
+        timestamp: 'Invalid timestamp',
+        cadence: 'Frame timing',
+        hold: 'Possible hold',
+        repeat: 'Repeated frame',
+        return: 'One-frame change',
+        local: 'Local change',
+        flutter: 'Rapid reversal',
+        splice: 'Cut candidate',
+        seam: 'Loop transition',
+        audio: 'Silent audio',
+        audioClock: 'Sound timing',
+        audioShift: 'Sound offset',
+        audioStereo: 'Stereo phase',
+        audioUncertain: 'Unmatched sound',
+        clipping: 'Audio peaks',
+        different: 'A/B change',
+        duration: 'Duration mismatch',
+        fps: 'Rate mismatch',
+        whiteout: 'Near white',
+        blackout: 'Near black',
+      };
+      function list(id) {
+        for (const b of document.querySelectorAll('.tabs button'))
+          b.setAttribute('aria-selected', b.id === id);
+        const entries = id === 'reviews' ? watch : id === 'cuts' ? cuts : d.issues;
+        const list = $('events');
+        list.replaceChildren();
+        if (!entries.length) {
+          const box = el('div', null, 'empty');
+          box.append(
+            el('h3', id === 'cuts' ? 'No obvious cuts' : 'No automatic flags'),
+            el('p', 'Inspect the retained frames for lighting, material and framing issues.'),
+          );
+          list.append(box);
+        }
+        for (const item of entries.slice(0, 400)) {
+          const b = el('button', null, 'event ' + item.severity),
+            title = el(
+              'span',
+              item.severity === 'expected' ? 'Declared cut' : titles[item.type] || item.type,
+              'pin',
+            );
+          title.append(el('time', clock(item.time)));
+          const note =
+            (item.detail || '') +
+            (item.detail ? ' · ' : '') +
+            (item.type === 'splice'
+              ? 'Δ ' + pct(item.value) + (item.keyframe ? ' · Encoder keyframe' : '')
+              : item.description);
+          b.dataset.frame = item.frame;
+          b.append(title, el('p', note));
+          b.onclick = () => {
+            show(sampleAt(item.time), item.frame);
+            if ($('preview').getBoundingClientRect().top < 0)
+              $('preview').scrollIntoView({ block: 'start' });
+          };
+          list.append(b);
+        }
+        if (entries.length > 400)
+          list.append(el('p', 'First 400 shown. See report.json for the full list.', 'fine'));
+        list.scrollTop = 0;
+        show(active);
+      }
+      for (const id of ['reviews', 'cuts', 'every']) $(id).onclick = () => list(id);
+      for (const [name, r] of [
+        ['Delivery', d.delivery],
+        ['Reference', d.comparison?.delivery],
+      ])
+        if (r) {
+          const det = el('details', null, 'checks'),
+            n = r.checks.filter((c) => c.ok).length;
+          det.open = n < r.checks.length;
+          det.append(el('summary', name + ' checks · ' + n + ' / ' + r.checks.length));
+          for (const c of r.checks) {
+            const p = el('p', c.name);
+            p.append(el('b', c.ok ? 'OK' : 'Failed', c.ok ? '' : 'bad'));
+            det.append(p);
+          }
+          $('checks').append(det);
+        }
+      $('prev').onclick = () => show(active - 1);
+      $('next').onclick = () => show(active + 1);
+      $('magnify').onclick = () => {
+        mode = 'a';
+        focusPoint = focusPoint ? null : [0.5, 0.5];
+        show(active);
+      };
+      $('expand').onclick = () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else $('preview').requestFullscreen?.();
+      };
+      if (d.comparison) {
+        $('pair').hidden = $('switch').hidden = false;
+        $('split').oninput = () => $('preview').style.setProperty('--split', $('split').value + '%');
+        for (const id of ['wipe', 'delta'])
+          $(id).onclick = () => {
+            mode = mode === id ? 'a' : id;
+            show(active);
+          };
+        $('pair').onclick = () => {
+          mode = mode === 'pair' ? 'a' : 'pair';
+          show(active);
+        };
+        $('switch').onclick = () => {
+          mode = mode === 'b' ? 'a' : 'b';
+          show(active);
+        };
+      }
+      window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey || e.target.matches('input,textarea,select')) return;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          show(active + (e.key === 'ArrowRight' ? 1 : -1));
+        }
+      });
+      $('graph').onpointerdown = (e) =>
+        show(sampleAt((e.offsetX / $('graph').clientWidth) * video.duration));
+      window.addEventListener('resize', graph);
+      new ResizeObserver(placeMarks).observe($('preview'));
+      const db = (x) => (Number.isFinite(x) ? x.toFixed(1) + ' dBFS' : x === '-inf' ? '−∞ dBFS' : '—');
+      for (const [title, n] of [
+        ['Median motion', pct(d.metrics.delta?.p50)],
+        ['Peak change', pct(d.metrics.delta?.max)],
+        ['Frame gap · max', d.metrics.interval ? (d.metrics.interval.max * 1000).toFixed(2) + ' ms' : '—'],
+        ['End to start', pct(d.metrics.seamDelta)],
+        ['Audio peak', db(d.audio?.peakDbfs)],
+        ['Audio RMS', db(d.audio?.rmsDbfs)],
+      ]) {
+        const cell = el('div', null, 'stat');
+        cell.append(el('span', title), el('strong', n));
+        $('stats').append(cell);
+      }
+      const comp = d.comparison;
+      if (comp) {
+        $('paired').hidden = false;
+        const label =
+          comp.sameModel === false
+            ? 'Different model builds'
+            : comp.sameModel === true
+              ? 'Same model build'
+              : 'Model identity unknown';
+        text(
+          'paired',
+          'B · ' +
+            comp.video.name +
+            '  /  ' +
+            label +
+            '  /  ' +
+            comp.matched +
+            ' of ' +
+            d.frames.length +
+            ' frames aligned by ' +
+            d.settings.align +
+            (comp.sameGrid ? '' : '  /  Image pairs only, grids differ'),
+        );
+      }
+      text(
+        'explain',
+        (comp
+          ? 'Compared with ' +
+            comp.video.name +
+            ' · ' +
+            d.settings.align +
+            ' alignment. ' +
+            comp.matched +
+            ' frames aligned, ' +
+            comp.compared +
+            ' measured. ' +
+            (!comp.sameGrid ? 'Different analysis grids. Inspect the paired images manually. ' : '')
+          : '') +
+          'The plot measures every decoded frame. The strip retains selected frames at their presentation timestamps. Motion is mean absolute RGB change in the sampled region. Abrupt changes may be edits. Fine shimmer can escape a reduced grid. Visual approval requires watching the source.',
+      );
+      text('fingerprint', 'SHA-256  ' + video.sha256);
+      list(watch.length ? 'reviews' : cuts.length ? 'cuts' : 'every');
+    </script>
+  </body>
+</html>

@@ -1,0 +1,37 @@
+/* Projected blueprint annotations. UltraText paints the letters on WebGPU.
+   The same keyboard targets carry the visible text while the atlas loads. */
+.studio-canvas-area .part-annotations {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  color: #74d9ff;
+}
+.studio-canvas-area .part-annotations svg { display: block; }
+.studio-canvas-area .part-annotations line { stroke: currentColor; stroke-width: 1.2; opacity: 0.85; }
+.studio-canvas-area .part-annotations circle { fill: currentColor; stroke: #071d31; stroke-width: 1.5; }
+.studio-canvas-area .part-annotations .chosen { color: #ffc876; }
+.studio-canvas-area .part-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  display: grid;
+  place-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid #4381a6;
+  border-radius: 6px;
+  background: #0b1727;
+  box-shadow: 0 2px 10px #0003;
+  font: 12px/1.2 Arial, sans-serif;
+  color: #78d8ff;
+}
+.studio-canvas-area .part-tag strong { font-size: 14px; color: #f0f7ff; }
+.studio-canvas-area .part-tag > * { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.studio-canvas-area .part-label-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; pointer-events: none; }
+.studio-canvas-area .part-tag:is(:focus-visible, :hover) { outline: 2px solid #78d8ff; }
+.studio-canvas-area .part-tag[aria-pressed="true"] { border-color: #ffc876; box-shadow: 0 0 0 1px #ffc876; }
+
+.gpu-required{position:absolute;inset:30% 8% auto;margin:auto;max-width:28rem;padding:1.4rem;background:#122332;color:white;border-radius:12px;z-index:8;line-height:1.5}

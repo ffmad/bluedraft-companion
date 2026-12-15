@@ -7,7 +7,7 @@ import { parseIteration } from "../src/utils/iterations.ts";
 import { bake } from "../server/baker.mjs";
 import { runDoctor } from "../server/doctor.mjs";
 import { checkForUpdates } from "../server/updates.mjs";
-import { createStudioServer, discoverProjects, writeLiveStageFile } from "../server/studio-server.mjs";
+import { createCatalogProvider, createStudioServer, discoverProjects, writeLiveStageFile } from "../server/studio-server.mjs";
 import { DesignBrain, DEFAULT_BRAIN_DIR } from "../server/brain.mjs";
 import { renderProjectScreens } from "../server/render-screens.mjs";
 import { runStudioVerify } from "../server/verify-studio.mjs";
@@ -32,10 +32,16 @@ USAGE:
       Check GitHub for newer releases or commits on BlueDraft Core, Companion, and Baker.
   bluedraft-companion bake --in <raw.glb> --config <bake.json> --out <out.glb> [--res 2048] [--no-webp]
       Run BlueDraft Baker with these options.
+  bluedraft-companion setup-depth
+      Build and check the local Metal depth helper on Apple silicon using cached weights.
   bluedraft-companion brain <subcommand>
       setup <dir> [--workspace <slug>] [--name <title>] [--taxonomy "a/b,c/d"]
       search "<query>" [--scope <ws>]
-      brief [--scope <ws>] [--query "..."] [--plan <plan_missing.json>]
+      install-model [--from <verified-directory>]
+      setup-vision     (build the local macOS photo helper)
+      recognize --photo <file> [--shape outline|opening] [--shape-view <1..4>] [--suggest-outline] [--compare-subjects|--reduce-background] [--angle side] [--photo <view>] [--scope <ws>] [--space <project>] [--asset <id> --ref <image>] [--require <terms>]
+      status | history <id> | import-page <id> | export-page <id>
+      brief [--photo <file> | --ref <name> | --asset <id> --check-photos] [--angle <view>] [--require "literal terms"] [--scope <ws>] [--query "..."] [--plan <plan_missing.json>] [--asset <id> --part <id>] [--objective family_relative|original_design|exact_replica] [--space <id>] [--no-discover]
       ingest <project-dir> [--scope <ws>]
       dream [--scope all]
       seed-mechanics [--force]   (seed verified mechanical/horological engineering reference pack)
@@ -46,12 +52,25 @@ USAGE:
       [--run <run-id>] [--task <substep>] [--part <path>] [--parts <id1,id2>] [--progress <done/total> [--unit <label>]] [--producer <tool>] [--attempt <n>] [--checkpoint <file> [--role <role>]] [--error-part <id>] [--suggestion <text>]
       [--project-id <slug> --iteration <number> [--project-title <title>] [--label <change>]]
       Emit a live milestone heartbeat into <project-dir>/live_stage.json (emit "running" before authoring work begins). Legacy 1..7 stage/phase names are normalized automatically.
+  bluedraft-companion environment shot <set-folder> --plan <json> --out <new-folder> [--render] [--video] [--frames 0,12,24] [--reuse <shot-folder>] [--cache LOCAL-FOLDER] [--cache-mb N] [--scout 0,12,24]
+  bluedraft-companion environment export <project-id> --out <new-folder> [--camera NAME] [--look NAME] [--seat chase|cab|side --at METRES] [--split] [--require-clear] [--cache LOCAL-FOLDER] [--cache-mb N]
+      Capture a local 1080p still, portable GLB set, Jolteon scripts, recipe and placement report.
   bluedraft-companion render-screens <project-dir> [--out-dir <dir>] [--port 4177]
       Export pixel-exact live [sim.displays] emissive PNGs + manifest for Metal 3 PT256 parity.
-  bluedraft-companion verify [--all] [--project <id>] [--port 4177] [--screenshots <dir>] [--json] [--strict]
-      Run automated headless Chrome WebGL2 regression QA across hosted studio models (0 console/HTTP errors, tabs, explode, live [sim]).
+  bluedraft-companion film prepare <project-id> <trusted-source.bdproject> [--replace] [--preview] [--variant NAME --swatch '#RRGGBB']
+      Pin a tested local-only source for Rebuild & play. Preview allows nonblocking advisories.
+  bluedraft-companion film export <project-id> --out <new-folder> [--variant NAME] [--ratio 4:5|16:9|9:16] [--highlights] [--replay] [--model] [--silent] [--graphics story|logo|clean] [--port 4177] [--limit seconds]
+      Rebuild a prepared source and download a local movie, cover and verification reports in Chrome.
+  bluedraft-companion film player <delivery-folder> --out <new-file.html>
+      Create a local interactive player that embeds the complete, extractable GLB from --model.
+  bluedraft-companion film verify <project-id> [--variant NAME] [--ratio 4:5|16:9|9:16] [--port 4177] [--limit seconds]
+      Measure Rebuild & play through the last frame in Chrome.
+  bluedraft-companion produce <spec.bp.toml> [--clay --plan review.json | --plan production.json] [--skip-dfm] [--incremental | --reuse-renders] [--web] [--force] [--json]
+      Native strict build, validation, packaged sources, Metal four-view and live WebGPU checks.
+  bluedraft-companion verify [--source <project-dir> | --all] [--project <id>] [--port 4177] [--screenshots <dir>] [--json] [--strict]
+      Run automated headless Chrome WebGPU regression QA across hosted studio models (0 console/HTTP errors, tabs, explode, live [sim]).
   bluedraft-companion verify-and-capture <project-id-or-dir> [--skip-build] [--skip-chrome] [--skip-jolteon] [--skip-diff] [--port 4177] [--out-sheet <png>] [--out-report <json>] [--strict] [--json]
-      One-shot composite QA gate: [optional solve->sculta->bake] + verify-geo + dfm + verify-tex + diff + gltf_validator + jolteon + single WebGL2 CDP capture (Assembled/Exploded/longtasks) + >=640px/tile proof sheet.
+      One-shot composite QA gate: [optional solve->sculta->bake] + verify-geo + dfm + verify-tex + diff + gltf_validator + jolteon + single WebGPU CDP capture (Assembled/Exploded/longtasks) + >=640px/tile proof sheet.
   bluedraft-companion install-plugin [--target ~/.gemini/config/plugins/bluedraft-companion]
       Symlink the bundled Antigravity plugin (BlueDraft MCP + Design Brain MCP + skill + rules).
 `);
@@ -68,6 +87,34 @@ const cmd = args[0] || "help";
 if (cmd === "help" || cmd === "--help" || cmd === "-h") {
   printHelp();
   process.exit(0);
+}
+
+if (cmd === "setup-depth") {
+  try {
+    if (args.length !== 1) throw Error("Usage: bluedraft-companion setup-depth");
+    const { setupDepth } = await import("./setup-depth.mjs");
+    console.log(JSON.stringify(await setupDepth(), null, 2));
+    process.exit(0);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
+}
+
+if (cmd === "environment") {
+  try {
+    if (args[1] === "shot") {
+      const { runShot } = await import("../server/environment-shot.mjs");
+      await runShot(args.slice(2));
+    } else {
+      const { runEnvironmentExport } = await import("../server/environment-delivery.mjs");
+      await runEnvironmentExport(args.slice(1));
+    }
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+  process.exit(process.exitCode ?? 0);
 }
 
 if (cmd === "registry" && args[1] === "mcp") {
@@ -143,6 +190,18 @@ if (cmd === "brain") {
     process.exit(res.status ?? 0);
   }
 
+  if (sub === "setup-vision") {
+    const { setupVision } = await import("./brain-vision.mjs");
+    console.log(JSON.stringify(await setupVision(), null, 2));
+    process.exit(0);
+  }
+  if (sub === "install-model") {
+    const { installBrainModel } = await import("./brain-model.mjs");
+    const source = flagValue(subArgs, "--from");
+    if (subArgs.includes("--from") && !source) throw Error("A local model directory is required");
+    console.log(JSON.stringify(await installBrainModel(source), null, 2));
+    process.exit(0);
+  }
   const brainDir = flagValue(subArgs, "--brain") || DEFAULT_BRAIN_DIR;
   const brain = new DesignBrain(brainDir);
 
@@ -166,12 +225,42 @@ if (cmd === "brain") {
       const q = subArgs.find((a) => !a.startsWith("-")) || "";
       const scope = flagValue(subArgs, "--scope");
       console.log(JSON.stringify(brain.search({ query: q, scope }), null, 2));
+    } else if (sub === "recognize") {
+      const { recognizeFlags } = await import("./brain-vision.mjs");
+      const provider=createCatalogProvider(brain);
+      try {
+        const result = await recognizeFlags(provider, subArgs, flagValue);
+        for(const p of result.patterns) delete p.examples;
+        console.log(JSON.stringify(result,null,2));
+      } finally { provider.photos.close(); }
     } else if (sub === "brief") {
-      const scope = flagValue(subArgs, "--scope") || "global";
+      const scope = flagValue(subArgs, "--scope");
       const query = flagValue(subArgs, "--query") || "";
       const planFile = flagValue(subArgs, "--plan");
       const planMissing = planFile ? JSON.parse(fs.readFileSync(planFile, "utf8")) : null;
-      console.log(JSON.stringify(brain.briefForPlan({ scope, query, planMissing }), null, 2));
+      const provider=createCatalogProvider(brain);
+      try {
+        const images=subArgs.some(a=>["--photo","--ref","--angle"].includes(a))
+          ? await (await import("./brain-vision.mjs")).photoArguments(subArgs) : undefined;
+        const result=await provider.referenceBrief({
+        includePhotoCheck: subArgs.includes("--check-photos"),
+        scope:scope || (images && !subArgs.includes("--asset") ? "live" : undefined),images,query,planMissing,requiredTerms:(await import("./brain-vision.mjs")).requiredFlags(subArgs),assetId:flagValue(subArgs,"--asset"),partId:flagValue(subArgs,"--part"),
+        objective:flagValue(subArgs,"--objective")||undefined,spaceProject:flagValue(subArgs,"--space"),
+        discover:subArgs.includes("--no-discover")?false:subArgs.includes("--discover")?true:undefined
+      });
+      console.log(JSON.stringify(result,null,2));
+      } finally { provider.photos.close(); }
+    } else if(sub==="status") {
+      console.log(JSON.stringify({database:brain.dbPath,model:brain.vectors.id,warning:brain.vectors.warning,
+        pages:brain.db.prepare("SELECT count(*) as n FROM pages").get().n,
+        vectors:brain.db.prepare("SELECT count(*) as n FROM signatures").get().n,
+        mirrorConflicts:brain.mirrorConflicts},null,2));
+    } else if(sub==="export-page") {
+      process.stdout.write(brain.mirrorText(subArgs[0] || ""));
+    } else if(sub==="history" || sub==="import-page") {
+      const id=subArgs[0];
+      if(!id || id.startsWith("-"))throw Error("A page ID is required");
+      console.log(JSON.stringify(sub==="history"?brain.history(id):brain.reindexFromDisk(id),null,2));
     } else if (sub === "ingest") {
       const dir = subArgs.find((a) => !a.startsWith("-"));
       if (!dir) {
@@ -298,9 +387,86 @@ if (cmd === "render-screens") {
   process.exit(0);
 }
 
+if (cmd === "film") {
+  const { parseArgs } = await import("node:util");
+  if (args[1] === "player") {
+    try {
+      process.env.NODE_ENV = "production";
+      const { writePlayer } = await import("../server/film-player.mjs");
+      const { values, positionals } = parseArgs({
+        args: args.slice(2), allowPositionals: true, options: { out: { type: "string" } },
+      });
+      if (positionals.length !== 1) throw Error("Expected a delivery folder from film export --model.");
+      const result = await writePlayer(positionals[0], values.out);
+      console.log(JSON.stringify(result, null, 2));
+      process.exit(0);
+    } catch (error) {
+      console.error(error.message);
+      process.exit(1);
+    }
+  }
+  if (args[1] === "export" || args[1] === "verify") {
+    try {
+      const { optionsForFilm, deliverFilm } = await import("../server/film-delivery.mjs");
+      const { values, positionals } = parseArgs({ args: args.slice(2), allowPositionals: true, options: {
+        variant: { type: "string" }, ratio: { type: "string" }, port: { type: "string" },
+        limit: { type: "string" }, out: { type: "string" }, graphics: { type: "string" },
+        silent: { type: "boolean" }, highlights: { type: "boolean" }, replay: { type: "boolean" },
+        model: { type: "boolean" }
+      } });
+      if (positionals.length !== 1) throw Error("Expected a prepared project ID.");
+      const result = await deliverFilm(optionsForFilm(args[1], positionals[0], values));
+      console.log(JSON.stringify(result, null, 2));
+      process.exit(result.within_limit === false ? 1 : 0);
+    } catch (error) {
+      console.error(error.message);
+      process.exit(1);
+    }
+  }
+  const { prepareFilm } = await import("../server/creation-film.mjs");
+  const { values, positionals } = parseArgs({ args: args.slice(1), allowPositionals: true, options: {
+    replace: { type: "boolean" }, preview: { type: "boolean" }, variant: {type:"string"}, swatch: {type:"string"}
+  } });
+  if (positionals.length !== 3 || positionals[0] !== "prepare") {
+    console.error("Usage: bluedraft-companion film prepare <project-id> <trusted-source.bdproject> [--replace] [--preview] [--variant NAME --swatch '#RRGGBB']");
+    process.exit(2);
+  }
+  try {
+    const receipt = await prepareFilm(positionals[1], positionals[2], values);
+    console.log(JSON.stringify(receipt, null, 2));
+  } catch (error) {
+    console.error(error.detail || error.message);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
+if (cmd === "produce") {
+  const { parseArgs } = await import("node:util");
+  const { produce } = await import("../server/produce.mjs");
+  const { values, positionals } = parseArgs({ args: args.slice(1), allowPositionals: true, options: {
+    clay: { type: "boolean" }, incremental: { type: "boolean" }, "reuse-renders": { type: "boolean" }, web: { type: "boolean" },
+    plan: { type: "string" }, "skip-dfm": { type: "boolean" }, force: { type: "boolean" }, json: { type: "boolean" },
+  } });
+  if (positionals.length !== 1) throw Error("Expected one .bp.toml file");
+  const report = await produce(positionals[0], {
+    clay: values.clay, incremental: values.incremental, reuseRenders: values["reuse-renders"], web: values.web,
+    planFile: values.plan, skipDfm: values["skip-dfm"], force: values.force,
+  });
+  if (values.json) console.log(JSON.stringify(report, null, 2));
+  else if (values.clay) console.log("Clay comparison ready. Review " + report.sheet + " and " + report.comparison);
+  else console.log(report.passed ? "Checks passed, visual review pending. See checks/produce.json" : report.blockers.join("\n"));
+  process.exit(values.clay || report.passed ? 0 : 1);
+}
+
 if (cmd === "verify") {
   const subArgs = args.slice(1);
+  const source = flagValue(subArgs, "--source");
+  if (subArgs.includes("--source") && (!source || source.startsWith("-") || subArgs.includes("--all") || subArgs.includes("--project"))) {
+    throw Error("Use --source <project-dir> alone to select an exact local project");
+  }
   const report = await runStudioVerify({
+    ...(source ? { sourceModels: true, roots: [path.resolve(source)], projectDir: path.resolve(source) } : {}),
     projectFilter: flagValue(subArgs, "--project"),
     port: Number(flagValue(subArgs, "--port") || 4177),
     screenshotsDir: flagValue(subArgs, "--screenshots"),
@@ -378,7 +544,7 @@ if (cmd === "verify-and-capture") {
     }
     if (report.chrome) {
       console.log(
-        `  Chrome WebGL2: ${report.chrome.passed ? "PASS" : "FAIL"} (load=${report.chrome.loadMs}ms, errs=${report.chrome.consoleErrors.length}, http=${report.chrome.httpErrors.length}, longtask_max=${report.chrome.longTasks.maxMs}ms)`
+        `  Chrome WebGPU: ${report.chrome.passed ? "PASS" : "FAIL"} (load=${report.chrome.loadMs}ms, errs=${report.chrome.consoleErrors.length}, http=${report.chrome.httpErrors.length}, longtask_max=${report.chrome.longTasks.maxMs}ms)`
       );
     }
     if (report.proofSheet) {

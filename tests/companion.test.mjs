@@ -417,6 +417,7 @@ test("Studio CRUD APIs support project creation, PATCH metadata, safe live/ dele
     assert.ok(created.agentPrompt.includes(created.dir));
     assert.match(created.agentPrompt, /Reuse supplied geometry/);
     assert.match(created.agentPrompt, /bluedraft build root\.bp\.toml --preflight --native-only --strict --json/);
+    assert.match(created.agentPrompt, /bluedraft layout/);
     assert.match(created.agentPrompt, /geometry_libraries/);
     assert.match(created.agentPrompt, /Keep --native-only/);
     assert.match(created.agentPrompt, /Do not write custom scripts/);

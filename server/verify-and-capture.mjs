@@ -1,14 +1,15 @@
 /**
- * One-shot composite Build + Quantitative Gate + Metal WebGL2 Capture CLI
+ * One-shot composite Build + Quantitative Gate + Metal WebGPU Capture CLI
  * (`bluedraft-companion verify-and-capture <project-id-or-dir>`).
  *
  * Collapses the entire post-CAD verification & visual proof loop into a single command:
  *   [optional] solve -> sculta/assemble -> bluedraft-baker
  *   + bluedraft verify-geo + dfm + verify-tex + diff + gltf_validator + jolteon
- *   + single headless Chrome Metal WebGL2 CDP session (Assembled + Exploded + longtask/console audit)
+ *   + single headless Chrome Metal WebGPU CDP session (Assembled + Exploded + longtask/console audit)
  *   + >=640px/tile labeled proof contact sheet (`renders/qa_proof_sheet.png`)
  *   + consolidated JSON report (`verify_and_capture_report.json`)
  */
+import { nativeOutput, waitForStudioModel } from "./verified-model.mjs";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -99,7 +100,13 @@ function scanProjectFiles(projectDir, explicitJolteonGlb = null) {
   const bpCandidates = files
     .filter((f) => f.endsWith(".bp.toml"))
     .sort((a, b) => (/^starter_/i.test(a) ? 2 : 0) - (/^starter_/i.test(b) ? 2 : 0) || a.length - b.length || a.localeCompare(b));
-  const bpFile = bpCandidates[0] ? path.join(projectDir, bpCandidates[0]) : null;
+  const report = parseJsonFromMixedOutput(
+    files.includes("build-report.json") ? fs.readFileSync(path.join(projectDir, "build-report.json"), "utf8") : ""
+  );
+  const native = nativeOutput(report, files);
+  const preferred = typeof report?.spec_path === "string" ? path.basename(report.spec_path) : null;
+  const chosen = native && bpCandidates.includes(preferred) ? preferred : bpCandidates[0];
+  const bpFile = chosen ? path.join(projectDir,chosen) : null;
 
   const scultaCandidates = files.filter((f) => f.endsWith(".sculta")).sort((a, b) => a.length - b.length || a.localeCompare(b));
   const scultaFile = scultaCandidates[0] ? path.join(projectDir, scultaCandidates[0]) : null;
@@ -107,13 +114,16 @@ function scanProjectFiles(projectDir, explicitJolteonGlb = null) {
   const bakeCandidates = ["bake_config.json", "bake_config.toml", "materials.json", "recipe.json"];
   const bakeConfig = bakeCandidates.map((f) => path.join(projectDir, f)).find((p) => fs.existsSync(p)) || null;
 
+  const rank = name => name === native ? -1 : glbTierRank(name);
   const glbs = files
     .filter((f) => f.toLowerCase().endsWith(".glb"))
-    .sort((a, b) => glbTierRank(a) - glbTierRank(b) || a.localeCompare(b));
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 
   const primaryGlb = glbs[0] ? path.join(projectDir, glbs[0]) : null;
-  const rawGlb = files.find((f) => f.toLowerCase().endsWith("_raw.glb"))
-    ? path.join(projectDir, files.find((f) => f.toLowerCase().endsWith("_raw.glb")))
+  const rawName = native?.replace(/_animated\.glb$/, "_raw.glb");
+  const rawFile = rawName && files.includes(rawName) ? rawName : files.find(f => f.endsWith("_raw.glb"));
+  const rawGlb = rawFile
+    ? path.join(projectDir,rawFile)
     : scultaFile
       ? path.join(projectDir, `${path.basename(scultaFile, ".sculta")}_raw.glb`)
       : null;
@@ -121,7 +131,9 @@ function scanProjectFiles(projectDir, explicitJolteonGlb = null) {
   let pngGlb = explicitJolteonGlb ? path.resolve(explicitJolteonGlb) : null;
   if (!pngGlb) {
     const pngNamed = files.find((f) => /(_png|jolteon)\.glb$/i.test(f));
-    if (pngNamed) {
+    if (native && !glbUsesWebp(primaryGlb)) {
+      pngGlb = primaryGlb;
+    } else if (pngNamed) {
       pngGlb = path.join(projectDir, pngNamed);
     } else if (primaryGlb && !glbUsesWebp(primaryGlb)) {
       pngGlb = primaryGlb;
@@ -143,16 +155,21 @@ function scanProjectFiles(projectDir, explicitJolteonGlb = null) {
   }
 
   let isRecursive = false;
+  let usesRecipe = false;
   if (bpFile) {
     try {
       const txt = fs.readFileSync(bpFile, "utf8");
       isRecursive = /^\s*\[children\./m.test(txt);
+      usesRecipe = /^\s*(geometry_libraries|root_sculta)\s*=/m.test(txt) ||
+        (scultaFile && /# @bluedraft\s/.test(fs.readFileSync(scultaFile,"utf8")));
     } catch {
       isRecursive = false;
     }
   }
 
   return {
+    native,
+    usesRecipe,
     bpFile,
     scultaFile,
     bakeConfig,
@@ -317,7 +334,20 @@ export async function runVerifyAndCapture({
   // ---------------------------------------------------------------------------
   // Phase 1: Optional Build (solve -> sculta/assemble -> bluedraft-baker)
   // ---------------------------------------------------------------------------
-  if (!skipBuild) {
+  if (!skipBuild && (files.native || files.usesRecipe) && files.bpFile) {
+    // Legacy reconstruction may select a library as the root or erase the final clips.
+    const args = ["build", files.bpFile, "--native-only", "--json"];
+    if (strict) args.push("--strict");
+    const result = runExec(BLUEDRAFT_BIN, args, { cwd: projectDir });
+    const build = parseJsonFromMixedOutput(result.stdout);
+    if (result.status !== 0 || !nativeOutput(build, fs.readdirSync(projectDir))) {
+      throw Error("Native build failed: " + (result.stderr || result.stdout).trim().slice(-800));
+    }
+    fs.writeFileSync(path.join(projectDir, "build-report.json"), JSON.stringify(build, null, 2));
+    buildSteps.native = build.stages;
+    timingsMs.native = result.durationMs;
+    files = scanProjectFiles(projectDir, jolteonGlb);
+  } else if (!skipBuild) {
     if (files.bpFile) {
       const solveArgs = ["solve"];
       if (files.isRecursive) solveArgs.push("--recursive");
@@ -404,7 +434,7 @@ export async function runVerifyAndCapture({
 
   if (files.bpFile && files.primaryGlb) {
     // verify-geo
-    const geoRes = runExec(BLUEDRAFT_BIN, ["verify-geo", files.bpFile, files.primaryGlb, "--strict"], {
+    const geoRes = runExec(BLUEDRAFT_BIN, ["verify-geo", files.bpFile, files.native && files.rawGlb ? files.rawGlb : files.primaryGlb, "--strict"], {
       cwd: projectDir,
     });
     timingsMs.verifyGeo = geoRes.durationMs;
@@ -580,7 +610,7 @@ export async function runVerifyAndCapture({
   }
 
   // ---------------------------------------------------------------------------
-  // Phase 4: Single Headless Chrome Metal WebGL2 CDP Session
+  // Phase 4: Single Headless Chrome Metal WebGPU CDP Session
   // ---------------------------------------------------------------------------
   let chromeReport = null;
   if (!skipChrome) {
@@ -649,26 +679,11 @@ export async function runVerifyAndCapture({
       const navStart = Date.now();
       await cdp.send("Page.navigate", { url: `${baseUrl}/?project=${encodeURIComponent(studioProjectId)}` });
 
-      let ready = false;
-      for (let i = 0; i < 60; i++) {
-        await sleep(160);
-        const st = await cdp.evalJs(`({
-          id: document.querySelector(".project-workbench")?.dataset.projectId || "",
-          hasBridge: Boolean(window.__BLUEDRAFT_STUDIO__),
-          canvasW: document.querySelector(".stage-workspace canvas")?.width || 0,
-          loading: Boolean(document.querySelector(".stage-loading, .loading-overlay, .glb-loading-badge"))
-        })`);
-        if (st?.id === studioProjectId && st.hasBridge && st.canvasW > 200 && !st.loading) {
-          ready = true;
-          break;
-        }
-      }
-      await sleep(750);
+      const expected = files.primaryGlb ?
+        "/api/file/" + encodeURIComponent(studioProjectId) + "/" + encodeURIComponent(path.basename(files.primaryGlb)) : null;
+      await waitForStudioModel(cdp, studioProjectId, expected);
+      if (!await cdp.evalJs(`!!document.querySelector('.stage-workspace canvas[data-backend="WebGPU"]')`)) throw new Error("Stage WebGPU device unavailable");
       const loadMs = Date.now() - navStart;
-
-      if (!ready) {
-        blockers.push(`Companion WebGL2 stage did not finish loading project "${studioProjectId}"`);
-      }
 
       // Close side panes for clean full-frame captures
       await cdp.evalJs(`(() => {
@@ -679,21 +694,21 @@ export async function runVerifyAndCapture({
       await sleep(320);
 
       // 1. Assembled Hero
-      const assembledPath = path.join(rendersDir, "qa_webgl2_assembled.png");
+      const assembledPath = path.join(rendersDir, "qa_webgpu_assembled.png");
       const shot1 = await cdp.send("Page.captureScreenshot", { format: "png" });
       const buf1 = Buffer.from(shot1.result?.data || shot1.data, "base64");
       fs.writeFileSync(assembledPath, buf1);
-      captures.webgl2Assembled = assembledPath;
-      if (buf1.length < 6000) blockers.push(`WebGL2 assembled screenshot suspiciously small (${buf1.length} bytes)`);
+      captures.webgpuAssembled = assembledPath;
+      if (buf1.length < 6000) blockers.push(`WebGPU assembled screenshot suspiciously small (${buf1.length} bytes)`);
 
       // 2. Exploded 100% (when multi-part)
       if (partsCount > 1) {
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__?.setExplode?.(1.0);`);
         await sleep(500);
-        const explodedPath = path.join(rendersDir, "qa_webgl2_exploded.png");
+        const explodedPath = path.join(rendersDir, "qa_webgpu_exploded.png");
         const shot2 = await cdp.send("Page.captureScreenshot", { format: "png" });
         fs.writeFileSync(explodedPath, Buffer.from(shot2.result?.data || shot2.data, "base64"));
-        captures.webgl2Exploded = explodedPath;
+        captures.webgpuExploded = explodedPath;
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__?.setExplode?.(0.0);`);
         await sleep(180);
       }
@@ -703,10 +718,10 @@ export async function runVerifyAndCapture({
       if (Array.isArray(displaySnaps) && displaySnaps.length > 0 && displaySnaps[0]?.id) {
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__?.focusDisplay?.(${JSON.stringify(displaySnaps[0].id)});`);
         await sleep(500);
-        const screenPath = path.join(rendersDir, "qa_webgl2_screen.png");
+        const screenPath = path.join(rendersDir, "qa_webgpu_screen.png");
         const shot3 = await cdp.send("Page.captureScreenshot", { format: "png" });
         fs.writeFileSync(screenPath, Buffer.from(shot3.result?.data || shot3.data, "base64"));
-        captures.webgl2Screen = screenPath;
+        captures.webgpuScreen = screenPath;
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__?.exitScreenFocus?.();`);
       }
 
@@ -715,10 +730,10 @@ export async function runVerifyAndCapture({
       const totalLongTaskMs = rawTasks.reduce((s, t) => s + (t.duration || 0), 0);
 
       if (consoleErrors.length > 0) {
-        blockers.push(...consoleErrors.map((e) => `WebGL2 Console: ${e}`));
+        blockers.push(...consoleErrors.map((e) => `WebGPU Console: ${e}`));
       }
       if (httpErrors.length > 0) {
-        blockers.push(...httpErrors.map((e) => `WebGL2 HTTP: ${e}`));
+        blockers.push(...httpErrors.map((e) => `WebGPU HTTP: ${e}`));
       }
       if (maxLongTaskMs > 400) {
         (strict ? blockers : warnings).push(`Main-thread longtask spike: max=${maxLongTaskMs}ms (${rawTasks.length} tasks)`);
@@ -726,7 +741,7 @@ export async function runVerifyAndCapture({
 
       timingsMs.chrome = Date.now() - tChrome;
       chromeReport = {
-        passed: ready && consoleErrors.length === 0 && httpErrors.length === 0,
+        passed: consoleErrors.length === 0 && httpErrors.length === 0,
         projectId: studioProjectId,
         loadMs,
         consoleErrors,
@@ -747,10 +762,10 @@ export async function runVerifyAndCapture({
   const proofSheetPath = outSheet ? path.resolve(outSheet) : path.join(rendersDir, "qa_proof_sheet.png");
 
   const sheetTiles = [];
-  if (captures.webgl2Assembled) sheetTiles.push({ label: "WebGL2 Companion — Assembled", path: captures.webgl2Assembled });
-  if (captures.webgl2Exploded) sheetTiles.push({ label: "WebGL2 Companion — Exploded 100%", path: captures.webgl2Exploded });
+  if (captures.webgpuAssembled) sheetTiles.push({ label: "WebGPU Companion — Assembled", path: captures.webgpuAssembled });
+  if (captures.webgpuExploded) sheetTiles.push({ label: "WebGPU Companion — Exploded 100%", path: captures.webgpuExploded });
   if (captures.jolteonHero) sheetTiles.push({ label: "Jolteon Metal 3 PT (64 spp)", path: captures.jolteonHero });
-  if (captures.webgl2Screen) sheetTiles.push({ label: "Live [sim.displays] Focus", path: captures.webgl2Screen });
+  if (captures.webgpuScreen) sheetTiles.push({ label: "Live [sim.displays] Focus", path: captures.webgpuScreen });
   for (const d of diffResults.slice(0, 2)) {
     if (d.image && fs.existsSync(d.image)) {
       const iouStr = d.iou != null ? `IoU ${d.iou.toFixed(3)}` : "diff";

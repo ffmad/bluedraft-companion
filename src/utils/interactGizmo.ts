@@ -43,7 +43,7 @@ export interface JointGizmoOptions {
 
 /**
  * Build a precision industrial-design 3D interaction cue (inspired by Shapr3D / Fusion / VisionOS):
- * - Volumetric anti-aliased TubeGeometry / CylinderGeometry rails (zero hairline 1px WebGL lines!)
+ * - Volumetric anti-aliased TubeGeometry / CylinderGeometry rails (independent of hardware line width)
  * - Slender machined arrow tips + luminous center grab bead (zero bulky low-poly cones!)
  * - Floats cleanly off the product surface along the outward normal (never stabs through solid casings!)
  * - Distinct visual language per interaction:

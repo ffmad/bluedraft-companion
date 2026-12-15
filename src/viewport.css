@@ -1,0 +1,1065 @@
+/* Model mode. Keep room for the part at every size, including when the
+   inspector changes the width independently of the browser window. */
+.model-view {
+  container-type: size;
+  --view-glass: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  --view-border: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --view-shadow: 0 4px 20px #0b173812, 0 1px 4px #0b17380a;
+  --view-hint: #425068;
+}
+.model-view:not(.backdrop-paper) {
+  --view-hint: #e1e8f7;
+}
+.model-view .stage-canvas {
+  cursor: grab;
+  touch-action: none;
+}
+.model-view .stage-canvas:active {
+  cursor: grabbing;
+}
+.model-view .stage-canvas:focus-visible {
+  outline-offset: -3px;
+}
+.model-view .stage-canvas.cursor-pointer {
+  cursor: pointer;
+}
+.model-view.use-pan .stage-canvas {
+  cursor: move;
+}
+.project-workbench .parts-launch {
+  padding-inline: 14px;
+  min-height: 46px;
+  gap: 9px;
+  top: 18px;
+  border: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  border-radius: 14px;
+  box-shadow:
+    0 3px 16px #121b2c0c,
+    0 1px 3px #121b2c08;
+}
+.model-view .nav-look h4 {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin: 0 4px 8px;
+  font-weight: 520;
+}
+.model-view .nav-look h4:not(:first-child) {
+  margin-top: 16px;
+}
+.nav-finish-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.nav-finish-row button,
+.model-view .auto-orbit {
+  background: var(--bg-elev);
+  font: inherit;
+  color: inherit;
+  flex: 1;
+  min-width: 57px;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 3px;
+  border: 0;
+  border-radius: 9px;
+  font-size: 12px;
+}
+.nav-finish-row button:hover,
+.model-view .auto-orbit:hover {
+  background: var(--bg-card);
+}
+.nav-finish-row button[aria-pressed="true"],
+.model-view .auto-orbit[aria-pressed="true"] {
+  color: var(--cyan);
+  background: var(--cyan-soft);
+}
+.model-view .auto-orbit {
+  flex-direction: row;
+  flex: none;
+  min-height: 40px;
+  font-size: 13px;
+}
+.nav-finish-row i {
+  display: block;
+  width: min(64px, 90%);
+  height: 34px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px #79849835;
+}
+.sample-paper {
+  background: linear-gradient(140deg, #fff, #d6dee7);
+}
+.sample-studio {
+  background: linear-gradient(140deg, #85909f, #424958);
+}
+.sample-midnight {
+  background: linear-gradient(140deg, #2f3648, #0b1018);
+}
+.sample-blueprint {
+  background:
+    repeating-linear-gradient(0deg, #a0e4fa22 0 1px, transparent 1px 8px),
+    repeating-linear-gradient(90deg, #a0e4fa22 0 1px, transparent 1px 8px), #0f4291;
+}
+.nav-scene-stats {
+  display: flex;
+  justify-content: space-between;
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+  margin: 14px 4px 3px;
+}
+.model-view .nav-guidance {
+  color: var(--text-muted);
+  padding: 8px;
+  font-size: 13px;
+  margin: 3px;
+}
+.nav-nudge {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, 0);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  bottom: calc(99px + env(safe-area-inset-bottom, 0px));
+  z-index: 13;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--view-hint);
+  font: 500 13px/1.3 var(--font-sans);
+  pointer-events: none;
+  text-align: center;
+}
+.nav-nudge:not(.durable) {
+  animation: viewport-nudge 6s both;
+}
+.nav-nudge i {
+  display: block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.62;
+}
+.nav-nudge.durable {
+  pointer-events: auto;
+  padding: 4px 5px 4px 12px;
+  background: var(--view-glass);
+  border: 1px solid var(--view-border);
+  color: var(--text-main);
+  box-shadow: var(--view-shadow);
+  border-radius: 16px;
+}
+.nav-nudge button {
+  border: 0;
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  font: inherit;
+  padding: 7px 11px;
+  border-radius: 11px;
+}
+@keyframes viewport-nudge {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  8%,
+  83% {
+    opacity: 1;
+  }
+}
+.model-view .action-capsule,
+.studio-shell .model-view .part-inspect-bar,
+.model-view .floating-sheet {
+  border: 1px solid var(--view-border);
+  background: var(--view-glass);
+  box-shadow: var(--view-shadow);
+  border-radius: 18px;
+}
+.studio-shell .model-view .action-capsule {
+  max-width: 100%;
+  padding: 6px;
+  gap: 4px;
+  border-radius: 18px;
+}
+.studio-shell .model-view .capsule-nav-group {
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+  gap: 3px;
+  min-width: 0;
+}
+.studio-shell .model-view .capsule-btn {
+  border-radius: 12px;
+  flex: none;
+  min-height: 44px;
+  font-weight: 540;
+}
+.studio-shell .model-view .capsule-btn.action-primary {
+  color: white;
+  background: var(--primary-bg);
+  font-weight: 620;
+  padding-inline: 18px;
+}
+.studio-shell .model-view .capsule-btn.action-primary:hover {
+  background: var(--primary-hover);
+}
+.studio-shell .model-view .capsule-btn.action-primary svg {
+  fill: currentColor;
+  width: 15px;
+  height: 15px;
+}
+.studio-shell .model-view .floating-sheet {
+  max-height: min(400px, calc(100cqh - 153px));
+  padding: 15px;
+  overscroll-behavior: contain;
+}
+.studio-shell .model-view .floating-sheet .btn {
+  min-height: 38px;
+  padding-inline: 12px;
+  gap: 6px;
+  font-weight: 510;
+  font-size: 13px;
+}
+.studio-shell .model-view .floating-sheet-head .btn {
+  padding-inline: 10px;
+}
+.studio-shell .model-view .part-inspect-bar {
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 460px);
+  padding: 5px 7px 5px 14px;
+  gap: 15px;
+  border-radius: 14px;
+}
+.studio-shell .model-view .part-inspect-name {
+  font-size: 13px;
+}
+.studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+  height: 34px;
+  min-height: 34px;
+  font-size: 12px;
+  border-radius: 10px;
+  gap: 5px;
+}
+.studio-shell .model-view .part-inspect-actions .btn.ctrl-sm svg {
+  width: 15px;
+  height: 15px;
+}
+.studio-shell .model-view .part-inspect-actions .btn.icon-only {
+  width: 34px;
+  min-width: 34px;
+}
+.studio-shell .model-view .part-inspect-actions .btn:not(.primary, .active) {
+  background: transparent;
+  border-color: transparent;
+}
+.studio-shell .model-view .part-inspect-actions .btn:not(.primary, .active):hover {
+  background: var(--bg-card);
+}
+.studio-shell .model-view .stage-axes {
+  color: var(--view-hint);
+}
+@container orbit (max-width:1040px) {
+  .studio-shell .model-view .part-inspect-bar {
+    top: 74px;
+    max-width: calc(100% - 176px);
+  }
+}
+@container orbit (max-width:725px) {
+  .studio-shell .parts-launch {
+    top: 10px;
+    left: 10px;
+    min-height: 46px;
+  }
+  .studio-shell .model-view .part-inspect-bar {
+    top: 65px;
+    left: 10px;
+    max-width: calc(100% - 72px);
+    transform: none;
+    padding: 4px 5px 4px 9px;
+    gap: 8px;
+  }
+  .studio-shell .model-view .part-inspect-name > span:last-child {
+    max-width: 22cqw;
+  }
+  .studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+    min-height: 40px;
+    min-width: 40px;
+  }
+  .studio-shell .model-view .part-inspect-actions .action-label {
+    display: none;
+  }
+  .studio-shell .model-view .floating-bottom-dock {
+    bottom: calc(11px + env(safe-area-inset-bottom, 0px));
+  }
+  .studio-shell .model-view .capsule-nav-group {
+    gap: 0;
+  }
+  .studio-shell .model-view .capsule-btn,
+  .studio-shell .model-view .capsule-btn.action-primary {
+    padding: 7px clamp(6px, 2.2cqw, 16px);
+    font-size: 12px;
+  }
+  .studio-shell .model-view .capsule-btn.action-primary {
+    min-width: 54px;
+  }
+  .studio-shell .model-view .floating-sheet {
+    padding: 12px;
+    max-height: min(350px, calc(100cqh - 146px));
+  }
+  .model-view .nav-nudge {
+    font-size: 12px;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@container orbit (max-width:470px) {
+  .studio-shell .stage-wrap.model-view .stage-axes {
+    display: none;
+  }
+  .studio-shell .model-view .floating-sheet-head {
+    font-size: 12px;
+  }
+  .studio-shell .model-view .floating-sheet-head .btn {
+    padding-inline: 6px;
+  }
+}
+@container orbit (max-height:425px) {
+  .studio-shell .model-view .floating-bottom-dock {
+    bottom: 7px;
+    width: min(640px, calc(100% - 14px));
+  }
+  .studio-shell .model-view .action-capsule {
+    padding: 4px;
+    border-radius: 15px;
+  }
+  .studio-shell .model-view .capsule-btn,
+  .studio-shell .model-view .capsule-btn.action-primary {
+    min-height: 37px;
+    flex-direction: row;
+    gap: 6px;
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .studio-shell .model-view .part-inspect-bar {
+    max-width: calc(100% - 370px);
+    top: 10px;
+    left: 47%;
+    transform: translateX(-50%);
+  }
+  .studio-shell .model-view .part-inspect-actions .action-label {
+    display: none;
+  }
+  .studio-shell .parts-launch {
+    top: 9px;
+    left: 10px;
+  }
+  .studio-shell .model-view .stage-axes,
+  .model-view .nav-nudge:not(.durable) {
+    display: none;
+  }
+  .model-view .nav-nudge.durable {
+    left: 10px;
+    transform: none;
+    top: 65px;
+    bottom: auto;
+    max-width: 145px;
+    font-size: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .studio-shell .model-view .floating-sheet {
+    max-height: calc(100cqh - 80px);
+    padding: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .model-view .nav-nudge:not(.durable) {
+    animation: none;
+  }
+}
+/* Reserve an actual rectangle for the subject. Panels stay out of its
+   projection, with a compact scrolling column for touch landscapes. */
+.studio-shell .model-view .floating-sheet {
+  width: min(100%, 410px);
+  container: panel / inline-size;
+  display: block;
+  max-height: clamp(124px, 37cqh, 340px);
+  overflow: auto;
+  padding: 0;
+  border-radius: 17px;
+}
+.studio-shell .model-view .floating-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg-panel);
+  padding: 10px 10px 10px 14px;
+  line-height: 1.22;
+  gap: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+.studio-shell .model-view .floating-sheet-head > span {
+  min-width: 0;
+  font-size: 14px;
+}
+.studio-shell .model-view .floating-sheet-head .btn {
+  padding: 0 8px;
+  min-height: 36px;
+}
+.studio-shell .model-view .floating-sheet-head .btn.icon-only {
+  padding: 0;
+  width: 36px;
+  min-width: 36px;
+}
+.studio-shell .model-view .floating-sheet-head svg {
+  width: 16px;
+  height: 16px;
+}
+.studio-shell .model-view .floating-sheet-head .sheet-close {
+  background: var(--bg-elev);
+  border-color: transparent;
+}
+.studio-shell .model-view .floating-sheet .dock-row {
+  padding: 12px;
+  gap: 6px;
+  align-items: center;
+}
+.studio-shell .model-view .floating-sheet .dock-row .btn {
+  white-space: normal;
+  line-height: 1.18;
+}
+.studio-shell .model-view .floating-sheet .slider-control {
+  background: var(--bg-elev);
+  border: 0;
+  gap: 8px;
+  flex-basis: 100%;
+  min-width: 0;
+  display: flex;
+  padding: 6px 10px;
+  min-height: 46px;
+  border-radius: 10px;
+  align-items: center;
+}
+.studio-shell .model-view .slider-control input[type="range"] {
+  min-width: 42px;
+  width: 100%;
+  height: 28px;
+}
+.studio-shell .model-view .slider-control .slider-label {
+  max-width: 38%;
+  font-size: 12px;
+  line-height: 1.28;
+  white-space: normal;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+.studio-shell .model-view .slider-val {
+  font-size: 12px;
+  line-height: 1.28;
+}
+.studio-shell .model-view .inspect-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.studio-shell .model-view .inspect-list > .btn {
+  justify-content: start;
+  min-height: 41px;
+}
+.model-view .inspect-list > .btn:disabled {
+  display: none;
+}
+.studio-shell .model-view .section-list {
+  flex-direction: column;
+  align-items: stretch;
+}
+@container panel (max-width:324px) {
+  .studio-shell .model-view .floating-sheet-head > span {
+    font-size: 13px;
+  }
+  .studio-shell .model-view .floating-sheet-head .btn.icon-only {
+    min-width: 32px;
+    width: 32px;
+  }
+  .studio-shell .model-view .floating-sheet-head .btn {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+  .studio-shell .model-view .floating-sheet-head > span svg {
+    display: none;
+  }
+  .studio-shell .model-view .floating-sheet .dock-row {
+    padding: 8px;
+  }
+  .studio-shell .model-view .inspect-list > .btn {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+}
+@container orbit (min-width:800px) or ((min-width:600px) and (max-height:460px)) {
+  .model-view .floating-bottom-dock:not(.is-explode-active):has(.floating-sheet) {
+    --tool-w: clamp(302px, 29cqw, 350px);
+    position: absolute;
+    inset: 0;
+    width: auto;
+    transform: none;
+    transition: none;
+    display: block;
+  }
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .floating-sheet {
+    position: absolute;
+    right: 18px;
+    top: 76px;
+    width: var(--tool-w);
+    max-height: calc(100% - 94px);
+  }
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .action-capsule {
+    position: absolute;
+    bottom: 21px;
+    left: calc((100% - var(--tool-w) - 18px) / 2);
+    transform: translateX(-50%);
+    max-width: calc(100% - var(--tool-w) - 42px);
+  }
+  .model-view:has(.floating-sheet) .camera-dock .nav-zoom {
+    display: none;
+  }
+}
+@container orbit (min-width:600px) and ((max-width:987px) or (max-height:460px)) {
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .action-capsule {
+    bottom: 9px;
+    left: calc((100% - var(--tool-w) - 9px) / 2);
+    max-width: calc(100% - var(--tool-w) - 22px);
+  }
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .capsule-nav-group {
+    gap: 0;
+  }
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .capsule-btn {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 11px;
+    min-height: 41px;
+    padding: 4px clamp(6px, 1.3cqw, 13px);
+  }
+}
+@container orbit (min-width:600px) and (max-height:460px) {
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) {
+    --tool-w: clamp(252px, 37cqw, 310px);
+  }
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .floating-sheet {
+    top: 9px;
+    max-height: calc(100% - 18px);
+    right: 9px;
+  }
+  .studio-shell .model-view:has(.floating-sheet) .camera-dock {
+    right: calc(clamp(252px, 37cqw, 310px) + 18px);
+  }
+  .model-view:has(.floating-sheet) .camera-dock .choose-view span {
+    display: none;
+  }
+}
+@container orbit (max-width:799px) and (min-height:461px) {
+  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .action-capsule {
+    position: relative;
+    left: auto;
+    transform: none;
+    bottom: auto;
+    max-width: 100%;
+  }
+}
+@container orbit (min-width:988px) {
+  .model-view:has(.floating-sheet) .capsule-btn:not(.action-primary) {
+    padding-inline: 10px;
+  }
+}
+@container orbit (max-width:400px) {
+  .studio-shell .model-view .floating-sheet-head > span {
+    font-size: 13px;
+  }
+  .studio-shell .model-view .floating-sheet-head .btn {
+    font-size: 12px;
+    padding-inline: 7px;
+  }
+}
+@container orbit (max-height:460px) {
+  .studio-shell .model-view .floating-sheet-head {
+    padding: 6px 7px 6px 10px;
+  }
+  .studio-shell .model-view .floating-sheet .slider-control {
+    padding: 4px 8px;
+    min-height: 40px;
+  }
+  .studio-shell .model-view .stage-axes {
+    display: none;
+  }
+  .studio-shell .model-view .part-inspect-bar {
+    gap: 4px;
+  }
+}
+
+.project-workbench .slide-drawer-left.docked-parts {
+  position: relative;
+  inset: auto;
+  flex: 0 0 clamp(280px, 22vw, 336px);
+  order: -1;
+  z-index: 14;
+  box-shadow: none;
+  border-right: 1px solid var(--border-subtle);
+  min-height: 0;
+}
+.project-workbench:has(.docked-parts) .parts-launch {
+  display: none;
+}
+.project-workbench .slide-drawer-left .find-part {
+  margin: 0 12px 6px;
+  padding: 0 11px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--text-muted);
+  background: var(--bg-elev);
+}
+.find-part input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  font: 500 14px var(--font-sans);
+  color: var(--text-main);
+  background: none;
+  border: 0;
+  outline: none;
+}
+.find-part:focus-within {
+  box-shadow: 0 0 0 2px var(--cyan);
+}
+.find-part kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.project-workbench .part-row {
+  padding: 3px 4px;
+  border-radius: 11px;
+  display: flex;
+  gap: 2px;
+}
+.project-workbench .part-select {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 5px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  text-align: left;
+}
+.project-workbench .part-select .part-id {
+  font-size: 13px;
+  font-weight: 540;
+}
+.project-workbench .part-select .part-sub {
+  font-size: 11px;
+}
+.project-workbench .part-actions .tiny-btn {
+  min-width: 32px;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+}
+.project-workbench .part-actions .tiny-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.project-workbench .slide-drawer-left:not(.docked-parts) {
+  top: 0;
+  width: min(380px, 94vw);
+}
+.project-workbench .slide-drawer-left .slide-drawer-header {
+  height: 55px;
+  padding: 0 12px;
+}
+.project-workbench .slide-drawer-left .slide-drawer-header .tiny-btn {
+  width: 36px;
+  min-height: 36px;
+}
+.project-workbench .slide-drawer-left .slide-drawer-header .tiny-btn svg {
+  width: 18px;
+  height: 18px;
+}
+.project-workbench .model-view .part-inspect-actions .play-part {
+  color: var(--cyan);
+}
+@container orbit (max-width:470px) {
+  .studio-shell .model-view .part-inspect-bar {
+    max-width: calc(100% - 20px);
+    top: 69px;
+  }
+  .studio-shell .model-view .part-inspect-bar .part-inspect-name > span:last-child {
+    max-width: 26cqw;
+  }
+  .studio-shell .model-view:has(.part-inspect-bar) .nav-zoom {
+    display: none;
+  }
+}
+.studio-shell .model-launch {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.studio-shell .model-launch .parts-launch {
+  position: static;
+}
+.studio-shell .model-launch .arm-take {
+  display: inline-flex;
+  flex:none;
+  white-space:nowrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-radius: 14px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  color: var(--text-main);
+  border: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent);
+  padding: 0 16px;
+  box-shadow:
+    0 3px 16px #121b2c0c,
+    0 1px 3px #121b2c08;
+}
+.studio-shell .model-launch .arm-take:hover {
+  background: var(--bg-elev);
+  color: var(--cyan);
+}
+.record-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  background: #ec494b;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #ed3f4524;
+}
+@container workspace (max-width:830px) {
+  .studio-shell .model-launch .arm-take {
+    display: none;
+  }
+  .studio-shell .model-launch {
+    top: 10px;
+    left: 10px;
+  }
+}
+.orbit-area:has(.part-inspect-bar:not([style*="display: none"]), .recorder) .arm-take,
+.project-workbench:has(.docked-parts) .arm-take {
+  display: none;
+}
+@media (max-width: 910px) {
+  .studio-shell .model-launch .arm-take {
+    display: none;
+  }
+  .studio-shell .model-launch {
+    top: 10px;
+    left: 10px;
+  }
+}
+
+/* Preserve an exit button without relying on a horizontal scroll. */
+.studio-shell .model-view .part-inspect-bar {
+  overflow: visible;
+  max-width: calc(100% - 506px);
+  padding-inline: 12px 5px;
+  gap: 10px;
+}
+.studio-shell .model-view .part-inspect-name {
+  min-width: 0;
+}
+.studio-shell .model-view .part-inspect-actions {
+  gap: 2px;
+}
+.studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+  padding: 0 9px;
+}
+.studio-shell .model-view .part-inspect-actions .btn.icon-only {
+  padding: 0;
+}
+.studio-shell .model-view .part-inspect-bar.below-affordance {
+  top: 78px;
+}
+.part-options {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  min-width: 170px;
+  max-width: min(260px, 85cqw);
+  max-height: calc(100cqh - 144px);
+  overflow: auto;
+  box-shadow:
+    0 7px 24px #0b173824,
+    0 2px 5px #0b173814;
+  padding: 5px;
+  border-radius: 14px;
+  border: 1px solid var(--view-border);
+  display: grid;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.part-options strong {
+  padding: 8px 11px 10px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.part-options button {
+  display: flex;
+  align-items: center;
+  padding: 9px 11px;
+  min-height: 40px;
+  gap: 9px;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.part-options button:hover,
+.part-options button:focus-visible {
+  background: var(--bg-elev);
+  color: var(--cyan);
+}
+.part-options svg {
+  flex: none;
+}
+@container orbit (max-width:1120px) {
+  .studio-shell .model-view .part-inspect-bar {
+    max-width: calc(100% - 155px);
+    top: 75px;
+  }
+  .studio-shell .model-view .part-inspect-bar.below-affordance {
+    top: 116px;
+  }
+}
+@container orbit (min-width:850px) and (max-width:1120px) {
+  .project-workbench:has(.docked-parts) .model-view .part-inspect-bar:not(.below-affordance) {
+    left: 18px;
+    top: 18px;
+    transform: none;
+    max-width: calc(100% - 276px);
+  }
+}
+@container orbit (max-width:810px) {
+  .studio-shell .model-view .part-inspect-bar {
+    max-width: calc(100% - 92px);
+    left: 10px;
+    transform: none;
+    top: 67px;
+    padding: 4px;
+    gap: 5px;
+  }
+  .studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 7px;
+  }
+  .studio-shell .model-view .part-inspect-actions .btn.ctrl-sm svg {
+    width: 18px;
+    height: 18px;
+  }
+  .studio-shell .model-view .part-inspect-actions .action-label {
+    display: none;
+  }
+  .studio-shell .model-view .part-inspect-name {
+    padding-left: 6px;
+  }
+}
+@container orbit (min-width:532px) and (max-width:810px) {
+  .studio-shell .model-view .part-inspect-actions .direct-joint .action-label {
+    display: inline;
+  }
+}
+@container orbit (max-width:490px) {
+  .studio-shell .model-view .part-inspect-bar {
+    max-width: calc(100% - 20px);
+    top: 66px;
+  }
+  .studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+    padding: 0 5px;
+  }
+  .studio-shell .model-view .part-inspect-name .part-swatch {
+    display: none;
+  }
+  .studio-shell .model-view:has(.part-inspect-bar) .nav-zoom {
+    display: none;
+  }
+}
+
+/* Keep the five primary tools visible together, even when translating long labels. */
+@container orbit (max-width:670px) {
+  .studio-shell .model-view .action-capsule .capsule-nav-group {
+    flex: 1 1 auto;
+    justify-content: center;
+    min-width: 0;
+    gap: 0;
+  }
+  .studio-shell .model-view .action-capsule .capsule-btn {
+    font-size: clamp(10.5px, 3cqw, 12px);
+    flex: 1 1 auto;
+    min-width: 40px;
+    flex-direction: column;
+    gap: 4px;
+    padding: 4px clamp(3px, 1cqw, 10px);
+    min-height: 46px;
+    max-width: 118px;
+    letter-spacing: -0.012em;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .studio-shell .model-view .action-capsule .capsule-btn span {
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .studio-shell .model-view .capsule-btn:has(.capsule-badge-pct) > span:not(.capsule-badge-pct) {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+@container orbit (max-width:410px) {
+  .studio-shell .model-view .action-capsule .capsule-btn {
+    padding-inline: 3px;
+  }
+  .studio-shell .model-view .action-capsule {
+    padding: 4px;
+  }
+}
+@container orbit (max-width:350px) {
+  .studio-shell .model-view .action-capsule .capsule-btn {
+    padding-inline: 2px;
+    letter-spacing: -0.025em;
+  }
+}
+@container orbit (max-width:355px) {
+  .studio-shell .model-view .part-inspect-bar:has(.direct-joint) .part-inspect-name {
+    display: none;
+  }
+  .studio-shell .model-view .part-inspect-bar {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@container orbit (min-width:670px) and (max-width:1120px) and (max-height:460px) {
+  .studio-shell .model-view .part-inspect-bar:not(.below-affordance) {
+    left: 156px;
+    top: 10px;
+    max-width: calc(100% - 410px);
+    transform: none;
+  }
+  .studio-shell .model-view .part-inspect-bar .part-inspect-actions .action-label {
+    display: none;
+  }
+  .studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+    min-width: 37px;
+    padding: 0;
+  }
+}
+
+@container workspace (min-width:1300px) {
+  .studio-shell
+    .project-workbench:not(:has(.docked-parts))
+    .orbit-area:has(.part-inspect-bar)
+    .model-launch
+    .arm-take {
+    display: inline-flex;
+    max-width: 170px;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+}
+@container orbit (min-width:1300px) {
+  .studio-shell .model-view .part-inspect-bar {
+    max-width: calc(100% - 656px);
+  }
+}
+@container orbit (min-width:670px) and (max-width:1120px) and (max-height:460px) {
+  .studio-shell .model-view:has(.part-inspect-bar) .camera-dock .choose-view span {
+    display: none;
+  }
+  .studio-shell .model-view .part-inspect-bar:not(.below-affordance) {
+    left: 143px;
+    max-width: calc(100% - 395px);
+  }
+  .studio-shell .model-view .part-inspect-bar .part-inspect-name :last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .studio-shell .model-view .part-inspect-actions .btn.ctrl-sm {
+    flex-shrink: 0;
+  }
+}
+@container orbit (min-width:670px) and (max-width:725px) and (max-height:460px) {
+  .studio-shell .model-view .part-inspect-bar .part-inspect-name {
+    display: none;
+  }
+}
+.studio-shell .model-view .part-options .record-dot {
+  margin-inline: 3px;
+}
+/* Keep on-canvas controls legible over dark sets in either app theme. */
+.studio-shell .orbit-area:has(.model-view:not(.backdrop-paper)) .model-launch,
+.studio-shell
+  .model-view:not(.backdrop-paper)
+  :is(.action-capsule, .camera-dock, .part-inspect-bar, .floating-sheet) {
+  --bg-panel: #171c25;
+  --bg-elev: #232c3a;
+  --bg-card: #303848;
+  --text-main: #f4f8ff;
+  --text-muted: #b6c0d4;
+  --text-dim: #92a2be;
+  --border-subtle: #ffffff1c;
+  --border-strong: #ffffff35;
+  --cyan: #9accff;
+  --cyan-soft: #233958;
+  --amber: #ffc476;
+  --green: #62d39d;
+  --red: #ff9686;
+  --bg-glass: #171c25ed;
+  --view-glass: color-mix(in srgb, #171c25 90%, transparent);
+  --view-border: #ffffff21;
+  --view-shadow: 0 2px 13px #04071144;
+  --gl: var(--view-glass);
+  --edge: var(--view-border);
+  color: var(--text-main);
+  color-scheme: dark;
+}
+.studio-shell .orbit-area:has(.model-view:not(.backdrop-paper)) .model-launch :is(.parts-launch, .arm-take) {
+  color: var(--text-main);
+  background: #171c25e6;
+  border-color: #ffffff21;
+  backdrop-filter: blur(10px);
+}
+.studio-shell .orbit-area:has(.model-view:not(.backdrop-paper)) .model-launch :is(.parts-launch, .arm-take):hover {
+  background: #293445;
+}
+.studio-shell .model-view:not(.backdrop-paper) .action-capsule .capsule-btn:not(.active, .action-primary) {
+  color: #dce3f2;
+}
+.studio-shell .model-view:not(.backdrop-paper) .action-capsule .capsule-btn:not(.active, .action-primary):hover {
+  background: #ffffff16;
+}

@@ -1,9 +1,10 @@
 /**
- * Zero-dependency Automated WebGL2 & UI Verification Gate (`bluedraft-companion verify`).
- * Boots or attaches to BlueDraft Companion Studio, drives headless Chrome (Metal WebGL2 on macOS),
+ * Zero-dependency Automated WebGPU & UI Verification Gate (`bluedraft-companion verify`).
+ * Boots or attaches to BlueDraft Companion Studio, drives headless Chrome (Metal WebGPU on macOS),
  * audits every project for HTTP/console/Vue errors, Inspector NaN leaks, Explode/Cut/Compare modes,
  * live [sim] ticks, and live [sim.displays] canvas output.
  */
+import { waitForStudioModel, nextPaint } from "./verified-model.mjs";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -43,24 +44,14 @@ export async function launchChromeCdp() {
   if (!chromeBin) {
     throw new Error("Chrome/Chromium binary not found; set CHROME_EXE to run `bluedraft-companion verify`.");
   }
-  const cdpPort = 9420 + Math.floor(Math.random() * 140);
   const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), "bd-verify-"));
-  const glFlags =
-    process.platform === "darwin"
-      ? ["--use-gl=angle", "--use-angle=metal"]
-      : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"];
-
   const chrome = spawn(
     chromeBin,
     [
       "--headless=new",
-      `--remote-debugging-port=${cdpPort}`,
+      "--remote-debugging-port=0",
       `--user-data-dir=${profileDir}`,
       "--window-size=1280,800",
-      ...glFlags,
-      "--enable-webgl",
-      "--ignore-gpu-blocklist",
-      "--no-sandbox",
       "--no-first-run",
       "--no-default-browser-check",
       "about:blank",
@@ -71,6 +62,9 @@ export async function launchChromeCdp() {
   let wsUrl = null;
   for (let i = 0; i < 50; i++) {
     try {
+      // Chromium writes the selected ephemeral port into this launch's own profile.
+      const cdpPort = Number(fs.readFileSync(path.join(profileDir,"DevToolsActivePort"),"utf8").split("\n")[0]);
+      if (!Number.isInteger(cdpPort) || cdpPort < 1 || cdpPort > 65535) throw Error("Waiting for Chrome");
       const res = await fetch(`http://127.0.0.1:${cdpPort}/json/list`);
       if (res.ok) {
         const list = await res.json();
@@ -112,6 +106,10 @@ export async function launchChromeCdp() {
       for (const fn of listeners) fn(msg);
     }
   });
+  ws.addEventListener("close", () => {
+    for (const {reject} of pending.values()) reject(new Error("Verification browser disconnected"));
+    pending.clear();
+  });
 
   const send = (method, params = {}) =>
     new Promise((resolve, reject) => {
@@ -149,19 +147,42 @@ export async function launchChromeCdp() {
 
 export async function runStudioVerify({
   projectFilter = null,
+  projectDir = null,
+  expectedGlb = null,
+  sourceModels = false,
   port = 4177,
   roots = [],
   screenshotsDir = null,
   strict = false,
 } = {}) {
   let baseUrl = `http://127.0.0.1:${port}`;
-  let catalog = await probeServer(baseUrl);
+  const verifyStart = performance.now();
+  let catalog = projectDir ? null : await probeServer(baseUrl);
   let ownedServer = null;
 
   if (!catalog) {
-    const created = createStudioServer({ roots });
-    ownedServer = created.server;
-    await new Promise((resolve) => ownedServer.listen(0, "127.0.0.1", resolve));
+    // Source verification must never reindex the user's live Brain, especially
+    // when several projects build concurrently.
+    const brainDir = projectDir ? fs.mkdtempSync(path.join(os.tmpdir(), "bd-check-brain-")) : null;
+    const cleanup = () => {
+      if (brainDir) fs.rmSync(brainDir, {recursive:true, force:true});
+    };
+    try {
+      ownedServer = createStudioServer(projectDir ? { roots, watch: false, sourceModels,
+        brainDir, allowAutoUpdate:false, includeRegisteredWorkspaces: false } : { roots }).server;
+      ownedServer.once("close",cleanup);
+      await new Promise((resolve,reject) => {
+        ownedServer.once("error",reject);
+        ownedServer.listen(0,"127.0.0.1",() => {
+          ownedServer.off("error",reject);
+          resolve();
+        });
+      });
+    } catch (error) {
+      if (ownedServer) ownedServer.close();
+      else cleanup();
+      throw error;
+    }
     const addr = ownedServer.address();
     baseUrl = `http://127.0.0.1:${addr.port}`;
     catalog = await probeServer(baseUrl);
@@ -171,7 +192,8 @@ export async function runStudioVerify({
   const key = projectFilter?.toLowerCase();
   const latest = allProjects.find(p => !p.archived && p.series?.projectId === key);
   const exact = [...allProjects, ...(catalog.iterations || [])].find(p => p.id.toLowerCase() === key);
-  const targets = !key ? allProjects.filter(p => !p.archived) :
+  const targets = projectDir ? [...allProjects, ...(catalog.iterations || [])].filter(p =>
+    p.dir && fs.realpathSync(p.dir) === fs.realpathSync(projectDir)).slice(0, 1) : !key ? allProjects.filter(p => !p.archived) :
     latest || exact ? [latest || exact] : allProjects.filter(p => p.name.toLowerCase() === key);
 
   if (targets.length === 0) {
@@ -187,7 +209,7 @@ export async function runStudioVerify({
     fs.mkdirSync(path.resolve(screenshotsDir), { recursive: true });
   }
 
-  const cdp = await launchChromeCdp();
+  const cdp = await launchChromeCdp().catch(error => { ownedServer?.close(); throw error; });
   const startedAt = Date.now();
   const results = [];
 
@@ -220,6 +242,9 @@ export async function runStudioVerify({
     });
 
     for (const proj of targets) {
+      const metrics = { boot: Math.round(performance.now() - verifyStart) };
+      let prev = performance.now();
+      const mark = key => { const now = performance.now(); metrics[key] = Math.round(now - prev); prev = now; };
       curErrors = [];
       curHttpFails = [];
       const blockers = [];
@@ -235,38 +260,28 @@ export async function runStudioVerify({
       // 1. Navigate via ?project=<id> deep-link
       await cdp.send("Page.navigate", { url: `${baseUrl}/?project=${encodeURIComponent(proj.id)}` });
 
-      // Wait until title updates & canvas is sized
-      let title = "", loadedId = "";
-      for (let w = 0; w < 35; w++) {
-        await sleep(160);
-        const state = await cdp.evalJs(`({
-          title: document.querySelector(".quick-switch span")?.textContent?.trim() || "",
-          id: document.querySelector(".project-workbench")?.dataset.projectId,
-          hasBridge: Boolean(window.__BLUEDRAFT_STUDIO__),
-          canvasW: document.querySelector(".stage-workspace canvas")?.width || 0,
-          canvasH: document.querySelector(".stage-workspace canvas")?.height || 0
-        })`);
-        title = state?.title || "";
-        loadedId = state?.id || "";
-        if (loadedId === proj.id && state?.hasBridge && title && title !== "BlueDraft Studio" && state.canvasW > 100) {
-          break;
-        }
+      const expected = expectedGlb
+        ? "/api/file/" + encodeURIComponent(proj.id) + "/" + encodeURIComponent(expectedGlb)
+        : manifest?.primaryGlbUrl;
+      let mounted;
+      try {
+        mounted = await waitForStudioModel(cdp, proj.id, expected);
+      } catch (error) {
+        results.push({ id: proj.id, title: proj.name, passed: false, blockers: [error.message], warnings });
+        continue;
       }
-      await sleep(900);
+      mark("mount");
+      const title = mounted.title;
 
-      if (loadedId !== proj.id || !title || title === "BlueDraft Studio") {
-        blockers.push(`Project deep-link ?project=${proj.id} failed (got "${title}", id "${loadedId}")`);
-      }
-
-      // 2. Check WebGL2 canvas health + capture default hero shot
+      // 2. Check WebGPU canvas health + capture default hero shot
       const canvasMetrics = await cdp.evalJs(`(() => {
         const c = document.querySelector(".stage-workspace canvas");
         if (!c) return { ok: false, reason: "missing canvas" };
         const rect = c.getBoundingClientRect();
-        return { ok: rect.width >= 200 && rect.height >= 200, w: Math.round(rect.width), h: Math.round(rect.height) };
+        return { backend: c.dataset.backend, ok: c.dataset.backend === 'WebGPU' && rect.width >= 200 && rect.height >= 200, w: Math.round(rect.width), h: Math.round(rect.height) };
       })()`);
       if (!canvasMetrics?.ok) {
-        blockers.push(`WebGL2 canvas invalid (${JSON.stringify(canvasMetrics)})`);
+        blockers.push(`WebGPU canvas invalid (${JSON.stringify(canvasMetrics)})`);
       }
 
       if (screenshotsDir) {
@@ -276,13 +291,19 @@ export async function runStudioVerify({
         fs.writeFileSync(path.join(screenshotsDir, `${proj.id}_01_hero.png`), buf);
       }
 
+      mark("hero");
       // 3. Audit all 6 Inspector tabs for crashes & NaN/undefined leaks
       const tabResults = {};
       for (const tab of ["blueprint", "diffs", "verify", "reviews", "brain", "doctor"]) {
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.toggleInspector(true); window.__BLUEDRAFT_STUDIO__.setTab(${JSON.stringify(tab)});`);
-        await sleep(220);
-        const tabCheck = await cdp.evalJs(`(() => {
-          const el = document.querySelector('.pane-right[data-tab="${tab}"] .panel-scroll');
+        const tabCheck = await cdp.evalJs(`(async () => {
+          const deadline = performance.now() + 1800;
+          let el;
+          do {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            el = document.querySelector('.pane-right[data-tab="${tab}"] .panel-scroll');
+            if (el?.clientHeight && el.innerText?.trim()) break;
+          } while (performance.now() < deadline);
           const txt = (el?.innerText || "").trim();
           const hasNaN = /\\bNaN\\b/.test(txt);
           const hasUndef = /\\bundefined\\b/.test(txt);
@@ -295,9 +316,10 @@ export async function runStudioVerify({
       }
       await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.showModel(); window.__BLUEDRAFT_STUDIO__.setTab("details")`);
 
+      mark("tabs");
       // 4. Test Explode (100% -> 0%), Cutaway (z -> off), and Compare
       await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.openSheet("explode"); window.__BLUEDRAFT_STUDIO__.setExplode(1.0);`);
-      await sleep(320);
+      await nextPaint(cdp);
       const exploded = await cdp.evalJs(`(() => {
         const stage = document.querySelector(".stage-workspace canvas");
         const slider = document.querySelector(".explode-inline-controls input[type=range]");
@@ -314,15 +336,16 @@ export async function runStudioVerify({
       await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.setExplode(0.0); window.__BLUEDRAFT_STUDIO__.openSheet(null);`);
 
       await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.setSection("z", 0.5, "shells");`);
-      await sleep(220);
+      await nextPaint(cdp);
       await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.setSection("off", 0.5, "shells");`);
 
       if (hasRefs) {
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.setCompare(true);`);
-        await sleep(260);
+        await nextPaint(cdp);
         await cdp.evalJs(`window.__BLUEDRAFT_STUDIO__.setCompare(false);`);
       }
 
+      mark("controls");
       // 5. Verify live [sim] state, tick, indicators, and displays
       let simSummary = null;
       if (hasSim) {
@@ -414,6 +437,8 @@ export async function runStudioVerify({
         passed: blockers.length === 0,
         consoleErrors: curErrors.length,
         httpErrors: curHttpFails.length,
+        timingsMs: metrics,
+        mounted: mounted.model,
         tabsChecked: Object.keys(tabResults).length,
         nullChamfers,
         sim: simSummary,

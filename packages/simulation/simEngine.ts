@@ -306,7 +306,9 @@ export class MechatronicsSim {
   public clockSec = 0;
   private initialized = false;
 
-  constructor(spec: SimSpec) {
+  private readonly wallTime?: (elapsed: number) => Date;
+  constructor(spec: SimSpec, wallTime?: (elapsed: number) => Date) {
+    this.wallTime = wallTime;
     this.spec = spec;
     for (const v of spec.vars || []) {
       this.varDefs.set(v.id, v);
@@ -333,7 +335,7 @@ export class MechatronicsSim {
 
   /** Build combined evaluation scope of state vars + current joint values + clock + wall time. */
   buildEnv(jointValues: Record<string, number>, jointVels?: Record<string, number>): Record<string, SimValue> {
-    const now = new Date();
+    const now = this.wallTime?.(this.clockSec) ?? new Date();
     const wallS = now.getSeconds() + now.getMilliseconds() / 1000;
     const wallM = now.getMinutes() + wallS / 60;
     const wallH = (now.getHours() % 12) + wallM / 60;

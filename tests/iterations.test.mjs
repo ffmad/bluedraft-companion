@@ -201,3 +201,27 @@ test("a renamed blueprint continues the folder's legacy Brain page through the C
   assert.equal(brain.getPage(page).compiledTruth, "Keep the opening.");
   assert.match(brain.getPage(page).timeline, /V2.*Focus/);
 });
+
+test("a managed import reopens its evidence without adopting the sender's local discovery scope", async t => {
+  const { sample, start } = await sandbox(t);
+  const root = join(sample, "espresso_machine.bp.toml");
+  const objective = "exact_replica";
+  await writeFile(root, (await readFile(root, "utf8")).replace("[meta]", '[meta]\nevidence = "evidence.json"'));
+  await writeFile(join(sample, "reference-intent.json"), JSON.stringify({
+    schema:"bluedraft.brief.v1", objective, spaceProject:"not-on-this-device", discover:true,
+    references:[{file:"ref_hero.jpg", subject:"Machine", view:"unknown"}],
+  }));
+  await writeFile(join(sample, "evidence.json"), JSON.stringify({
+    schema:"bluedraft.evidence.v1", objective, sources:[], claims:[],
+  }));
+  const { request } = await start();
+  const source = await request("portable/" + espresso);
+  const { saved } = await request("portable", {package:source, newProject:true, save:true}, 201);
+  const review = await request("brain/brief", {assetId:saved.id});
+  assert.equal(review.objective, objective);
+  assert.equal(review.discover, false);
+  assert.equal(review.references[0].view, "unknown");
+  assert.equal(review.evidenceError, "");
+  assert.equal(review.evidence.sha256, source.files.find(f => f.path === "evidence.json").sha256);
+  assert.equal((await request("portable/" + saved.id)).revision, source.revision);
+});

@@ -1,9 +1,14 @@
 <template>
   <div class="studio-canvas-area">
-    <div ref="stageWrap" class="stage-wrap" :class="`backdrop-${backdrop}`">
+    <div ref="stageWrap" class="stage-wrap" :class="[`backdrop-${backdrop}`,{'model-view':!creationOpen && !showStageBoard,'use-pan':panMode,'has-tools':!!activeSheet,'touching':showHotspots}]">
       <canvas
         ref="canvasEl"
         class="stage-canvas"
+        :data-labels="labelsVisible && labels.length ? (gpuLabels ? 'ultra-text' : 'html') : undefined"
+        tabindex="0"
+        :aria-label="tr('3D view')"
+        @wheel.passive="cancelNavigation"
+        @lostpointercapture="onLostPointer"
         :class="canvasCursorClass"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
@@ -12,11 +17,36 @@
         @pointerleave="onPointerLeave"
       />
 
-      <StageAxes ref="stageAxes" :units="units" @fit="frameVisibleParts"
+      <ShaderLab ref="lookSheet" class="stage-look" v-if="labOpen && !suspended && !creationOpen && lookPlan.length && !showStageBoard"
+        floating :settings="look" :plan="lookPlan" :status="lookStatus" :can-save="canSaveLook"
+        :project="projectId" :asset="lookAsset" @change="emit('preview-look',$event)" @commit="emit('save-look')" @close="labOpen=false"/>
+      <div v-if="labelsVisible && labels.length" class="part-annotations">
+        <svg width="100%" height="100%" aria-hidden="true">
+          <g v-for="p in labels" :key="p.id" :class="{ chosen: selectedPartId === p.id }">
+            <line :x1="p.x + (p.ax - p.x) / edgeScale(p)" :y1="p.y + (p.ay - p.y) / edgeScale(p)" :x2="p.ax" :y2="p.ay" />
+            <circle :cx="p.ax" :cy="p.ay" r="3.5" />
+          </g>
+        </svg>
+        <button
+          v-for="p in labels" :key="p.id" class="part-tag" type="button"
+          :style="{ left: p.x+'px', top: p.y+'px', width: labelWidth+'px', height: labelHeight+'px' }"
+          :aria-label="p.description" :aria-pressed="selectedPartId === p.id" :title="p.description"
+          @click="emit('select-part', selectedPartId === p.id ? null : p.id)"
+        >
+          <template v-if="!gpuLabels"><strong>{{ p.name }}</strong><span>{{ p.size }}</span></template>
+        </button>
+      </div>
+
+      <canvas v-if="partLabels" v-show="labelsVisible && gpuLabels && labels.length" class="part-label-canvas" ref="labelCanvas" aria-hidden="true" />
+
+      <div v-if="gpuError" class="gpu-required" role="alert">{{ gpuError }}</div>
+      <TakeRecorder ref="recorder" :read="readTake" :turns="spinChannels" :spans="channelRanges" :disabled="!canRecord" :revision="glbUrl||projectId"
+        @active="capturing=$event" @capture="startTake" />
+      <StageAxes ref="stageAxes" :units="units" @fit="frameVisibleParts" @face="flyToFace" @turn="orbitFromCube"
          :class="{ 'creation-axes': creationOpen }"
          v-show="meshCount && !showStageBoard && !compareConcept && !focusedDisplayId && !activeSheet && !replaying" />
 
-      <!-- Inline Draggable Creation Split Curtain (60fps WebGL Clay<->PBR + Edge Diff / Concept / Render) -->
+      <!-- Inline Draggable Creation Split Curtain (60fps WebGPU Clay<->PBR + Edge Diff / Concept / Render) -->
       <div
         v-if="creationOpen && creationCompareActive"
         ref="splitCurtainEl"
@@ -125,8 +155,8 @@
 
       <!-- Stage 5 & Stage 3 opaque takeovers retired in Creation v2 (replaced by live 3D + inline Split Curtain) -->
 
-      <!-- Always present on Model view, including finished and historic projects. -->
-      <div v-if="pipeline && !creationOpen" class="creation-rail" :class="{busy:pipeline.active}">
+      <!-- Keep recorded history reachable through Creation. Only live work needs a persistent rail. -->
+      <div v-if="pipeline && !creationOpen" v-show="pipeline.active || timelineOpen || inspectingStageId || replaying || showStageBoard" class="creation-rail" :class="{busy:pipeline.active}">
         <button ref="timelineTrigger" class="rail-info" :title="tr('Build history')" :aria-expanded="timelineOpen" @click="cameraMenuOpen=false;timelineOpen=!timelineOpen">
           <span><StudioIcon :name="pipeline.active?'activity':'clock'" :size="15"/>
            <b>{{ inspectingStageId||pipeline.active ? tr(activeStageObj?.label||'Stage') : tr('Creation') }}</b>
@@ -203,7 +233,57 @@
       </div>
 
       <!-- Compact Top-Right Corner Camera, Touch Hotspots & Backdrop Controls -->
-      <div v-if="!showStageBoard" class="corner-camera-wrap" :class="{ 'creation-camera-wrap': creationOpen }">
+      <CameraDock v-show="!labOpen" ref="cameraDock" :options="!suspended && !capturing && stageVisible!==false ? modelOptions:undefined" :shelf="viewShelf" v-if="!creationOpen && !showStageBoard && !focusedDisplayId" v-model:open="viewOpen"
+        :current="viewCurrent" :pan="panMode" :dark="backdrop !== 'paper'" expand selectable
+        :resettable="viewDirty" @action="navigate" @face="flyToFace" @menu="onViewMenu">
+        <template #help>
+          <p class="nav-guidance">{{ tr("Choose Interact to move working parts.") }}</p>
+          <p v-if="viewShelf" class="nav-guidance">{{tr("Press V over the model to save a view.")}}</p>
+        </template>
+        <template #views>
+          <button v-if="canRecord && !capturing" type="button" class="auto-orbit from-product" @click="makeProduct"><StudioIcon name="film" :size="17"/>{{ tr("Product film") }} · 10s</button>
+          <button v-if="canRecord && !capturing" type="button" class="auto-orbit from-current" @click="startHere()">
+            <StudioIcon name="scene" :size="17"/> {{tr("Animate this view")}}
+          </button>
+          <button v-if="canRecord && !capturing" type="button" class="auto-orbit record-menu" @click="armGesture">
+            <i class="record-dot"></i> {{tr("Record a move")}}
+          </button>
+          <button class="auto-orbit" :aria-pressed="turning" @click="toggleTurn">
+            <StudioIcon :name="turning?'pause':'orbit'" :size="17" /> {{tr(turning?'Pause rotation':'Auto rotate')}}
+          </button>
+        </template>
+        <section class="nav-look">
+          <h4>{{tr('Studio Backdrop')}}</h4>
+          <div class="nav-finish-row">
+            <button v-for="b in backgrounds" :key="b.id" :aria-pressed="backdrop===b.id" @click="setBackdrop(b.id)">
+              <i :class="'sample-'+b.id"></i>{{tr(b.name)}}
+            </button>
+          </div>
+          <h4>{{tr('Studio Lighting')}}</h4>
+          <div class="nav-finish-row">
+            <button v-for="l in lightOptions" :key="l.id" :aria-pressed="lightingMode===l.id" @click="setLightingMode(l.id)">
+              <StudioIcon :name="l.icon"/>{{tr(l.name)}}
+            </button>
+          </div>
+          <template v-if="canRelight && lightingMode==='studio' && backdrop!=='blueprint'">
+            <h4>{{tr("Drag to relight")}}</h4>
+            <LightPad :value="modelLamp" compact @adjust="adjustModelLight"/>
+          </template>
+          <button type="button" class="auto-orbit" @click="useProjectStudio"><StudioIcon name="reset" :size="16"/> {{tr('Use project lighting')}}</button>
+          <div class="nav-scene-stats"><span>{{isBlockoutMode ? tr("3D Blockout") : meshCount + ' ' + tr("meshes") }}</span><span>{{triCount.toLocaleString()}} {{tr('tris')}}</span></div>
+        </section>
+      </CameraDock>
+      <div v-if="!creationOpen && !showStageBoard && !replaying && !focusedDisplayId && !labOpen && !activeSheet && !measuring && !pinMode && !viewOpen && !selectedPartId && !hiddenParts.size && !labelsVisible" class="nav-nudge" :class="{durable:panMode || showHotspots || turning}" :key="projectId">
+        <template v-if="panMode || showHotspots || turning">
+          <StudioIcon :name="panMode?'hand':turning?'orbit':'joint'" :size="16"/>
+          {{ tr(panMode ? 'Drag to pan' : turning ? 'Auto rotate' : 'Tap or drag the marked parts') }}
+          <button @click="returnToOrbit">{{tr(turning?'Stop':'Done')}}</button>
+        </template>
+        <template v-else-if="meshCount && !loading && !viewUsed">
+          <StudioIcon name="orbit" :size="17"/><span>{{tr('Drag to turn')}}</span><i/>{{tr('Scroll or pinch to zoom')}}
+        </template>
+      </div>
+      <div v-if="!showStageBoard && (creationOpen || focusedDisplayId)" class="corner-camera-wrap" :class="{ 'creation-camera-wrap': creationOpen }">
         <button
           class="glass-fab"
           ref="cameraTrigger"
@@ -321,7 +401,7 @@
       <div v-if="replaying" class="replay-caption">
         <StudioIcon name="film" :size="14" style="color: var(--violet);" />
         <span>{{ replayCaption }}</span>
-        <button class="tiny-btn" @click="stopReplay">
+        <button class="tiny-btn" @click="stopReplay(true)">
           <StudioIcon name="x" :size="13" />
         </button>
       </div>
@@ -346,67 +426,24 @@
         <span class="interact-affordance-val">{{ activeAffordance.valueText }}</span>
       </div>
 
+      <PartRail v-if="selectedPartInfo && control && controlMax>controlMin && !isMomentaryJoint(control) && !hiddenParts.has(selectedPartInfo.id) && !creationOpen && !measuring && !pinMode && !activeSheet && !showHotspots && !showModel && !replaying && !timelineOpen && !showStageBoard && !focusedDisplayId && !viewOpen && !playingDemo && !loading && !panMode && !explodePct"
+        ref="partRail" :key="control.id" :name="selectedPartInfo.title" :value="current"
+        :text="formatJointVal(control,current)" :min="controlMin" :max="controlMax" :step="control.step_deg"
+        :cyclic="freeSpin(control)" :angular="isAngularJoint(control)" :rest="defaultJointRestValue(control)"
+        @set="setControl" @begin="beginGrip" @end="requestRender(3)" />
+
       <!-- On-Canvas Part & Sub-Assembly Isolation Bar (Always visible when a part is selected or isolated!) -->
       <div
-        v-if="!creationOpen && ((selectedPartInfo && !showModel) || hiddenParts.size > 0) && !replaying && !timelineOpen && !showStageBoard && !focusedDisplayId"
+        v-if="!capturing && !creationOpen && !measuring && !pinMode && !activeSheet && !showHotspots && ((selectedPartInfo && !showModel) || hiddenParts.size > 0) && !replaying && !timelineOpen && !showStageBoard && !focusedDisplayId"
         class="part-inspect-bar"
         :class="{ isolated: Boolean(isolatedLabel), 'below-affordance': Boolean(activeAffordance) }"
         @click.stop
       >
-        <template v-if="selectedPartInfo">
-          <span class="part-inspect-name">
-            <span class="part-swatch" :style="{ background: selectedPartInfo.color || '#38bdf8' }" />
-            <span>{{ selectedPartInfo.title }}</span>
-          </span>
-          <div class="part-inspect-actions">
-            <button
-              class="btn ctrl-sm"
-              :title="tr('Focus')" :aria-label="tr('Focus')"
-              @click="focusPart(selectedPartInfo.id)"
-            >
-              <StudioIcon name="focus" :size="12" /> <span class="action-label">{{ tr('Focus') }}</span>
-            </button>
-            <button
-              class="btn ctrl-sm"
-              :class="{ primary: !isPartSoleVisible }"
-              :title="tr('Isolate')" :aria-label="tr('Isolate')"
-              @click="$emit('isolate-part', selectedPartInfo.id)"
-            >
-              <StudioIcon name="eye" :size="12" /> <span class="action-label">{{ tr('Isolate') }}</span>
-            </button>
-            <button
-              v-if="selectedPartModule && selectedPartModule.id !== selectedPartInfo.id"
-              class="btn ctrl-sm"
-              :class="{ active: isolatedLabel === selectedPartModule.label }"
-              :title="`Isolate full ${selectedPartModule.label} sub-assembly (${selectedPartModule.memberIds.length} parts)`"
-              @click="$emit('isolate-part', selectedPartModule.id)"
-            >
-              <StudioIcon name="layers" :size="12" /> {{ selectedPartModule.label }} ({{ selectedPartModule.memberIds.length }})
-            </button>
-            <button
-              class="btn ctrl-sm"
-              :title="tr('Hide')" :aria-label="tr('Hide')"
-              @click="$emit('hide-part', selectedPartInfo.id)"
-            >
-              <StudioIcon name="eye-off" :size="12" /> <span class="action-label">{{ tr('Hide') }}</span>
-            </button>
-            <button
-              v-if="hiddenParts.size > 0"
-              class="btn ctrl-sm active"
-              :title="tr('Show All')"
-              @click="$emit('show-all-parts')"
-            >
-              {{ tr('Show All') }}
-            </button>
-            <button
-              class="btn icon-only ctrl-sm"
-              :title="tr('Clear selection')"
-              @click="$emit('select-part', null)"
-            >
-              <StudioIcon name="x" :size="12" />
-            </button>
-          </div>
-        </template>
+        <PartActions v-if="selectedPartInfo" :part="selectedPartInfo" :group="selectedPartModule"
+          :move="!!control" :animate="!!control && canRecord" :sole="isPartSoleVisible" :hidden="hiddenParts.size>0"
+          @play="control && tapJointById(control.id)" @focus="focusSelected" @animate="startHere(true)" @record="armGesture"
+          @isolate="$emit('isolate-part',$event)" @hide="$emit('hide-part',selectedPartInfo.id)"
+          @restore="$emit('show-all-parts')" @close="$emit('select-part', null)" />
         <template v-else>
           <span class="part-inspect-name" style="color: var(--cyan);">
             <StudioIcon :name="isolatedLabel ? 'focus' : 'eye-off'" :size="13" />
@@ -735,7 +772,7 @@
         :class="{ 'is-explode-active': activeSheet === 'explode' }"
       >
         <!-- Expandable Translucent Control Sheet (Used by Animate / Cut / Inspect; Explode lives inline in the bottom bar!) -->
-        <div v-if="activeSheet && activeSheet !== 'explode'" class="floating-sheet" @click.stop>
+        <div v-if="activeSheet && activeSheet !== 'explode'" ref="toolSheet" class="floating-sheet" @click.stop>
           <div class="floating-sheet-head">
             <span style="display: inline-flex; align-items: center; gap: 6px;">
               <StudioIcon
@@ -746,10 +783,10 @@
               <span>
                 {{
                   activeSheet === "move"
-                    ? tr("Animate & Joints") + " (" + joints.length + ")"
+                    ? tr("Motion") + " · " + joints.length
                     : activeSheet === "section"
-                      ? tr("Section Cutaway Plane")
-                      : tr("Inspect & Overlays")
+                      ? tr("Section")
+                      : tr("Inspect")
                 }}
               </span>
             </span>
@@ -777,9 +814,9 @@
                 @click="togglePlayDemo"
               >
                 <StudioIcon :name="playingDemo ? 'pause' : 'play'" :size="12" />
-                {{ tr(playingDemo ? "Pause" : "Play demo") }}
+                {{ tr(playingDemo ? "Pause" : "Play") }}
               </button>
-              <button class="btn icon-only ctrl-sm" @click="activeSheet = null">
+              <button class="btn icon-only ctrl-sm sheet-close" :aria-label="tr('Close')" @click="activeSheet = null">
                 <StudioIcon name="x" :size="13" />
               </button>
             </div>
@@ -835,7 +872,7 @@
                   :min="Math.min(j.range[0], j.range[1])"
                   :max="Math.max(j.range[0], j.range[1])"
                   :step="Math.abs(j.range[1] - j.range[0]) / 120 || 0.5"
-                  :value="jointValues[j.id] ?? j.range[0]"
+                  :aria-label="humanizeLabel(j.id)" :value="jointValues[j.id] ?? j.range[0]"
                   @input="onJointSlider(j.id, Number(($event.target as HTMLInputElement).value))"
                 />
                 <span class="slider-val">{{ formatJointVal(j, jointValues[j.id] ?? j.range[0]) }}</span>
@@ -844,7 +881,7 @@
           </div>
 
           <!-- SHEET: SECTION CUT -->
-          <div v-else-if="activeSheet === 'section'" class="dock-row">
+          <div v-else-if="activeSheet === 'section'" class="dock-row section-list">
             <div style="display: flex; gap: 5px; width: 100%; flex-wrap: wrap;">
               <button
                 v-for="ax in (['off', 'z', 'x', 'y'] as SectionAxis[])"
@@ -860,7 +897,7 @@
             <template v-if="sectionAxis !== 'off'">
               <div class="slider-control" style="width: 100%;">
                 <span class="slider-label">{{ tr('Slice Position') }}</span>
-                <input v-model.number="sectionPos" type="range" min="-100" max="100" step="1" />
+                <input v-model.number="sectionPos" :aria-label="tr('Slice Position')" type="range" min="-100" max="100" step="1" />
                 <span class="slider-val">{{ sectionPosDisplay }}</span>
               </div>
               <div style="display: flex; gap: 6px; width: 100%;">
@@ -880,7 +917,18 @@
           </div>
 
           <!-- SHEET: INSPECT & CALLOUTS -->
-          <div v-else-if="activeSheet === 'inspect'" class="dock-row">
+          <div v-else-if="activeSheet === 'inspect'" class="dock-row inspect-list">
+            <button v-if="lookPlan.length && !creationOpen" class="btn stage-shaders" type="button"
+              :aria-expanded="labOpen" @click="activeSheet=null;labOpen=!labOpen">
+              <StudioIcon name="palette" :size="14"/> {{tr("Surface finishes")}}
+            </button>
+            <button v-if="blueprint?.parts.length" class="btn part-label-toggle" type="button"
+              :class="{active: partLabels}" :aria-pressed="partLabels" :disabled="pinMode" @click="togglePartLabels">
+              <StudioIcon name="layers" :size="14"/> {{tr("Part labels")}}
+            </button>
+            <button class="btn" :class="{active: sectionAxis !== 'off'}" @click="toggleSheet('section')"><StudioIcon name="scissors" :size="15"/>{{tr('Section')}}</button>
+            <button class="btn" :class="{active:measuring}" @click="toggleMeasure"><StudioIcon name="compass" :size="15"/>{{tr('Measure')}}</button>
+            <button v-if="mountedDisplayList.length" class="btn" @click="toggleScreenFocus"><StudioIcon name="monitor" :size="15"/>{{tr('Screen')}}</button>
             <button class="btn" :class="{ active: xrayShell }" @click="xrayShell = !xrayShell">
               <StudioIcon name="eye" :size="13" /> {{ tr('X-Ray') }}
             </button>
@@ -913,24 +961,18 @@
         <!-- Compact 1-Row Floating Action Bar (Explode expands INLINE on desktop — 0px extra vertical stack!) -->
         <div class="action-capsule" :class="{ 'explode-expanded': activeSheet === 'explode' }">
           <div class="capsule-nav-group">
-            <button
-              class="capsule-btn"
-              :class="playingDemo ? 'play-primary' : activeSheet === 'move' ? 'active' : ''"
-              :title="tr('Animate & Joints')"
-              @click="toggleSheet('move')"
-            >
-              <StudioIcon :name="playingDemo ? 'pause' : 'play'" :size="14" />
-              <span>{{ tr('Try it') }}</span>
+            <button class="capsule-btn action-primary" :aria-pressed="joints.length ? playingDemo : turning"
+              @click="playFromBar">
+              <StudioIcon :name="(joints.length ? playingDemo : turning) ? 'pause':'play'" :size="18"/>
+              <span>{{ tr(joints.length ? playingDemo ? 'Pause' : 'Play' : turning ? 'Pause' : 'Rotate') }}</span>
             </button>
-
-            <button
-              class="capsule-btn"
-              :class="sectionAxis !== 'off' ? 'active-amber' : activeSheet === 'section' ? 'active' : ''"
-              :title="tr('Section Cutaway Plane')"
-              @click="toggleSheet('section')"
-            >
-              <StudioIcon name="scissors" :size="14" />
-              <span>{{ tr('Section') }}</span>
+            <button v-if="joints.length || mountedDisplayList.length" class="capsule-btn" :class="{active:showHotspots}"
+              :aria-pressed="showHotspots" :title="tr('Tap or drag the marked parts')" @click="activateTouch">
+              <StudioIcon name="touch" :size="18"/><span>{{tr('Interact')}}</span>
+            </button>
+            <button v-if="joints.length" class="capsule-btn" :class="{active:activeSheet==='move'}"
+              :title="tr('Animate & Joints')" :aria-expanded="activeSheet==='move'" @click="toggleSheet('move')">
+              <StudioIcon name="joint" :size="18"/><span>{{tr('Motion')}}</span>
             </button>
 
             <button
@@ -948,7 +990,7 @@
 
             <button
               class="capsule-btn"
-              :class="activeSheet === 'inspect' || xrayShell || wireframe || densityHeatmap || showPins ? 'active' : ''"
+              :class="activeSheet === 'inspect' || activeSheet === 'section' || sectionAxis!=='off' || measuring || xrayShell || wireframe || densityHeatmap || showPins || partLabels ? 'active' : ''"
               :title="tr('Inspect & Overlays')"
               @click="toggleSheet('inspect')"
             >
@@ -956,9 +998,9 @@
               <span>{{ tr('Inspect') }}</span>
             </button>
 
-            <button class="capsule-btn" :class="{active:measuring}" :title="tr('Measure')" @click="toggleMeasure">
-              <StudioIcon name="compass" :size="18"/> <span>{{ tr('Measure') }}</span>
-            </button>
+            <button v-if="sectionAxis!=='off' && activeSheet!=='section'" class="capsule-btn active" @click="toggleSheet('section')"><StudioIcon name="scissors"/>{{tr('Section')}}</button>
+            <button v-if="measuring" class="capsule-btn active" @click="clearMeasure"><StudioIcon name="x"/>{{tr('Measure')}}</button>
+            <button v-if="showHotspots" class="capsule-btn" @click="toggleTactileSound" :aria-label="tr(soundEnabled?'Mute':'Enable sound')"><StudioIcon :name="soundEnabled?'volume-on':'volume-off'"/></button>
           </div>
 
           <div v-if="activeSheet === 'explode'" class="explode-inline-controls" @click.stop>
@@ -1082,6 +1124,44 @@
           <span class="signal"><StudioIcon name="alert" :size="16"/> {{tr('Review')}} · {{reviewCount(project)}}</span>
           <span>{{tr(belowTarget(project).length?'Below target':'Pins')}}</span><StudioIcon name="arrow-right"/>
         </button>
+        <section v-if="!selection && project.mechReport" class="mech-summary">
+          <div class="mech-head">
+            <span>{{ tr('Physics & Stability') }}</span>
+            <span class="mech-pill" :class="project.mechReport.passed ? 'pass' : 'fail'">
+              {{ project.mechReport.passed ? tr('STABLE') : tr('TIP RISK') }}
+            </span>
+          </div>
+          <div class="mech-grid">
+            <div class="mech-stat">
+              <div class="mech-label">{{ tr('Estimated Mass') }}</div>
+              <div class="mech-value">
+                {{ project.mechReport.total_mass_g >= 1000 ? `${(project.mechReport.total_mass_g / 1000).toFixed(2)} kg` : `${project.mechReport.total_mass_g.toFixed(1)} g` }}
+              </div>
+              <div class="mech-sub">
+                {{ project.mechReport.total_volume_cm3.toFixed(1) }} cm³ · {{ new Set(project.mechReport.bom.map(b => b.part_id)).size }} {{ tr('parts') }}<template v-if="new Set(project.mechReport.bom.map(b => b.part_id)).size !== project.mechReport.bom.length"> ({{ project.mechReport.bom.length }} {{ tr('solids') }})</template>
+              </div>
+            </div>
+            <div class="mech-stat">
+              <div class="mech-label">{{ tr('Min Tip Margin') }}</div>
+              <div class="mech-value">
+                {{ project.mechReport.min_tip_margin_mm >= 0 ? '+' : '' }}{{ project.mechReport.min_tip_margin_mm.toFixed(1) }} mm
+              </div>
+              <div class="mech-sub">
+                {{ tr('Worst') }}: {{ project.mechReport.worst_pose }} ({{ project.mechReport.poses.length }})
+              </div>
+            </div>
+          </div>
+          <div v-if="project.mechReport.bom.length" class="mech-bom">
+            <span
+              v-for="item in project.mechReport.bom.slice(0, 4)"
+              :key="item.part_id + ':' + item.mesh_name"
+              class="mech-chip"
+              :title="`${item.mesh_name} · ${item.material_class} (${item.density_g_cm3} g/cm³)`"
+            >
+              {{ project.mechReport.bom.filter(b => b.part_id === item.part_id).length > 1 ? item.mesh_name : item.part_id }} · {{ item.mass_g >= 1000 ? `${(item.mass_g / 1000).toFixed(1)} kg` : `${item.mass_g.toFixed(1)} g` }} ({{ item.mass_pct.toFixed(0) }}%)
+            </span>
+          </div>
+        </section>
         <section class="context-note">
           <button class="brain-heading" @click="$emit('show-brain')"><StudioIcon name="brain" :size="19"/> {{ tr('Design Brain') }} <StudioIcon name="chevron-right"/></button>
           <template v-if="suggestion">
@@ -1099,11 +1179,28 @@
 </template>
 
 <script setup lang="ts">
+import "../viewport.css";
+import "../part-labels.css";
+import { usePartLabels } from "../utils/usePartLabels";
+import { labelWidth, labelHeight, edgeScale, wantsPartLabels } from "../utils/partLabels";
 import { tr, stageDetail } from "../i18n";
+import PartRail from "./PartRail.vue";
+import {railAt,spinValue} from "@bluedraft/viewer/rail.ts"
+import PartActions from "./PartActions.vue";
+import LightPad from "./LightPad.vue";
+import {fromDirection,toDirection,type Lamp} from "@bluedraft/viewer/relight.ts";
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { cloneStageMaterial } from "../utils/cloneStageMaterial.ts";
+import ShaderLab from "../shaders/ShaderLab.vue";
+import { StageFinishes } from "../../packages/viewer/stageFinishes.ts";
+import type { Settings as LookSettings, Recommendation } from "../../packages/design-brain/shaders.mjs";
 import { isShellLike, disposeMaterialAndTextures, createBlockout } from "@bluedraft/viewer/stageMeshes.ts";
+import { bindJoints, applyJoints, applySequence, matchMesh, smoothstep, type ManagedJoint } from "@bluedraft/viewer/kinematics.ts";
 import { isAngularJoint, isMomentaryJoint, isContinuousOrFlybackJoint, defaultJointRestValue, isBipolarMomentary, driveJoints } from "@bluedraft/viewer/stageJoints.ts";
 import * as THREE from "three";
+import { ClippingGroup, WebGPURenderer, PMREMGenerator } from "three/webgpu";
+import {makeLightCards} from "@bluedraft/viewer/studioCards.ts";
+import { positionWorld, uniform } from "three/tsl";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import ChoiceDropdown from "./ChoiceDropdown.vue";
@@ -1120,14 +1217,17 @@ import {
   createStagePostPipeline,
   createStudioLightRig,
   createStudioLightTentEnv,
+  getRendererBackendLabel,
   prepareShadowReceivers,
   resolveLightingSpec,
+  createWebGPU, initWebGPU,
   toThreeToneMapping,
   type EditorialLightingHandle,
   type StagePostHandle,
   type StudioLightRig,
   type StudioLightingMode,
   upgradeFurMaterial,
+  upgradeStandardToNodeMaterial,
 } from "@bluedraft/viewer/stageLighting.ts";
 import { evalSimBool, MechatronicsSim, type IndicatorEvalState } from "@bluedraft/simulation/simEngine.ts";
 import type { FirmwareInstance } from "../utils/firmwareHost";
@@ -1191,10 +1291,14 @@ import {
   disposeThreeGroup,
 } from "../utils/creationStageFx";
 const props = defineProps<{
+  look?:LookSettings;
+  lookStatus?:string;
+  canSaveLook?:boolean;
   showModel:boolean;
   project:ProjectManifest|null;
   theme:"dark"|"light";
   suspended:boolean;
+  sceneCovered?:boolean;
   projectId: string;
   glbUrl: string | null;
   blueprint: SolvedBlueprint | null;
@@ -1221,17 +1325,21 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e:"preview-look",value:LookSettings):void;
+  (e:"save-look"):void;
   (e:"show-brain",noteId?:string):void;
+  (e:"camera-take",view:ViewTake):void;
   (e: "select-part", partId: string | null): void;
   (e: "isolate-part", partId: string): void;
   (e: "hide-part", partId: string): void;
   (e: "show-all-parts"): void;
   (e: "inspect-stage", stageId: number): void;
-  (e: "replay-status",playing:boolean,stage:number,checkpointUrl?:string|null):void;
+  (e: "replay-status",playing:boolean,stage:number,checkpointUrl?:string|null, checkpointId?:string):void;
   (e: "replay-error", message: string): void;
   (e: "show-creation"):void;
   (e: "play-creation"):void;
   (e: "show-model"): void;
+  (e: "present"): void;
   (e: "open-parts"): void;
   (e: "open-tab", tab: InspectorTab): void;
   (e: "open-blueprint"): void;
@@ -1249,6 +1357,10 @@ const emit = defineEmits<{
 }>();
 
 const stageWrap = ref<HTMLDivElement | null>(null);
+const gpuError = ref("");
+const labelCanvas = ref<HTMLCanvasElement | null>(null);
+const partLabels = ref(typeof window !== "undefined" && wantsPartLabels(window.location.search));
+const { labels, gpuLabels, draw: drawLabels, dispose: disposeLabels } = usePartLabels(requestRender);
 const canvasEl = ref<HTMLCanvasElement | null>(null);
 const timelinePopoverEl = ref<HTMLDivElement | null>(null);
 
@@ -1272,6 +1384,13 @@ useDismiss(cameraMenuOpen, cameraTrigger, cameraPanel);
 useDismiss(timelineOpen, timelineTrigger, timelinePopoverEl);
 const pipDismissed = ref(false);
 import StageAxes from "./StageAxes.vue";
+import {restoreFraming,type ViewShelf} from "@bluedraft/viewer/bookmarks.ts";
+import TakeRecorder from "./TakeRecorder.vue";
+import type {ViewTake} from "@bluedraft/viewer/performance.ts";
+import CameraDock from "./CameraDock.vue";
+import {sightline} from "@bluedraft/viewer/sightline.ts";
+import {makeFootlight} from "@bluedraft/viewer/grounding.ts";
+import { GestureGuard, applyCamera, configureNavigation, cameraPose, panZoom, preferStill, sampleFlight, settleCamera, turnCamera, type Flight, type ViewFace } from "@bluedraft/viewer/cameraPath.ts";
 const stageAxes=ref<InstanceType<typeof StageAxes>>();
 const meshCount = ref(0);
 const triCount = ref(0);
@@ -1280,8 +1399,14 @@ const triCount = ref(0);
 const activeSheet = ref<"move" | "section" | "explode" | "inspect" | null>(null);
 const activePreset = ref<CameraPreset>("hero");
 type StudioBackdrop = "midnight" | "studio" | "paper" | "blueprint";
+function suggestedBackdrop(): Exclude<StudioBackdrop,'blueprint'|'studio'> {
+  const preset=props.blueprint?.lighting?.preset;
+  if(preset==="studio_dark")return "midnight";
+  if(preset==="studio_light")return "paper";
+  return props.theme==="light"?"paper":"midnight";
+}
 const backdrop = ref<StudioBackdrop>(
-  (localStorage.getItem("bd_backdrop") as StudioBackdrop) || (props.theme==="light"?"paper":"midnight")
+  (localStorage.getItem("bd_backdrop") as StudioBackdrop) || suggestedBackdrop()
 );
 const lightingMode = ref<StudioLightingMode>(
   (localStorage.getItem("bd_lighting") as StudioLightingMode) || "studio"
@@ -1531,6 +1656,30 @@ function pickControl(id:string){
  const joint=controlsList.value.find(j=>j.id===id);
  if(joint)emit("select-part",joint.part_ids[0]||null);
 }
+const partRail=ref<InstanceType<typeof PartRail>>()
+watch(partRail,()=>requestRender(4))
+function beginGrip(){
+  cancelNavigation()
+  if(playingDemo.value)togglePlayDemo()
+}
+function syncGrip(){
+ const el=partRail.value
+ if(!el || !control.value || !camera || !canvasEl.value)return
+ const id=control.value.id
+ const mj=managedJoints.find(j=>j.def.id===id)
+ if(!mj){el.sync(null);return}
+ const {pivot,axis,halfSize}=getJointWorldBounds(mj)
+ const w=canvasEl.value.clientWidth,h=canvasEl.value.clientHeight
+ const spin=freeSpin(control.value)
+ // Travel stays anchored to the fixed rail or hinge, even after the grip is released.
+ const anchor=spin||!mj.pivotGroup.parent?pivot:mj.basePos.clone().applyMatrix4(mj.pivotGroup.parent.matrixWorld)
+ const ndc=anchor.clone().project(camera)
+ if(ndc.z>1||ndc.z< -1){el.sync(null);return}
+ const size=!spin?42:Math.max(...halfSize.toArray())*camera.projectionMatrix.elements[5]*h*.5/Math.max(.00001,-anchor.clone().applyMatrix4(camera.matrixWorldInverse).z)
+ const face=spin?axis.dot(camera.position.clone().sub(anchor).normalize()):undefined
+ const top= h<380&&w>=670?62:w<1121?122:85
+ el.sync(railAt({w,h,top,bottom:h<380?72:108,side:w<620?0:58},(ndc.x+1)*.5*w,(1-ndc.y)*.5*h,size,face))
+}
 function setControl(value:number){
  const j=control.value;
  if(!j || !Number.isFinite(value))return;
@@ -1681,7 +1830,7 @@ const creationCompareLabels = computed(() => {
   if (mode === "clay_pbr") return { left: tr("Clay Sculpt"), right: tr("Final PBR") };
   if (mode === "edge_diff") return { left: creationCompareImage.value?.label || tr("Edge Diff"), right: tr("3D Geometry") };
   if (mode === "concept_split") return { left: creationCompareImage.value?.label || tr("Reference"), right: tr("Live 3D") };
-  if (mode === "render_split") return { left: creationCompareImage.value?.label || tr("Studio Render"), right: tr("Live WebGL") };
+  if (mode === "render_split") return { left: creationCompareImage.value?.label || tr("Studio Render"), right: tr("Live WebGPU") };
   return { left: "", right: "" };
 });
 
@@ -1802,6 +1951,281 @@ const directorPip = computed<{ title: string; subtitle: string; imgUrl: string |
   return null;
 });
 
+
+// Navigation owns the camera only while the model is open. Simulated hardware,
+// creation replay and screen focus keep their existing controls.
+const viewOpen = ref(false);
+const viewUsed = ref(false);
+const viewCurrent = ref<ViewFace | undefined>("hero");
+const viewDirty = ref(false);
+const panMode = ref(false);
+const turning = ref(false);
+const gesture = new GestureGuard();
+let flight: Flight | null = null;
+
+const backgrounds = [
+  {id:"paper",name:"Light"},{id:"studio",name:"Gray"},{id:"midnight",name:"Dark"},{id:"blueprint",name:"Blueprint"},
+] as const;
+const lightOptions = [
+  {id:"studio",name:"Studio",icon:"sun"},{id:"bright",name:"Bright",icon:"sparkles"},{id:"fixed",name:"Fixed",icon:"pin"},
+] as const;
+
+function onViewMenu(value:boolean) {
+  if (value) { timelineOpen.value = false; activeSheet.value = null; }
+}
+function returnToOrbit(){
+  panMode.value=false;
+  turning.value=false;
+  if(showHotspots.value)toggleHotspots();
+  hoverJointById(null);
+}
+function activateTouch(){
+  if(!joints.value.length){toggleScreenFocus();return}
+  const enabling=!showHotspots.value;
+  if(enabling){
+    clearMeasure();
+    if(pinMode.value)togglePinMode();
+    activeSheet.value=null;
+    panMode.value=false;
+    playingDemo.value=false;
+    turning.value=false;
+    if(props.isolatedLabel) emit("show-all-parts");
+    else emit("select-part",null);
+  }
+  toggleHotspots();
+}
+function playFromBar(){
+  if(!joints.value.length){toggleTurn();return}
+  activeSheet.value=null;
+  clearMeasure();
+  if(pinMode.value)togglePinMode();
+  returnToOrbit();
+  togglePlayDemo();
+}
+function toggleTurn(){
+  viewOpen.value=false;
+  const start=!turning.value;
+  returnToOrbit();
+  turning.value=start;
+  flight=null;
+  viewUsed.value=true;
+  requestRender(3);
+}
+function cancelNavigation() {
+  sheetView=null;
+  viewCurrent.value=undefined;
+  viewUsed.value=true;
+  viewDirty.value=true;
+  flight=null;
+  turning.value=false;
+}
+function glideCamera(change:()=>void,ms=390) {
+  if(!camera || !controls || !meshCount.value || props.creationOpen || focusedDisplayId.value || preferStill()){
+    change();
+    return;
+  }
+  flight=null;
+  turning.value=false;
+  settleCamera(controls);
+  const from=cameraPose(camera,controls);
+  change();
+  const to=cameraPose(camera,controls);
+  applyCamera(camera,controls,from);
+  flight={from,to,start:performance.now(),ms};
+  requestRender(3);
+}
+const recorder=ref<InstanceType<typeof TakeRecorder>>()
+const capturing=ref(false)
+const canRelight=ref(false)
+const localLamp=ref<Lamp>()
+const modelLamp=computed(()=>localLamp.value??fromDirection(props.blueprint?.lighting?.sun?.dir??[-.77,1.27,.54]))
+function adjustModelLight(patch:Partial<Lamp>){
+ localLamp.value={...modelLamp.value,...patch}
+ syncStudioLighting()
+ requestRender(5)
+}
+watch(()=>props.projectId,()=>localLamp.value=undefined)
+const canRecord=computed(()=>!!props.glbUrl &&!loading.value&&!props.suspended&&!props.creationOpen&&!replaying.value&&!isBlockoutMode.value&&!showStageBoard.value&&!props.hiddenParts.size&&sectionAxis.value==="off")
+import {freeSpin} from "@bluedraft/viewer/performance.ts"
+const spinChannels=computed(()=>controlsList.value.filter(freeSpin).map(j=>j.id))
+const channelRanges=computed(()=>Object.fromEntries(controlsList.value.map(j=>[j.id,Math.abs(j.range[1]-j.range[0])])))
+function readTake():ViewTake|undefined{
+  if(!canRecord.value||!camera||!controls)return
+  const pose=cameraPose(camera,controls)
+  return {aspect:camera.aspect,backdrop:backdrop.value,lighting:lightingMode.value,dark:backdrop.value!=="paper",lamp:lightingMode.value==="studio"&&localLamp.value?{...localLamp.value}:undefined,samples:[{camera:pose,frame:0,spread:explodePct.value/100,
+    joints:Object.fromEntries(controlsList.value.map(j=>[j.id,jointValues[j.id]??defaultJointRestValue(j)]))}]}
+}
+const cameraDock=ref<InstanceType<typeof CameraDock>>()
+const viewShelf=computed<ViewShelf|undefined>(()=>canRecord.value&&!capturing.value&&!focusedDisplayId.value&&!props.compareConcept?{
+ revision:JSON.stringify([props.projectId,props.glbUrl]),
+ read:readTake,
+ preview(){
+  if(!camera||!renderer||!rendererReady||!scene)return
+  renderer.render(scene,camera)
+  return renderer.domElement
+ },
+ restore(view){
+  if(!canRecord.value||!camera||!controls)return
+  const first=view.samples[0]
+  if(!first)return
+  if(playingDemo.value)togglePlayDemo()
+  cancelNavigation()
+  returnToOrbit()
+  spinInertia.clear()
+  const pose=restoreFraming(view,camera.aspect)
+  const snap=takePoseSnapshot()
+  snap.demo=false
+  snap.joints={...snap.joints,...first.joints}
+  snap.spread=Math.max(0,Math.min(1,first.spread))*100
+  // Recall these locally without changing the user's cross-project preferences.
+  backdrop.value=view.backdrop??backdrop.value
+  snap.backdrop=backdrop.value
+  if(backdrop.value!=="blueprint")prevNonBlueprintBackdrop=backdrop.value
+  lightingMode.value=view.lighting??"studio"
+  localLamp.value=view.lamp?{...view.lamp}:undefined
+  applyPoseSnapshot(snap)
+  updateGridTheme()
+  glideCamera(()=>{if(camera&&controls)applyCamera(camera,controls,pose)},490)
+  requestRender(4)
+ },
+ animate:startTake,
+}:undefined)
+import {command} from "@bluedraft/viewer/finder.ts"
+import {faces} from "@bluedraft/viewer/cameraPath.ts"
+function modelOptions(){
+ const results=[
+  command(tr("Fit to view"),"focus",()=>navigate("fit"),"fit frame all center", "F"),
+  command(tr("Reset view"),"home",()=>navigate("reset"),"reset","Home"),
+  command(tr("Lighting"),"sun",()=>cameraDock.value?.menu("style"),"studio look backdrop lights shadow background color"),
+ ]
+ if(viewShelf.value)results.push(
+  command(tr("Save view"),"camera",()=>cameraDock.value?.save(),"bookmark","V"),
+  command(tr("Saved views"),"star",()=>cameraDock.value?.menu("saved"),"bookmark tour"))
+ if(canRecord.value)results.push(
+  command(tr("Product film"),"film",makeProduct,"create automatic movie demo video"),
+  command(tr("Animate this view"),"scene",()=>startHere(),"scene camera create video animation"),
+  command(tr("Record a move"),"activity",armGesture,"capture camera gesture"))
+ results.push(
+  command(tr("Explode"),"explode",()=>toggleSheet("explode"),"explode spread disassemble assembly"),
+  command(tr("Measure"),"sliders",toggleMeasure,"ruler dimension distance"),
+  command(tr("Inspect"),"eye",()=>toggleSheet("inspect"),"wireframe x ray density"),
+  command(tr("Section"),"scissors",()=>toggleSheet("section"),"slice cut"),
+  command(tr(turning.value?"Pause rotation":"Auto rotate"),"orbit",toggleTurn,"turntable spin"),
+  command(tr("Navigation help"),"compass",()=>cameraDock.value?.menu("help"),"how controls shortcuts"))
+ if(props.hiddenParts.size)results.push(command(tr("Show all"),"layers",()=>emit("show-all-parts"),"restore unhide"))
+ if(joints.value.length)results.push(command(tr("Motion"),"joint",()=>toggleSheet("move"),"joints play animate"))
+ if(joints.value.length||mountedDisplayList.value.length)results.push(command(tr("Interact"),"touch",activateTouch,"touch play hotspots"))
+ for(const f of faces)results.push(command(tr(f.label),"cube",()=>flyToFace(f.id),f.label+" camera angle view","",tr("View")))
+ for(const part of props.blueprint?.parts||[]){
+  if(part.detail_level==="expanded")continue
+  const id=part.id
+  results.push({...command(part.label||humanizeLabel(id),"cube",()=>{
+   returnToOrbit()
+   activeSheet.value=null
+   if(props.hiddenParts.has(id))emit("show-all-parts")
+   emit("select-part",id)
+   nextTick(()=>focusPart(id))
+  },[id,part.role,"select focus"].join(" "),"",tr("Parts")),preview:(on:boolean)=>previewPart(on?id:null)})
+ }
+ if(canRecord.value)for(const j of controlsList.value){
+  const title=humanizeLabel(j.id)
+  const tags=[j.id,...j.part_ids,"animate move motion joint spin"].join(" ")
+  results.push({...command(tr("Animate")+" · "+title,"joint",()=>{
+   const take=readTake()
+   if(take){take.joint=j.id;take.subject=title;startTake(take)}
+  },tags,"",tr("Motion")),preview:(on:boolean)=>previewPart(on?j.part_ids[0]||null:null)})
+ }
+ return results
+}
+function armGesture(){
+  viewOpen.value=false
+  if(canRecord.value)recorder.value?.arm()
+}
+function makeProduct(){
+ const take=readTake()
+ if(take)startTake({...take,film:"product",subject:tr("Product film")})
+}
+function startHere(part=false){
+ const take=readTake()
+ if(!take)return
+ if(part&&control.value){take.joint=control.value.id;take.subject=humanizeLabel(control.value.id)}
+ startTake(take)
+}
+function startTake(take:ViewTake){
+  viewOpen.value=false
+  cancelNavigation()
+  if(playingDemo.value)togglePlayDemo()
+  emit("camera-take",take)
+}
+function orbitFromCube(yaw:number,tilt:number){
+  if(!camera||!controls)return;
+  cancelNavigation();
+  settleCamera(controls);
+  applyCamera(camera,controls,turnCamera(cameraPose(camera,controls),yaw,tilt));
+  requestRender(3)
+}
+function flyToFace(id:ViewFace){
+  viewUsed.value=true;
+  viewDirty.value=id!=="hero";
+  viewCurrent.value=id;
+  glideCamera(()=>setCameraPreset(id));
+}
+function navigate(action:"in"|"out"|"pan"|"fit"|"reset"|"expand"){
+  viewUsed.value=true;
+  if(action==="expand"){emit("present");return}
+  if(action==="pan"){
+    const was=panMode.value;
+    returnToOrbit();
+    panMode.value=!was;
+    clearMeasure();
+    if(pinMode.value)togglePinMode();
+    return;
+  }
+  if(action==="reset"){
+    returnToOrbit();
+    flyToFace("hero");
+    return;
+  }
+  if(action==="fit"){
+    glideCamera(()=>frameVisibleParts());
+    return;
+  }
+  if(!camera||!controls)return;
+  const start=flight?.to ?? cameraPose(camera,controls);
+  const target=panZoom(start,action==="in"?.76:1/.76, Math.max(.0001,modelRadius*.008), Math.max(1,modelRadius*48));
+  viewDirty.value=true;
+  glideCamera(()=>applyCamera(camera!,controls!,target),195);
+}
+
+function updateNavigation(now:number,dt:number){
+  if(!controls || !camera)return;
+  if(flight){
+    const sample=sampleFlight(flight,now);
+    applyCamera(camera,controls,sample.pose);
+    if(sample.done)flight=null;
+  }else if(turning.value){
+    viewCurrent.value=undefined;
+    viewDirty.value=true;
+    applyCamera(camera,controls,turnCamera(cameraPose(camera,controls),dt*Math.PI/11));
+  }
+}
+watch(panMode,pan=>{if(controls)configureNavigation(controls,pan?'pan':'orbit')},{flush:'sync'});
+watch([()=>props.creationOpen,()=>props.suspended,()=>props.projectId],([creation,suspended,id],[, ,prev])=>{
+  if(creation || suspended || id!==prev){
+    flight=null;
+    viewOpen.value=false;
+    turning.value=false;
+    gesture.clear();
+    if(creation || id!==prev)panMode.value=false;
+  }
+  if(id!==prev){
+    sheetView=null;
+    viewCurrent.value="hero";viewUsed.value=false;viewDirty.value=false;
+    activeSheet.value=null;
+    if(showHotspots.value)toggleHotspots();
+  }
+});
+
 const cameraPresets: Array<{ id: CameraPreset; label: string }> = [
   { id: "hero", label: "3/4" },
   { id: "front", label: "Front" },
@@ -1852,6 +2276,9 @@ function onExplodeSliderInput(val: number) {
 }
 
 function toggleSheet(mode: "move" | "section" | "explode" | "inspect") {
+  labOpen.value=false;
+  returnToOrbit();
+  viewOpen.value=false;
   clearMeasure();
   cameraMenuOpen.value = false;
   timelineOpen.value = false;
@@ -1903,15 +2330,24 @@ function stageIcon(key: string, state: string): string {
   }
 }
 
-watch(()=>props.theme,(value)=>{
-  if(backdrop.value==="blueprint" || backdrop.value==="studio")return;
-  backdrop.value=value==="light"?"paper":"midnight";
+watch([()=>props.theme,()=>props.projectId,()=>props.blueprint?.lighting?.preset],()=>{
+  if(localStorage.getItem("bd_backdrop"))return;
+  applyProjectLook();
+});
+function useProjectStudio(){
+  localLamp.value=undefined;
+  try{localStorage.removeItem("bd_backdrop");localStorage.removeItem("bd_lighting")}catch{}
+  lightingMode.value="studio";
+  applyProjectLook();
+}
+function applyProjectLook(){
+  backdrop.value=suggestedBackdrop();
   prevNonBlueprintBackdrop=backdrop.value;
-  try{localStorage.removeItem("bd_backdrop")}catch{}
+  applyMaterialState();
   updateGridTheme();
   syncStudioLighting();
   requestRender(4);
-});
+}
 function setBackdrop(b: StudioBackdrop) {
   if (b !== "blueprint") prevNonBlueprintBackdrop = b;
   backdrop.value = b;
@@ -2179,7 +2615,7 @@ async function sleepCancelable(token: number, ms: number): Promise<boolean> {
  * Readiness-aware Recorded Replay vs. Guided Tour:
  * - Recorded Replay (when checkpoints or multi-event build history exist): steps through real
  *   chronological checkpoints / recorded milestone transitions with their authentic labels.
- * - Guided Tour (sparse/saved-only builds): walks the 5 saved chapters with a live WebGL Clay<->PBR sweep.
+ * - Guided Tour (sparse/saved-only builds): walks the 5 saved chapters with a live WebGPU Clay<->PBR sweep.
  * Both prefetch adjacent assets, wait for rendered frames, pause on user interaction, and restore
  * the exact entry GLB, live displays, joint pose, and camera on stop or completion.
  */
@@ -2213,7 +2649,7 @@ async function startReplay() {
   if (prefetchUrls.length) void prefetchGlbUrls(prefetchUrls);
 
   const stages = (props.pipeline?.stages || []).filter(usableStage);
-  const beats: Array<{ stage: number; label: string; ms: number; checkpointUrl?: string | null; run?: () => Promise<void> | void }> = [];
+  const beats: Array<{ stage: number; label: string; ms: number; checkpointUrl?: string | null; checkpointId?: string; run?: () => Promise<void> | void }> = [];
 
   const recordedSteps = buildRecordedReplaySteps(props.pipeline);
   if (recordedSteps.length > 0) {
@@ -2225,6 +2661,7 @@ async function startReplay() {
         label: step.label,
         ms: step.ms,
         checkpointUrl: step.checkpointUrl || null,
+        checkpointId: step.checkpointId,
         run: step.checkpointUrl
           ? () => {
               if (sess) {
@@ -2357,7 +2794,7 @@ async function startReplay() {
     const needsNewMount = Boolean(expectedBase && glbMountTracker.mountedUrlBase !== expectedBase);
     const minSeq = needsNewMount ? glbLoadSeq + 1 : glbMountTracker.mountedSeq;
     replayCaption.value = `${i + 1}/${beats.length} · ${tr(beat.label)}`;
-    emit("replay-status", true, beat.stage, beat.checkpointUrl || null);
+    emit("replay-status", true, beat.stage, beat.checkpointUrl || null, beat.checkpointId);
     await nextTick();
     const waitRes = await waitForStageRendered(token, 4500, beat.checkpointUrl || null, minSeq);
     if (!waitRes.ok) {
@@ -2423,8 +2860,11 @@ watch(timelineOpen, async (open) => {
   }
 });
 
-// Three.js scene state
-let renderer: THREE.WebGLRenderer | null = null;
+// Three.js scene state (WebGPURenderer)
+let renderer: WebGPURenderer | null = null;
+let rendererReady = false;
+let rendererInitPromise: Promise<void> | null = null;
+let componentUnmounted = false;
 let scene: THREE.Scene | null = null;
 let camera: THREE.PerspectiveCamera | null = null;
 let controls: OrbitControls | null = null;
@@ -2433,7 +2873,9 @@ let rafId = 0;
 let lastFrameTime = performance.now();
 let demoClock = 0;
 
-let modelContainer: THREE.Group | null = null;
+let modelContainer: ClippingGroup | null = null;
+const uShellClipPlane = uniform(new THREE.Vector4(0, 0, -1, 0));
+const uShellClipActive = uniform(0);
 let traceRigGroup: THREE.Group | null = null;
 let sharedClayMat: THREE.MeshStandardMaterial | null = null;
 let sharedNormalMat: THREE.MeshNormalMaterial | null = null;
@@ -2452,7 +2894,18 @@ let lastExplodeCamScale = 1.0;
 const lastExplodeTargetOffset = new THREE.Vector3();
 let sectionHelper: THREE.Mesh | null = null;
 let groundGrid: THREE.GridHelper | null = null;
+let contact:ReturnType<typeof makeFootlight>=null;
 let envTexture: THREE.Texture | null = null;
+let reflectionTarget: THREE.RenderTarget | null = null;
+function contrastEnv(renderer:WebGPURenderer){
+  if (!reflectionTarget) {
+    const pmrem = new PMREMGenerator(renderer);
+    const {lights,dispose} = makeLightCards();
+    try{reflectionTarget=pmrem.fromScene(lights,.012,.2,40)}
+    finally{dispose();pmrem.dispose()}
+  }
+  return reflectionTarget.texture;
+}
 let editorialLighting: EditorialLightingHandle | null = null;
 let stagePost: StagePostHandle | null = null;
 let backdropBgTexture: THREE.Texture | null = null;
@@ -2471,8 +2924,18 @@ let simContinuousTick = false;
 let dirtyFrames = 0;
 let rafActive = false;
 
+// The animation editor owns a second GPU surface. Keep this model ready
+// for Back, but never run an underlying simulation/render loop behind it.
+watch(() => props.sceneCovered, (covered) => {
+  if (covered) {
+    if (rafActive) cancelAnimationFrame(rafId);
+    rafActive = false;
+  } else {
+    requestRender();
+  }
+});
 function requestRender(frames = 3) {
-  if (!renderer || !scene || !camera) return;
+  if (props.sceneCovered || !renderer || !rendererReady || !scene || !camera) return;
   dirtyFrames = Math.max(dirtyFrames, frames);
   if (!rafActive) {
     rafActive = true;
@@ -2502,14 +2965,6 @@ interface ManagedMesh {
   layeredExplodeWorld?: THREE.Vector3;
   rawExplodeWorld?: THREE.Vector3;
   texelDensity: number | null;
-}
-
-interface ManagedJoint {
-  def: BlueprintJoint;
-  pivotGroup: THREE.Object3D;
-  basePos: THREE.Vector3;
-  baseQuat: THREE.Quaternion;
-  axis: THREE.Vector3;
 }
 
 let managedMeshes: ManagedMesh[] = [];
@@ -2732,8 +3187,19 @@ function buildDisplayRuntimeContext(): DisplayRuntimeContext {
     cameraPitchRad = Math.asin(Math.max(-0.9, Math.min(0.9, dir.y))) * 0.35;
   }
   return {
-    renderer,
+    renderer: rendererReady ? renderer : null,
     viewfinder: opticalViewfinder,
+    onViewfinderReady: () => {
+      if (componentUnmounted || !simEngine || !mountedDisplays.length) return;
+      const env = simEngine.buildEnv(jointValues);
+      const rt = buildDisplayRuntimeContext();
+      for (const d of mountedDisplays) {
+        if ((d.spec.widgets || []).some((w) => w.kind === "viewfinder_sim")) {
+          renderLiveDisplay(d, env, simEngine.clockSec, true, rt);
+        }
+      }
+      requestRender(3);
+    },
     audio: liveAudioEngine ? liveAudioEngine.getTelemetry(simEngine?.clockSec) : null,
     cameraYawRad,
     cameraPitchRad,
@@ -2858,7 +3324,7 @@ function captureCameraPhoto() {
 }
 
 function captureCurrentViewfinderFrame(shotNumOverride?: number) {
-  if (!opticalViewfinder || !simEngine || !renderer) return;
+  if (!opticalViewfinder || !simEngine || !renderer || !rendererReady) return;
   const now = performance.now();
   if (now - lastCaptureMs < 550) return;
   lastCaptureMs = now;
@@ -2869,25 +3335,35 @@ function captureCurrentViewfinderFrame(shotNumOverride?: number) {
   const focusM = Number(env.focus_m ?? 2.2);
   const ev = Number(env.ev_delta ?? 0);
   const shotNum = shotNumOverride ?? Number(env.shot_count ?? photoCount.value + 1);
+  const rtCtx = buildDisplayRuntimeContext();
   const frameParams = {
     ev,
     fStop,
     focusM,
-    yawRad: buildDisplayRuntimeContext().cameraYawRad ?? 0,
-    pitchRad: buildDisplayRuntimeContext().cameraPitchRad ?? 0,
+    yawRad: rtCtx.cameraYawRad ?? 0,
+    pitchRad: rtCtx.cameraPitchRad ?? 0,
     flashT: 0,
   };
-  opticalViewfinder.captureSnapshot(renderer, frameParams, {
-    shotNum,
-    aperture: formatBoundValue(fStop, "fstop"),
-    shutter: formatBoundValue(shutterS, "shutter_frac"),
-    iso: Math.round(iso),
-    focusM: formatBoundValue(focusM, "focus_m"),
-    ev: formatBoundValue(ev, "ev"),
-  });
-  photoCount.value = opticalViewfinder.photos.length;
-  stepMechatronicsSim(0, true);
-  requestRender(4);
+  void opticalViewfinder
+    .captureSnapshot(
+      renderer,
+      frameParams,
+      {
+        shotNum,
+        aperture: formatBoundValue(fStop, "fstop"),
+        shutter: formatBoundValue(shutterS, "shutter_frac"),
+        iso: Math.round(iso),
+        focusM: formatBoundValue(focusM, "focus_m"),
+        ev: formatBoundValue(ev, "ev"),
+      },
+      rtCtx.onViewfinderReady
+    )
+    .then(() => {
+      if (componentUnmounted) return;
+      photoCount.value = opticalViewfinder?.photos.length || 0;
+      stepMechatronicsSim(0, true);
+      requestRender(4);
+    });
 }
 
 function setViewfinderScene(id: ViewfinderSceneId) {
@@ -3572,7 +4048,7 @@ function tapJointById(id: string) {
     jointValues[j.id] = j.range[1];
     smoothJointTargets.set(j.id, { target: 0, snapSound: false });
     applyKinematics();
-  } else if (j.kind === "spin" && Math.abs(j.range[1] - j.range[0]) >= 300) {
+  } else if (freeSpin(j)) {
     // Give wheel/rotor a fun tactile flick spin!
     tactileAudio.playRatchetTick(1.0);
     spinInertia.set(j.id, { velDegPerSec: 260 });
@@ -3581,8 +4057,7 @@ function tapJointById(id: string) {
     // Smooth tap-toggle between closed (range[0]) and open (range[1])!
     const [lo, hi] = j.range;
     const cur = jointValues[j.id] ?? lo;
-    const mid = (lo + hi) * 0.5;
-    const goOpen = Math.abs(cur - lo) <= Math.abs(cur - hi) || cur < mid;
+    const goOpen = Math.abs(cur - lo) <= Math.abs(cur - hi);
     const target = goOpen ? hi : lo;
     tactileAudio.playDetentSnap(!goOpen);
     smoothJointTargets.set(j.id, { target, snapSound: true });
@@ -3676,76 +4151,19 @@ function submitPin() {
   pinMode.value = false;
 }
 
-function globMatches(pattern: string, text: string): boolean {
-  const escaped = pattern
-    .toLowerCase()
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*/g, ".*");
-  return new RegExp(`^${escaped}$`).test(text.toLowerCase());
+function resolvePartForMesh(meshName:string,obj?:THREE.Object3D) {
+  return matchMesh(props.blueprint?.parts || [], meshName, obj);
 }
-
-function resolvePartForMesh(meshName: string, obj?: THREE.Object3D): { partId: string; role: string; explodeVec: THREE.Vector3 } {
-  const parts = props.blueprint?.parts || [];
-  const lower = meshName.toLowerCase();
-  const hasPrefix = lower.includes("__");
-  const prefix = hasPrefix ? lower.split("__")[0] : "";
-  const leafName = hasPrefix ? lower.split("__").pop() || lower : lower;
-
-  const exactInstance = parts.find(p=>p.instance_path?.split("/").join("__").toLowerCase()===lower);
-  const matchesPart = (p: (typeof parts)[number]) =>
-    p.id.toLowerCase() === lower ||
-    p.id.toLowerCase() === leafName ||
-    (p.mesh_patterns || []).some((pat) => globMatches(pat, lower) || globMatches(pat, leafName));
-
-  // 1. Prefer concrete leaf parts over expanded Russian-Doll container proxies
-  let matched = exactInstance || parts.find((p) => p.detail_level !== "expanded" && matchesPart(p));
-
-  // 2. Fallback: match Russian-Doll sub-assembly prefix (`mainboard_pcb__U1`, `cartridge_module__...`)
-  //    or ancestor node names (`sub_mainboard_pcb`, `mainboard_pcb__ecad_root`) for ECAD / multi-mesh sub-assemblies!
-  if (!matched) {
-    const ancestorTokens: string[] = [];
-    if (prefix) ancestorTokens.push(prefix);
-    let cur = obj?.parent || null;
-    while (cur) {
-      const n = (cur.name || "").toLowerCase();
-      if (n) {
-        ancestorTokens.push(n);
-        if (n.includes("__")) ancestorTokens.push(n.split("__")[0]);
-        if (n.startsWith("sub_")) ancestorTokens.push(n.slice(4));
-      }
-      cur = cur.parent;
-    }
-    for (const tok of ancestorTokens) {
-      matched = parts.find((p) => p.id.toLowerCase() === tok);
-      if (matched) break;
-    }
-  }
-
-  // 3. Last fallback: pattern match including expanded container parts
-  if (!matched) {
-    matched = parts.find((p) => matchesPart(p));
-  }
-
-  if (matched) {
-    const ev = matched.explode_vec || [0, 0, 0];
-    return {
-      partId: matched.id,
-      role: matched.role || "interior_component",
-      explodeVec: new THREE.Vector3(ev[0], ev[1], ev[2]),
-    };
-  }
-  return { partId: leafName, role: "interior_component", explodeVec: new THREE.Vector3(0, 0, 0) };
-}
-
 
 function updateBackdropBackground() {
   if (!scene) return;
   const stops: Record<StudioBackdrop, [string, string, string]> = {
     midnight: ["#32363e", "#22262e", "#171a20"],
     studio: ["#47505e", "#2b313c", "#1d2129"],
-    paper: ["#fafaf8", "#e9e8e6", "#d8d6d4"],
+    paper: ["#ffffff", "#ebeff4", "#ccd4df"],
     blueprint: ["#0f3470", "#08204a", "#04112b"],
   };
+  scene.backgroundIntensity = backdrop.value==='paper' && renderer?.toneMapping===THREE.AgXToneMapping ? 1.85 : 1;
   const [c0, c1, c2] = stops[backdrop.value] || stops.midnight;
   if (backdropBgTexture) {
     backdropBgTexture.dispose();
@@ -3800,6 +4218,7 @@ function updateGridTheme() {
   if (groundGrid) {
     scene.remove(groundGrid);
     groundGrid.geometry.dispose();
+    (groundGrid.material as THREE.Material).dispose();
     groundGrid = null;
   }
   const gridSize = Math.max(modelRadius * 5.0, 0.1);
@@ -3828,15 +4247,14 @@ function updateGridTheme() {
 function initThree() {
   if (renderer || !canvasEl.value || !stageWrap.value) return;
 
-  renderer = new THREE.WebGLRenderer({
+  renderer = createWebGPU({
     canvas: canvasEl.value,
     antialias: true,
     alpha: true,
     powerPreference: "high-performance",
-    preserveDrawingBuffer: true,
+
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.localClippingEnabled = true;
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.18;
   renderer.shadowMap.enabled = false;
@@ -3854,8 +4272,7 @@ function initThree() {
   camera.position.set(0.08, 0.06, 0.11);
 
   controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.08;
+  configureNavigation(controls, panMode.value?'pan':'orbit');
   controls.addEventListener("change", () => {
     syncStudioLighting();
     if (opticalViewfinder && simEngine && mountedDisplays.length > 0 && !opticalViewfinder.galleryOpen) {
@@ -3869,14 +4286,20 @@ function initThree() {
     }
     requestRender(2);
   });
-  controls.addEventListener("start", () => requestRender(6));
+  controls.addEventListener("start", () => {
+    // OrbitControls starts on pointer down, before any motion. Preserve a
+    // deliberate click and record actual navigation on change.
+    if(flight || turning.value) cancelNavigation();
+    requestRender(6);
+  });
   controls.addEventListener("end", () => requestRender(48));
 
   studioLightRig = createStudioLightRig(scene);
   syncStudioLighting();
 
-  modelContainer = new THREE.Group();
+  modelContainer = new ClippingGroup();
   modelContainer.name = "bluedraft_model_container";
+  modelContainer.enabled = false;
   scene.add(modelContainer);
 
   comGroup = new THREE.Group();
@@ -3909,8 +4332,65 @@ function initThree() {
   handleResize();
   resizeObserver = new ResizeObserver(() => handleResize());
   resizeObserver.observe(stageWrap.value);
+
+  const activeRenderer = renderer;
+  rendererInitPromise = initWebGPU(activeRenderer)
+    .then(() => {
+      if (componentUnmounted || renderer !== activeRenderer) return;
+      rendererReady = true;
+      handleResize();
+      requestRender(4);
+    })
+    .catch((err) => {
+      if (!componentUnmounted) gpuError.value = String(err?.message || "WebGPU is unavailable.");
+    });
+}
+
+async function ensureRendererReady(): Promise<boolean> {
+  if (!renderer) initThree();
+  if (rendererInitPromise) {
+    await rendererInitPromise;
+  }
+  return Boolean(renderer && rendererReady && !componentUnmounted);
+}
+
+// Use the real sheet bounds for both pointer projection and the camera fit.
+// This also works when the inspector, a translation or a sequence changes its size.
+const toolSheet = ref<HTMLElement | null>(null);
+const lookSheet = ref<InstanceType<typeof ShaderLab> | null>(null);
+const visibleSheet = computed<HTMLElement|null>(()=>lookSheet.value?.$el ?? toolSheet.value);
+let safePanel = {side:0, bottom:0};
+let sheetView: ReturnType<typeof cameraPose> | null = null;
+
+function syncPanel(fit=true) {
+  const el = stageWrap.value;
+  if(!el || !camera || !controls || !el.clientWidth || !el.clientHeight)return;
+  const space=el.getBoundingClientRect(), sheet=visibleSheet.value?.getBoundingClientRect();
+  const toSide=sheet && sheet.width && sheet.left-space.left >= space.width*.45;
+  const side=toSide ? space.right-sheet.left+9:0;
+  const bottom=sheet && !toSide && sheet.height ? space.bottom-sheet.top+6:0;
+  if(Math.abs(safePanel.side-side)<1 && Math.abs(safePanel.bottom-bottom)<1)return;
+  const enters=!(safePanel.side || safePanel.bottom) && !!(side||bottom);
+  safePanel={side,bottom};
+  applyCompareViewOffset(el.clientWidth,el.clientHeight);
+  camera.updateProjectionMatrix();
+  if(fit && !props.creationOpen && !props.compareConcept && !focusedDisplayId.value && meshCount.value) {
+    if(enters) sheetView=flight?.to ?? cameraPose(camera,controls);
+    if(side || bottom) glideCamera(frameVisibleParts,235);
+    else {
+      const earlier = sheetView;
+      glideCamera(()=>earlier ? applyCamera(camera!,controls!,earlier) : frameVisibleParts(),235);
+      sheetView=null;
+    }
+  }else if(!side&&!bottom)sheetView=null;
   requestRender(4);
 }
+watch(visibleSheet,(el,_,cleanup)=>{
+  const observer=el?new ResizeObserver(()=>syncPanel()):null;
+  if(el)observer?.observe(el);
+  syncPanel();
+  cleanup(()=>observer?.disconnect());
+},{flush:'post'});
 
 function applyCompareViewOffset(w: number, h: number) {
   if (!camera) return;
@@ -3922,6 +4402,8 @@ function applyCompareViewOffset(w: number, h: number) {
       // Mobile: top 42% is Concept pane -> center 3D inside bottom 58%
       camera.setViewOffset(w, h, 0, -h * 0.21, w, h);
     }
+  } else if(!props.creationOpen && safePanel.side) {
+    camera.setViewOffset(w,h,safePanel.side*.5,0,w,h);
   } else {
     camera.clearViewOffset();
   }
@@ -3931,15 +4413,33 @@ function handleResize() {
   if (!renderer || !camera || !stageWrap.value) return;
   const w = Math.max(stageWrap.value.clientWidth, 1);
   const h = Math.max(stageWrap.value.clientHeight, 1);
-  if(w<=1 || h<=1)return;
-  const oldAspect=camera.aspect;
+  if (w <= 1 || h <= 1) return;
+  const oldAspect = camera.aspect;
+  if(Math.abs(Math.log((w/h)/oldAspect))>0.06) { sheetView=null;flight=null; }
+  syncPanel(false);
   renderer.setSize(w, h, false);
   stagePost?.resize(w, h, renderer.getPixelRatio());
   camera.aspect = w / h;
   applyCompareViewOffset(w, h);
   camera.updateProjectionMatrix();
-  if(controls && meshCount.value && !focusedDisplayId.value && !props.compareConcept &&
-      Math.abs(Math.log(camera.aspect/oldAspect))>.18)frameVisibleParts();
+  if (controls && meshCount.value && !focusedDisplayId.value && !props.compareConcept &&
+      Math.abs(Math.log(camera.aspect / oldAspect)) > 0.18) {
+    const session = props.creationOpen ? props.creationSession : null;
+    const subject = session?.activeSubAssemblyId
+      ? props.subParts?.find(s => s.id === session.activeSubAssemblyId && s.hasAssembledInRoot)
+      : null;
+    const target = session?.focusedPartId || subject?.partIds?.[0] ||
+      (!session && viewDirty.value && props.selectedPartId && !props.hiddenParts.has(props.selectedPartId) ? props.selectedPartId : undefined);
+    if (!capturing.value) {
+      if (target) focusPart(target);
+      else if (!session && viewDirty.value && !replaying.value) {
+        // Closing a dock or rotating a phone must not undo the user's pan.
+        const ratio = Math.min(1,oldAspect) / Math.min(1,camera.aspect);
+        camera.position.sub(controls.target).multiplyScalar(ratio).add(controls.target);
+        controls.update();
+      } else frameVisibleParts();
+    }
+  }
   requestRender(3);
 }
 
@@ -3974,7 +4474,23 @@ function disposeScreenSubsystems() {
   galleryOpen.value = false;
 }
 
+const labOpen = ref(false);
+const lookPlan = ref<Recommendation[]>([]);
+let finishes:StageFinishes|undefined;
+const lookAsset = computed(()=>props.project?.glbs.find(g=>g.url===props.glbUrl?.split("?")[0])?.name);
+function showFinishes(value?: StageFinishes) {
+  finishes = value;
+  finishes?.apply(props.creationOpen ? {enabled:false,gains:{}} : props.look);
+  lookPlan.value = finishes?.plan || [];
+  labOpen.value=false;
+}
+watch(()=>[props.look,props.creationOpen] as const,()=>{
+  // Build history replays the original engineering artifact.
+  finishes?.apply(props.creationOpen ? {enabled:false,gains:{}} : props.look);
+  requestRender(3);
+}, {deep:true});
 interface CachedParsedModel {
+  finishes:StageFinishes;
   key: string;
   root: THREE.Object3D;
   managedMeshes: ManagedMesh[];
@@ -4086,6 +4602,10 @@ function disposeCachedEntry(entry: CachedParsedModel) {
 }
 
 function disposeModel(preserveIfCached = true) {
+  showFinishes();
+  disposeLabels();
+  contact?.dispose();
+  contact=null;
   tactileAudio.stopAllLoops();
   simIndicatorMap.clear();
   simVariantMap.clear();
@@ -4487,6 +5007,9 @@ function finalizeLoadedRoot(root: THREE.Object3D, preserveCamera: boolean, previ
   modelRadius = Math.max(size.length() * 0.5, 0.01);
 
   applySceneLighting(root);
+  contact?.dispose();
+  contact=!previewOnly && scene && modelContainer && managedMeshes.length<1400 ?
+    makeFootlight(scene,modelContainer,modelBox,window.innerWidth<=760,props.blueprint?.lighting?.sun?.dir) : null;
 
   if (!previewOnly) {
     setupJoints(root);
@@ -4576,7 +5099,7 @@ function syncTraceRig() {
 
 function captureStageThumbnails() {
   const sess = props.creationSession;
-  if (!renderer || !scene || !camera || !sess || !props.projectId || isBlockoutMode.value || !managedMeshes.length) return;
+  if (!renderer || !rendererReady || !scene || !camera || !sess || !props.projectId || isBlockoutMode.value || !managedMeshes.length) return;
   const keyPrefix = `${props.projectId}:`;
   if (sess.stageThumbs[`${keyPrefix}4`] && sess.stageThumbs[`${keyPrefix}3`]) return;
 
@@ -4799,8 +5322,8 @@ async function syncStageContent() {
     return;
   }
 
-  if (!renderer) initThree();
-  if (!scene || !modelContainer) return;
+  const ready = await ensureRendererReady();
+  if (!ready || !scene || !modelContainer) return;
 
   const sameProject = props.projectId === lastLoadedProjectId && lastLoadedProjectId !== "";
   lastLoadedProjectId = props.projectId;
@@ -4879,6 +5402,7 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     activeCachedModelKey = parsedKey;
     bpToWorld = warmHit.bpToWorld;
     managedMeshes = warmHit.managedMeshes;
+    showFinishes(warmHit.finishes);
     managedJoints = warmHit.managedJoints;
     for (const mj of managedJoints) {
       if (jointValues[mj.def.id] === undefined) {
@@ -5002,6 +5526,9 @@ async function loadGlb(url: string, preserveCamera: boolean) {
     disposeModel(true);
     isBlockoutMode.value = false;
     const root = gltf.scene;
+    const modelFinishes = new StageFinishes();
+    modelFinishes.mount(root);
+    showFinishes(modelFinishes);
     modelContainer.add(root);
     root.updateMatrixWorld(true);
 
@@ -5029,7 +5556,7 @@ async function loadGlb(url: string, preserveCamera: boolean) {
       if ((obj as THREE.Mesh).isMesh) allMeshes.push(obj as THREE.Mesh);
     });
 
-    const maxAniso = renderer ? Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1) : 1;
+    const maxAniso = renderer ? Math.min(16, (renderer as any).backend?.getMaxAnisotropy?.() || 16) : 1;
     const configuredTextures = new Set<THREE.Texture>();
     for (const mesh of allMeshes) {
       if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) {
@@ -5080,6 +5607,7 @@ async function loadGlb(url: string, preserveCamera: boolean) {
 
     // Store GPU-warm scene graph + subsystems in bounded LRU cache (last 4 models) for instant repeat switching!
     const cacheEntry: CachedParsedModel = {
+      finishes:modelFinishes,
       key: parsedKey,
       root,
       managedMeshes,
@@ -5137,138 +5665,13 @@ async function loadGlb(url: string, preserveCamera: boolean) {
 }
 
 function setupJoints(root: THREE.Object3D) {
-  managedJoints = [];
-  const byId = new Map<string, ManagedJoint>();
-
-  // Topological sort so parent_joint pivots exist before child joints attach (multi-DOF support!)
-  const ordered: BlueprintJoint[] = [];
-  const visited = new Set<string>();
-  const visit = (j: BlueprintJoint) => {
-    if (visited.has(j.id)) return;
-    visited.add(j.id);
-    if (j.parent_joint) {
-      const parentDef = joints.value.find((x) => x.id === j.parent_joint);
-      if (parentDef) visit(parentDef);
-    }
-    ordered.push(j);
-  };
-  for (const j of joints.value) visit(j);
-
-  for (const j of ordered) {
-    if (jointValues[j.id] === undefined) {
-      jointValues[j.id] = defaultJointRestValue(j);
-    }
-
-    let pivotObj = root.getObjectByName("pivot_" + j.id);
-
-    if (!pivotObj) {
-      const grp = new THREE.Group();
-      grp.name = `pivot_${j.id}`;
-      grp.position.set(j.pivot[0] * bpToWorld, j.pivot[1] * bpToWorld, j.pivot[2] * bpToWorld);
-      const parentMj = j.parent_joint ? byId.get(j.parent_joint) : null;
-      if (parentMj) {
-        parentMj.pivotGroup.add(grp);
-        // Convert world pivot into parent pivot local space
-        grp.position.sub(parentMj.basePos);
-      } else {
-        root.add(grp);
-      }
-      root.updateMatrixWorld(true);
-
-      const partIdSet = new Set(j.part_ids.map((s) => s.toLowerCase()));
-      for (const mm of managedMeshes) {
-        const mLower = mm.mesh.name.toLowerCase();
-        const mLeaf = mLower.includes("__") ? mLower.split("__").pop() || mLower : mLower;
-        if (
-          partIdSet.has(mm.partId.toLowerCase()) ||
-          partIdSet.has(mLower) ||
-          partIdSet.has(mLeaf)
-        ) {
-          grp.attach(mm.mesh);
-          mm.baseLocalPos.copy(mm.mesh.position);
-        }
-      }
-      pivotObj = grp;
-    } else if (j.parent_joint) {
-      const parentMj = byId.get(j.parent_joint);
-      if (parentMj && pivotObj.parent !== parentMj.pivotGroup) {
-        parentMj.pivotGroup.attach(pivotObj);
-      }
-    }
-
-    const axisVec = new THREE.Vector3(j.axis[0], j.axis[1], j.axis[2]);
-    if (axisVec.lengthSq() < 1e-6) axisVec.set(1, 0, 0);
-    axisVec.normalize();
-
-    const mj: ManagedJoint = {
-      def: j,
-      pivotGroup: pivotObj,
-      basePos: pivotObj.position.clone(),
-      baseQuat: pivotObj.quaternion.clone(),
-      axis: axisVec,
-    };
-    managedJoints.push(mj);
-    byId.set(j.id, mj);
-  }
-  for (const j of ordered) {
-    if (!j.driven_by) propagateDrivenJoints(j.id);
-  }
-}
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-  const t = Math.max(0, Math.min(1, (x - edge0) / Math.max(1e-6, edge1 - edge0)));
-  return t * t * (3 - 2 * t);
+  managedJoints = bindJoints(root, joints.value, managedMeshes, bpToWorld, jointValues);
+  for (const j of joints.value) if (!j.driven_by) propagateDrivenJoints(j.id);
 }
 
 function applyKinematics() {
-  for (const mj of managedJoints) {
-    const d = mj.def;
-    const lo = d.range[0] ?? 0;
-    const hi = d.range[1] ?? 0;
-    const val = jointValues[d.id] ?? lo;
-    const span = hi - lo || 1;
-    const u = Math.max(0, Math.min(1, (val - lo) / span));
-    const kind = (d.kind || "hinge").toLowerCase();
-
-    if (kind === "hinge" || kind === "spin" || kind === "oscillate") {
-      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(val));
-      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
-      mj.pivotGroup.position.copy(mj.basePos);
-    } else if (kind === "pop_pivot") {
-      const liftAmt = (d.lift ?? 0) * smoothstep(0, 0.25, u) * bpToWorld;
-      const rotU = d.lift ? smoothstep(0.2, 1.0, u) : u;
-      const deg = lo + (hi - lo) * rotU;
-      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(deg));
-      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
-      mj.pivotGroup.position.copy(mj.basePos);
-      mj.pivotGroup.position.y += liftAmt;
-    } else if (kind === "screw") {
-      // Coupled helical rotation + axial pitch translation
-      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(val));
-      const travelBp =
-        d.pitch_per_rev != null
-          ? ((val - lo) / 360) * d.pitch_per_rev
-          : d.lift
-            ? u * d.lift
-            : 0;
-      const delta = mj.axis.clone().multiplyScalar(travelBp * bpToWorld);
-      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
-      mj.pivotGroup.position.copy(mj.basePos).add(delta);
-    } else if (kind === "bayonet") {
-      // Axial insert first (0..30%), then twist-lock (30%..100%)
-      const insertAmt = (d.lift ?? 0) * smoothstep(0, 0.3, u) * bpToWorld;
-      const twistDeg = lo + (hi - lo) * smoothstep(0.3, 1.0, u);
-      const q = new THREE.Quaternion().setFromAxisAngle(mj.axis, THREE.MathUtils.degToRad(twistDeg));
-      const delta = mj.axis.clone().multiplyScalar(insertAmt);
-      mj.pivotGroup.quaternion.copy(mj.baseQuat).multiply(q);
-      mj.pivotGroup.position.copy(mj.basePos).add(delta);
-    } else {
-      // Pure linear slide
-      const delta = mj.axis.clone().multiplyScalar(val * bpToWorld);
-      mj.pivotGroup.position.copy(mj.basePos).add(delta);
-      mj.pivotGroup.quaternion.copy(mj.baseQuat);
-    }
-  }
+  contact?.invalidate();
+  applyJoints(managedJoints, jointValues, bpToWorld);
 
   const ex = explodePct.value / 100;
   const useLayered = explodeMode.value === "layered";
@@ -5426,7 +5829,15 @@ function updateExplodeLeaderLines() {
 function applySectionPlane() {
   const active = sectionAxis.value !== "off";
   if (sectionHelper) sectionHelper.visible = active;
-  if (!active) return;
+  if (!active) {
+    uShellClipActive.value = 0;
+    if (modelContainer) {
+      modelContainer.enabled = false;
+      modelContainer.clippingPlanes = [];
+      modelContainer.clipShadows = false;
+    }
+    return;
+  }
 
   const axisIdx = sectionAxis.value === "x" ? 0 : sectionAxis.value === "y" ? 1 : 2;
   const minW = modelBox.isEmpty() ? -0.03 : modelBox.min.getComponent(axisIdx);
@@ -5444,6 +5855,15 @@ function applySectionPlane() {
   const planePoint = modelCenter.clone();
   planePoint.setComponent(axisIdx, worldCoord);
   clipPlane.setFromNormalAndCoplanarPoint(normal, planePoint);
+  uShellClipPlane.value.set(clipPlane.normal.x, clipPlane.normal.y, clipPlane.normal.z, clipPlane.constant);
+  uShellClipActive.value = sectionAxis.value !== "off" && sectionScope.value === "shells" ? 1 : 0;
+
+  if (modelContainer) {
+    const clipAll = sectionAxis.value !== "off" && sectionScope.value === "all";
+    modelContainer.enabled = clipAll;
+    modelContainer.clippingPlanes = clipAll ? [clipPlane] : [];
+    modelContainer.clipShadows = clipAll;
+  }
 
   if (sectionHelper) {
     const span = Math.max(modelRadius * 2.4, 0.05);
@@ -5489,7 +5909,7 @@ function applyMaterialState() {
 
     const shellLike = isShellLike(mm.role, mm.partId);
     const shouldClip = activeClip && (sectionScope.value === "all" || shellLike);
-    const isSelected = props.selectedPartId === mm.partId || isFocusedLineagePart;
+    const isSelected = (previewId || props.selectedPartId) === mm.partId || isFocusedLineagePart;
     const isGhostedByLineage = Boolean(focusedPartLow) && !isFocusedLineagePart;
     const isGhostedBySub =
       !focusedPartLow &&
@@ -5533,7 +5953,10 @@ function applyMaterialState() {
       isSelected;
 
     // Toggle crisp hard-edge CAD technical outline segments for Blueprint & Clay modes
-    const wantCadEdges = isBlueprint || creationPass === "clay";
+    const pickedEdge = isSelected && creationPass === "final" && !isBlueprint && !isGhosted &&
+      !densityHeatmap.value && mm.mesh.geometry.attributes.position.count < 110_000 &&
+      !(mm.mesh as THREE.SkinnedMesh).isSkinnedMesh;
+    const wantCadEdges = isBlueprint || creationPass === "clay" || pickedEdge;
     if (wantCadEdges) {
       if (!mm.blueprintEdges && mm.mesh.geometry) {
         const edgeGeo = new THREE.EdgesGeometry(mm.mesh.geometry, 24);
@@ -5553,8 +5976,8 @@ function applyMaterialState() {
       if (mm.blueprintEdges) {
         mm.blueprintEdges.visible = !isHidden && !isGhosted;
         const em = mm.blueprintEdges.material as THREE.LineBasicMaterial;
-        em.color.setHex(isBlueprint ? (shellLike ? 0xc8ebff : 0x67d4ff) : 0x64748b);
-        em.opacity = isBlueprint ? (shellLike ? 0.78 : 0.62) : 0.24;
+        em.color.setHex(pickedEdge ? 0x54b8ff : isBlueprint ? (shellLike ? 0xc8ebff : 0x67d4ff) : 0x64748b);
+        em.opacity = pickedEdge ? 0.8 : isBlueprint ? (shellLike ? 0.78 : 0.62) : 0.24;
         em.clippingPlanes = shouldClip ? [clipPlane] : [];
       }
     } else if (mm.blueprintEdges) {
@@ -5616,13 +6039,36 @@ function applyMaterialState() {
 
     if (needsOverride && (!mm.hasCustomClone || mm.clonedMaterials.length === 0)) {
       const freshClones = mm.originalMaterials.map((m) => {
-        const cloned = m.clone();
-        upgradeFurMaterial(cloned, mm.mesh);
-        return cloned;
+        const cloned = cloneStageMaterial(m);
+        return upgradeFurMaterial(cloned, mm.mesh);
       });
       mm.clonedMaterials = freshClones;
       mm.mesh.material = mm.originalMaterials.length > 1 ? freshClones : freshClones[0];
       mm.hasCustomClone = true;
+    }
+
+    const wantShellClipMask = shouldClip && sectionScope.value === "shells";
+    if (wantShellClipMask) {
+      let upgradedAny = false;
+      for (let i = 0; i < mm.clonedMaterials.length; i++) {
+        const cur = mm.clonedMaterials[i];
+        if (!cur) continue;
+        if (!(cur as any).isNodeMaterial || !(cur as any).userData?.__bdShellClipMask) {
+          const nm = upgradeStandardToNodeMaterial(cur);
+          nm.maskNode = positionWorld
+            .dot(uShellClipPlane.xyz)
+            .add(uShellClipPlane.w)
+            .greaterThanEqual(0.0)
+            .or(uShellClipActive.lessThan(0.5));
+          nm.userData = { ...nm.userData, __bdShellClipMask: true };
+          nm.needsUpdate = true;
+          mm.clonedMaterials[i] = nm;
+          upgradedAny = true;
+        }
+      }
+      if (upgradedAny) {
+        mm.mesh.material = mm.clonedMaterials.length > 1 ? mm.clonedMaterials : mm.clonedMaterials[0];
+      }
     }
 
     for (let i = 0; i < mm.clonedMaterials.length; i++) {
@@ -5739,11 +6185,13 @@ function applyMaterialState() {
           mat.emissive.setHex(draggingJointId.value ? 0xfbbf24 : 0x38bdf8);
           mat.emissiveIntensity = draggingJointId.value ? 0.34 : 0.2;
         } else if (isSelected) {
-          mat.emissive.setHex(0x38bdf8);
-          mat.emissiveIntensity = 0.35;
+          // Keep the surface legible during inspection. Brighten the design
+          // edges rather than painting over its albedo and inscriptions.
+          mat.emissive.multiplyScalar(mat.emissiveIntensity).add(new THREE.Color(0x2298ff).multiplyScalar(pickedEdge ? 0.033 : 0.09));
+          mat.emissiveIntensity=1;
         }
       }
-      // Only trigger WebGL shader recompile when a program-defining flag actually changed!
+      // Only trigger WebGPU shader recompile when a program-defining flag actually changed!
       if (
         prevWire !== mat.wireframe ||
         prevClipLen !== (mat.clippingPlanes?.length || 0) ||
@@ -5925,7 +6373,7 @@ function computeHudSafeBand(forExplode = activeSheet.value === "explode"): {
 } {
   const el = canvasEl.value;
   const cw = Math.max(el?.clientWidth || window.innerWidth || 1200, 320);
-  const ch = Math.max(el?.clientHeight || window.innerHeight || 720, 320);
+  const ch = Math.max(el?.clientHeight || window.innerHeight || 720, 200);
   const aspect = cw / ch;
   const isCreation = Boolean(props.creationOpen);
   const isShortLandscape = ch <= 460;
@@ -5933,15 +6381,22 @@ function computeHudSafeBand(forExplode = activeSheet.value === "explode"): {
     ? isShortLandscape
       ? 48
       : 68
-    : props.pipeline?.active
-      ? 68
-      : 14;
+    : props.pipeline?.active ? 68 : isShortLandscape ? 6 : 42;
+  if(!isCreation && !props.compareConcept && (safePanel.side || safePanel.bottom)){
+    const top = isShortLandscape ? 26:56;
+    const bottom = safePanel.bottom || (isShortLandscape ? 68:100);
+    const usableH = Math.max(ch*.27,ch-top-bottom);
+    return {
+      safeV:usableH/ch*.88,safeH:Math.max(.32,(cw-safePanel.side)/cw*.88),
+      ndcCenterShiftUp:(bottom-top)/ch
+    };
+  }
   const isInlineExplode = forExplode && cw >= 760;
   const bottomHudPx = isCreation
     ? isShortLandscape
-      ? 72
+      ? 116
       : cw <= 760
-        ? 112
+        ? 132
         : 162
     : forExplode
       ? isInlineExplode
@@ -5949,10 +6404,10 @@ function computeHudSafeBand(forExplode = activeSheet.value === "explode"): {
         : 132
       : activeSheet.value && activeSheet.value !== "explode"
         ? 152
-        : 80;
+        : isShortLandscape ? 52 : 100;
   const usableH = Math.max(ch * 0.42, ch - topHudPx - bottomHudPx);
   const safeV = (usableH / ch) * (aspect < 0.85 ? 0.88 : 0.94);
-  const safeH = props.compareConcept ? 0.64 : aspect < 0.85 ? 0.9 : 0.88;
+  const safeH = props.compareConcept ? 0.64 : aspect < 0.85 ? 0.9 : isCreation ? 0.88 : 0.82;
   const ndcCenterShiftUp = Math.max(0, (bottomHudPx - topHudPx) / ch);
   return { safeV, safeH, ndcCenterShiftUp };
 }
@@ -6032,7 +6487,47 @@ function computeBoxFraming(
   return { dist, target };
 }
 
-function frameWorldBoxPreservingAngle(box: THREE.Box3) {
+/** Fit a sparse assembly without treating its empty corners as geometry.
+ * Project the eight bounds of each visible mesh onto the four safe frustum
+ * planes. Solve left/right and top/bottom independently for the minimum
+ * distance, then center in the remaining slack. Only runs on explicit fits. */
+function fitAssembly(box: THREE.Box3, dir: THREE.Vector3, right: THREE.Vector3,
+  up: THREE.Vector3, hud: ReturnType<typeof computeHudSafeBand>) {
+  const fallback = () => computeBoxFraming(box, dir, right, up, hud);
+  if (!camera || (props.creationOpen && !props.project?.presentation?.cameraDirection) || managedMeshes.length < 2) return fallback();
+  const center = box.getCenter(new THREE.Vector3());
+  const f = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  const w = f * camera.aspect * hud.safeH;
+  const hi = f * (hud.ndcCenterShiftUp + hud.safeV);
+  const lo = f * (hud.ndcCenterShiftUp - hud.safeV);
+  let left = Infinity, rightmost = -Infinity, bottom = Infinity, top = -Infinity, near = -Infinity;
+  const v = new THREE.Vector3();
+  for (const {mesh} of managedMeshes) {
+    if (!mesh.visible) continue;
+    if ("isSkinnedMesh" in mesh || "isInstancedMesh" in mesh) return fallback();
+    mesh.updateWorldMatrix(true, false);
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+    const b = mesh.geometry.boundingBox;
+    if (!b || b.isEmpty()) continue;
+    for (let i = 0; i < 8; ++i) {
+      v.set((i & 1 ? b.max : b.min).x, (i & 2 ? b.max : b.min).y, (i & 4 ? b.max : b.min).z)
+        .applyMatrix4(mesh.matrixWorld).sub(center);
+      const x = v.dot(right), y = v.dot(up), z = v.dot(dir);
+      near = Math.max(near, z);
+      left = Math.min(left, x - w*z);
+      rightmost = Math.max(rightmost, x + w*z);
+      top = Math.max(top, y + hi*z);
+      bottom = Math.min(bottom, y + lo*z);
+    }
+  }
+  if (!Number.isFinite(near)) return fallback();
+  const dist = Math.max((rightmost-left)/(2*w), (top-bottom)/(hi-lo), near+camera.near*2, 0.008);
+  const target = center.addScaledVector(right, (rightmost+left)/2)
+    .addScaledVector(up, (top + bottom - dist*(hi+lo))/2);
+  return { target, dist };
+}
+
+function frameWorldBoxPreservingAngle(box: THREE.Box3, assembly = false) {
   if (!camera || !controls || box.isEmpty()) return;
   camera.updateMatrixWorld();
   const offset = camera.position.clone().sub(controls.target);
@@ -6047,7 +6542,7 @@ function frameWorldBoxPreservingAngle(box: THREE.Box3) {
   camera.far = Math.max(Math.max(modelRadius, boxRadius) * 140, 10);
   camera.updateProjectionMatrix();
 
-  const framed = computeBoxFraming(box, dir, right, camUp, hud);
+  const framed = (assembly ? fitAssembly : computeBoxFraming)(box, dir, right, camUp, hud);
   camera.position.copy(framed.target).addScaledVector(dir, framed.dist);
   controls.target.copy(framed.target);
   controls.update();
@@ -6076,21 +6571,26 @@ function frameVisibleParts() {
   const curFrame = ex > 1e-4 ? computeBoxFraming(curBox, dir, right, camUp, hudActive) : baseFrame;
   lastExplodeCamScale = ex > 1e-4 ? Math.max(1.0, Math.min(3.4, curFrame.dist / Math.max(baseFrame.dist, 1e-4))) : 1.0;
   lastExplodeTargetOffset.copy(ex > 1e-4 ? curFrame.target.clone().sub(baseFrame.target) : new THREE.Vector3());
-  frameWorldBoxPreservingAngle(curBox);
+  frameWorldBoxPreservingAngle(curBox, true);
 }
 
 /**
  * Smoothly center & zoom onto a single part or sub-assembly while keeping surrounding context visible.
  */
+function focusSelected(){
+  if(props.selectedPartId) focusPart(props.selectedPartId);
+}
 function focusPart(partId: string) {
   if (!camera || !controls || !partId) return;
   const box = new THREE.Box3();
   const resolved = resolveSoloKeepIds(props.blueprint?.parts || [], partId);
   const keepLower = new Set(Array.from(resolved.keepIds).map((s) => s.toLowerCase()));
   keepLower.add(partId.toLowerCase());
+  const focusMeshes:THREE.Mesh[]=[];
   for (const mm of managedMeshes) {
     if (!mm.mesh.visible) continue;
     if (keepLower.has(mm.partId.toLowerCase()) || keepLower.has(mm.mesh.name.toLowerCase())) {
+      focusMeshes.push(mm.mesh);
       mm.mesh.updateWorldMatrix(true, false);
       box.union(new THREE.Box3().setFromObject(mm.mesh));
     }
@@ -6105,7 +6605,16 @@ function focusPart(partId: string) {
     }
   }
   if (!box.isEmpty()) {
-    frameWorldBoxPreservingAngle(box);
+    viewDirty.value=true;
+    const angle=camera.position.clone().sub(controls.target).normalize().toArray()
+    const next=sightline(managedMeshes.map(m=>m.mesh),focusMeshes,angle)
+    glideCamera(()=>{
+      if(next!==angle&&camera&&controls){
+        camera.position.fromArray(next).add(controls.target)
+        camera.lookAt(controls.target)
+      }
+      frameWorldBoxPreservingAngle(box)
+    });
   }
 }
 
@@ -6125,6 +6634,9 @@ function setCameraPreset(preset: CameraPreset) {
     case "back":
       dir.set(0, 0, -1);
       break;
+    case "left":
+      dir.set(-1, 0, 0);
+      break;
     case "side":
       dir.set(1, 0, 0);
       break;
@@ -6138,7 +6650,7 @@ function setCameraPreset(preset: CameraPreset) {
       break;
     case "hero":
     default:
-      dir.set(0.72, 0.42, 0.86).normalize();
+      dir.fromArray(props.project?.presentation?.cameraDirection ?? [0.63, 0.62, 0.95]).normalize();
       break;
   }
 
@@ -6148,7 +6660,7 @@ function setCameraPreset(preset: CameraPreset) {
   const hudBase = computeHudSafeBand(false);
   const hudActive = computeHudSafeBand(ex > 1e-4);
   const { baseBox, curBox } = getVisibleBoundsPair(ex);
-  const baseFrame = computeBoxFraming(baseBox, dir, right, camUp, hudBase);
+  const baseFrame = (ex > 1e-4 ? computeBoxFraming : fitAssembly)(baseBox, dir, right, camUp, hudBase);
   const curFrame = ex > 1e-4 ? computeBoxFraming(curBox, dir, right, camUp, hudActive) : baseFrame;
 
   const activeSize = curBox.isEmpty() ? new THREE.Vector3(modelRadius * 2, modelRadius * 2, modelRadius * 2) : curBox.getSize(new THREE.Vector3());
@@ -6167,8 +6679,16 @@ function setCameraPreset(preset: CameraPreset) {
   requestRender(6);
 }
 
+function syncManagedOriginalMaterials() {
+  for (const mm of managedMeshes) {
+    if (!mm.hasCustomClone) {
+      mm.originalMaterials = Array.isArray(mm.mesh.material) ? [...mm.mesh.material] : [mm.mesh.material];
+    }
+  }
+}
+
 function applySceneLighting(root: THREE.Object3D) {
-  if (!renderer || !scene || !camera || !stageWrap.value) return;
+  if (!renderer || !rendererReady || !scene || !camera || !stageWrap.value) return;
   stagePost?.dispose();
   stagePost = null;
   editorialLighting?.dispose();
@@ -6176,25 +6696,49 @@ function applySceneLighting(root: THREE.Object3D) {
 
   const size = modelBox.isEmpty() ? new THREE.Vector3() : modelBox.getSize(new THREE.Vector3());
   const maxDim = Math.max(size.x, size.y, size.z);
-  const resolved = resolveLightingSpec(props.blueprint?.lighting, {
+  // Explicit material inspection overrides the auto-sun for large furniture
+  // and interiors. Leave all other projects on their normal lighting preset.
+  const lighting = props.project?.presentation?.lighting === "soft"
+    ? { preset: "studio" as const } : props.blueprint?.lighting;
+  const resolved = resolveLightingSpec(lighting, {
     maxDim,
     category: props.blueprint?.category,
   });
 
+  canRelight.value=resolved.preset==="studio" && props.project?.presentation?.lighting!=="soft";
   if (resolved.preset === "studio") {
     studioLightRig?.setVisible(true);
-    renderer.toneMapping = toThreeToneMapping(resolved.tone_mapping);
-    renderer.shadowMap.enabled = false;
-    if (!envTexture) envTexture = createStudioLightTentEnv(renderer);
-    scene.environment = envTexture;
-    prepareShadowReceivers(root, false);
+    renderer.toneMapping = props.blueprint?.lighting?.tone_mapping ? toThreeToneMapping(resolved.tone_mapping) : THREE.NeutralToneMapping;
+    const shadows=!props.creationOpen && props.project?.presentation?.lighting!=="soft" && managedMeshes.length<1400 && !!studioLightRig;
+    if(studioLightRig){
+      const k=studioLightRig.key
+      k.castShadow=shadows
+      if(shadows){
+        k.shadow.mapSize.setScalar(window.innerWidth<=740?1024:2048)
+        k.shadow.bias=-0.00012
+        k.shadow.normalBias=modelRadius*.00087
+        k.shadow.radius=2.6
+        k.shadow.intensity=.76
+        k.shadow.needsUpdate=true
+      }
+    }
+    renderer.shadowMap.enabled=shadows
+    renderer.shadowMap.type=THREE.PCFShadowMap
+    if(props.project?.presentation?.lighting==="soft"){
+      if (!envTexture) envTexture = createStudioLightTentEnv(renderer);
+      scene.environment = envTexture;
+    }else scene.environment=contrastEnv(renderer);
+    prepareShadowReceivers(root, shadows);
+    syncManagedOriginalMaterials();
     syncStudioLighting();
     return;
   }
 
+  if(studioLightRig)studioLightRig.key.castShadow=false
   studioLightRig?.setVisible(false);
   prepareShadowReceivers(root, resolved.sun.enabled);
   editorialLighting = createEditorialLightingRig(scene, renderer, resolved, modelBox, bpToWorld, () => requestRender(3));
+  syncManagedOriginalMaterials();
 
   const w = Math.max(stageWrap.value.clientWidth, 1);
   const h = Math.max(stageWrap.value.clientHeight, 1);
@@ -6205,6 +6749,9 @@ function applySceneLighting(root: THREE.Object3D) {
 
 function syncStudioLighting() {
   if (!studioLightRig || !camera || !controls || !renderer || !scene) return;
+  const custom=!props.creationOpen && canRelight.value && lightingMode.value==="studio" && localLamp.value
+  scene.environmentRotation.y=custom?custom.angle*Math.PI/180:0
+  contact?.direction(custom?toDirection(custom):undefined)
   if (editorialLighting) {
     const baseExp = editorialLighting.spec.exposure;
     const brightBoost = lightingMode.value === "bright" ? 1.16 : 1.0;
@@ -6220,8 +6767,55 @@ function syncStudioLighting() {
     explodePct.value / 100,
     backdrop.value === "paper"
   );
+  // The rig resets these intensities on each update. For material inspection
+  // use the broad light tent instead of several strong point-like highlights.
+  if (props.project?.presentation?.lighting === "soft") {
+    studioLightRig.key.intensity *= 0.45;
+    studioLightRig.rim.intensity *= 0.27;
+    studioLightRig.fill.intensity *= 0.55;
+    studioLightRig.under.intensity *= 0.5;
+    studioLightRig.hemi.intensity *= 1.15;
+    renderer.toneMappingExposure = exposure * 0.80;
+    scene.environmentIntensity = envIntensity * 0.38;
+    return;
+  }
+  if(lightingMode.value==="studio"){
+    const {key,rim,hemi,under,fill}=studioLightRig;
+    const sun=props.blueprint?.lighting?.sun;
+    const [x,y,z]=custom?toDirection(custom):sun?.dir||[-.77,1.27,.54];
+    key.position.set(x,y,z).multiplyScalar(4).add(controls.target);
+    rim.position.set(.66,.88,-1).applyAxisAngle(new THREE.Vector3(0,1,0),scene.environmentRotation.y).multiplyScalar(4).add(controls.target);
+    key.color.set(sun?.color||0xffefd9);rim.color.setHex(backdrop.value==="paper"?0xb3d9ff:0x7bbcff);
+    key.intensity=2.06;
+    rim.intensity=1.92;
+    hemi.intensity=.64+explodePct.value*.003;
+    fill.intensity*=.27;
+    under.intensity*=.59;
+    renderer.toneMappingExposure=props.blueprint?.lighting?.exposure||1;
+    scene.environmentIntensity=backdrop.value==="paper"?.87:.76;
+    locateKeyShadow(studioLightRig)
+    return;
+  }
   renderer.toneMappingExposure = exposure;
   scene.environmentIntensity = envIntensity;
+  locateKeyShadow(studioLightRig)
+}
+
+// Anchor the shadow frustum to the assembly. Targeting the selected part
+// instead would shift the texel grid with every zoom or pan.
+function locateKeyShadow(rig:ReturnType<typeof createStudioLightRig>){
+  const key=rig.key
+  if(!key.castShadow)return
+  const r=modelRadius*(1.025+explodePct.value*.015)
+  const v=key.position.clone().sub(key.target.position).normalize()
+  key.position.copy(modelCenter).addScaledVector(v,r*3)
+  key.target.position.copy(modelCenter)
+  key.target.updateMatrixWorld(true)
+  const cam=key.shadow.camera
+  cam.left=cam.bottom=-r
+  cam.right=cam.top=r
+  cam.near=r;cam.far=5*r
+  cam.updateProjectionMatrix()
 }
 
 function focusPoint(ptBp: [number, number, number]) {
@@ -6255,7 +6849,12 @@ function raycastVisibleMeshes(clientX: number, clientY: number) {
   return raycaster.intersectObjects(visibleMeshes, false);
 }
 
+function onLostPointer(e:PointerEvent) {
+  gesture.end(e);
+  if(activeDrag && activeDrag.pointerId===e.pointerId) onPointerUp(e);
+}
 function onPointerDown(e: PointerEvent) {
+  if(!gesture.begin(e))return;
   pointerDownPos.x = e.clientX;
   pointerDownPos.y = e.clientY;
   // Pause Guided Tour / Recorded Replay cleanly on any user interaction with the 3D stage
@@ -6263,6 +6862,7 @@ function onPointerDown(e: PointerEvent) {
   if (props.creationOpen && props.creationSession?.followLive && props.pipeline?.active) {
     props.creationSession.followLive = false;
   }
+  if(panMode.value || (!props.creationOpen && !showHotspots.value && !focusedDisplayId.value))return;
   if (e.button !== 0 || measuring.value || pinMode.value || Boolean(props.isolatedLabel) || !canvasEl.value || !camera) return;
 
   const hits = raycastVisibleMeshes(e.clientX, e.clientY);
@@ -6410,6 +7010,9 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  gesture.move(e);
+  if(e.buttons && !activeDrag && !flight && !props.creationOpen && !focusedDisplayId.value &&
+    Math.hypot(e.clientX-pointerDownPos.x,e.clientY-pointerDownPos.y)>4) cancelNavigation();
   if (!canvasEl.value || !camera) return;
   const rect = canvasEl.value.getBoundingClientRect();
   const localX = e.clientX - rect.left;
@@ -6521,8 +7124,8 @@ function onPointerMove(e: PointerEvent) {
         deltaDeg = proj * 2.2;
       }
       activeDrag.recentVelDegPerSec = activeDrag.recentVelDegPerSec * 0.4 + (deltaDeg / dtSec) * 0.6;
-      if (kind === "spin" && Math.abs(span) >= 359) {
-        nextVal = (((curVal + deltaDeg) % 360) + 360) % 360;
+      if (freeSpin(j)) {
+        nextVal = spinValue(curVal + deltaDeg,minV);
       } else {
         nextVal = Math.max(minV, Math.min(maxV, curVal + deltaDeg));
       }
@@ -6542,6 +7145,7 @@ function onPointerMove(e: PointerEvent) {
   }
 
   // 2. Hover affordance detection (desktop mouse only, throttled to ~30Hz)
+  if(!props.creationOpen && !showHotspots.value && !focusedDisplayId.value)return;
   if (e.pointerType === "touch" || measuring.value || pinMode.value || !modelContainer) return;
   if (props.isolatedLabel) {
     hoverJointById(null);
@@ -6581,6 +7185,7 @@ function onPointerLeave() {
 }
 
 function onPointerUp(e: PointerEvent) {
+  const tap=gesture.end(e);
   if (!canvasEl.value || !camera || !modelContainer) return;
 
   // Complete active direct 3D interaction gesture
@@ -6594,6 +7199,7 @@ function onPointerUp(e: PointerEvent) {
     } catch {}
 
     const j = drag.active.def;
+    if (!tap) drag.movedPx=Math.max(6,drag.movedPx);
     if (drag.momentaryPressDownMs != null) {
       // Smooth spring-return momentary push-button back to rest after click or hold (never double-fires!)
       smoothJointTargets.set(j.id, { target: j.range[0] ?? 0, snapSound: false });
@@ -6639,10 +7245,10 @@ function onPointerUp(e: PointerEvent) {
     return;
   }
 
-  if (Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
+  if (!tap || panMode.value || Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) return;
 
   // Direct capacitive tap on non-joint live displays (e.g. TP-7 OLED or top OLED)!
-  if (!pinMode.value && !measuring.value && tryHandleDisplayTouch(e.clientX, e.clientY)) return;
+  if ((showHotspots.value || props.creationOpen || focusedDisplayId.value) && !pinMode.value && !measuring.value && tryHandleDisplayTouch(e.clientX, e.clientY)) return;
 
   // Tapping the canvas dismisses stacked popovers cleanly (keep inline Explode bar open while inspecting parts!)
   if (cameraMenuOpen.value) cameraMenuOpen.value = false;
@@ -6681,7 +7287,8 @@ function onPointerUp(e: PointerEvent) {
     if (lastPartClickId === partId && nowClick - lastPartClickMs < 360) {
       lastPartClickId = "";
       lastPartClickMs = 0;
-      emit("isolate-part", partId);
+      if(props.creationOpen)emit("isolate-part",partId);
+      else { emit("select-part",partId); focusPart(partId); }
     } else {
       lastPartClickId = partId;
       lastPartClickMs = nowClick;
@@ -6691,7 +7298,7 @@ function onPointerUp(e: PointerEvent) {
 }
 
 function animate() {
-  if (document.hidden) {
+  if (document.hidden || props.sceneCovered) {
     rafActive = false;
     return;
   }
@@ -6769,7 +7376,7 @@ function animate() {
         continue;
       }
       const cur = jointValues[jid] ?? 0;
-      const next = (((cur + state.velDegPerSec * dt) % 360) + 360) % 360;
+      const next = spinValue(cur + state.velDegPerSec * dt,Math.min(...j.range));
       jointValues[jid] = next;
       state.velDegPerSec *= Math.exp(-3.2 * dt);
       propagateDrivenJoints(jid);
@@ -6825,38 +7432,7 @@ function animate() {
       const t = activeSeq.loop !== false ? demoClock % dur : Math.min(demoClock, dur);
       if (activeSeq.loop === false && demoClock >= dur) playingDemo.value = false;
 
-      // Reset sequenced joints to rest at start of loop, then evaluate steps in chronological order
-      for (const st of activeSeq.steps) {
-        const j = joints.value.find((x) => x.id === st.joint);
-        if (!j) continue;
-        if (t < st.start_s && st === activeSeq.steps.find((s) => s.joint === st.joint)) {
-          jointValues[j.id] = st.from ?? j.range[0] ?? 0;
-        }
-      }
-      for (const st of activeSeq.steps) {
-        const j = joints.value.find((x) => x.id === st.joint);
-        if (!j) continue;
-        if (t < st.start_s) continue;
-        const localU = Math.min(1, (t - st.start_s) / Math.max(0.02, st.duration_s));
-        const fromVal = st.from ?? j.range[0] ?? 0;
-        const toVal = st.to ?? j.range[1] ?? 0;
-        if (st.easing === "pulse") {
-          const tri = localU < 0.4 ? localU / 0.4 : 1 - (localU - 0.4) / 0.6;
-          jointValues[j.id] = fromVal + (toVal - fromVal) * (tri * tri * (3 - 2 * tri));
-        } else if (st.easing === "linear") {
-          jointValues[j.id] = fromVal + (toVal - fromVal) * localU;
-        } else if (st.easing === "snap") {
-          const snapU = 1 - Math.pow(1 - localU, 4);
-          jointValues[j.id] = fromVal + (toVal - fromVal) * snapU;
-        } else if (st.easing === "spring") {
-          const springU = localU >= 1 ? 1 : 1 - Math.exp(-7 * localU) * Math.cos(14 * localU);
-          jointValues[j.id] = fromVal + (toVal - fromVal) * springU;
-        } else {
-          const eased = localU * localU * (3 - 2 * localU);
-          jointValues[j.id] = fromVal + (toVal - fromVal) * eased;
-        }
-        propagateDrivenJoints(j.id);
-      }
+      applySequence(activeSeq, t, joints.value, jointValues, propagateDrivenJoints);
 
       // Live harmonic oscillation for any `oscillate` joints (e.g. balance wheel at 4Hz!)
       for (const j of joints.value) {
@@ -6947,8 +7523,16 @@ function animate() {
 
   if (kinematicsDirty) applyKinematics();
 
+  updateNavigation(now,dt);
   const moved = controls?.update() ?? false;
-  if (renderer && scene && camera) {
+  if (renderer && rendererReady && scene && camera) {
+    if(contact) {
+      const hide=props.creationOpen||props.hiddenParts.size||xrayShell.value||wireframe.value||
+        densityHeatmap.value||sectionAxis.value!=="off"||backdrop.value==="blueprint"||gltfAnimPlaying;
+      const slope=controls? (camera.position.y-controls.target.y) / Math.max(.00001,camera.position.distanceTo(controls.target)) : 0;
+      contact.draw(renderer,now,hide ? 0 : (backdrop.value==="paper"?.80:1.02)*
+        smoothstep(.015,.19,slope)*(1-smoothstep(0,18,explodePct.value)));
+    }
     const isClayPbrSplit = Boolean(
       props.creationOpen &&
         props.creationSession?.compareMode === "clay_pbr" &&
@@ -7025,8 +7609,14 @@ function animate() {
       renderer.render(scene, camera);
     }
     if(controls && canvasEl.value)stageAxes.value?.sync(camera,controls.target,canvasEl.value.clientHeight,bpToWorld);
+    if (labelsVisible.value && props.blueprint && stageWrap.value && managedMeshes.length) {
+      drawLabels(renderer, camera, getRendererBackendLabel(renderer) === "WebGPU" ? labelCanvas.value : null,
+        props.blueprint.parts, managedMeshes, units.value,
+        stageWrap.value.clientWidth, stageWrap.value.clientHeight, props.selectedPartId);
+    }
     if (measuring.value) drawRuler();
     updateProjectedCallouts();
+    syncGrip();
     updateProjectedHotspots();
   }
 
@@ -7045,6 +7635,7 @@ function animate() {
     runningTriggers.size > 0 ||
     Boolean(explodeTween) ||
     Boolean(activeDrag) ||
+    Boolean(flight) || turning.value ||
     moved ||
     dirtyFrames > 1;
   if (keepRunning) {
@@ -7083,6 +7674,28 @@ watch(showComGizmo, (v) => {
   if (comGroup) comGroup.visible = v;
   requestRender(2);
 });
+
+function togglePartLabels() {
+  if (!partLabels.value) {
+    showHotspots.value = showPins.value = false;
+    if (focusedDisplayId.value) exitScreenFocus();
+    if (measuring.value) clearMeasure();
+    sectionAxis.value = "off";
+  }
+  partLabels.value = !partLabels.value;
+  activeSheet.value = null;
+  const url = new URL(window.location.href);
+  if (partLabels.value) url.searchParams.set("labels","1");
+  else url.searchParams.delete("labels");
+  history.replaceState(history.state, "", url);
+}
+
+const labelsVisible = computed(() => partLabels.value && !loading.value && !showStageBoard.value &&
+  !focusedDisplayId.value && !pinMode.value && !showPins.value && !showHotspots.value &&
+  !props.creationOpen && !capturing.value && !replaying.value && !measuring.value &&
+  !props.compareConcept && sectionAxis.value === "off" && (!activeSheet.value || activeSheet.value === "explode"));
+watch([partLabels, () => props.blueprint], disposeLabels);
+watch(labelsVisible, () => requestRender(), { flush:"post" });
 
 watch(showPins, () => {
   updateProjectedCallouts();
@@ -7239,10 +7852,14 @@ function isEditableEventTarget(target: EventTarget | null): boolean {
 }
 
 function onHardwareKeyDown(e: KeyboardEvent) {
-  if(props.suspended)return;
+  if(props.suspended||e.defaultPrevented||props.stageVisible===false)return;
+  if(e.key==="Escape" && labOpen.value){labOpen.value=false;return}
+  if(e.key==="Escape" && activeSheet.value && !props.creationOpen){activeSheet.value=null;return}
+  if(e.key==="Escape" && (panMode.value||turning.value||showHotspots.value) && !props.creationOpen){returnToOrbit();return}
   if(e.key==="Escape" && measuring.value){ clearMeasure();return }
   if(e.key==="Escape" && pinMode.value){ togglePinMode();return }
   if (isEditableEventTarget(e.target)) return;
+  if((e.target as HTMLElement)?.closest?.(".light-pad"))return;
   if (e.key === "Escape") {
     if (props.hiddenParts.size > 0) {
       e.preventDefault();
@@ -7256,6 +7873,18 @@ function onHardwareKeyDown(e: KeyboardEvent) {
     }
   }
   const inputs = getDeclaredSimInputs();
+  if(!props.creationOpen && !focusedDisplayId.value && !e.metaKey && !e.ctrlKey && !e.altKey &&
+      !(e.target as Element)?.closest?.('button,dialog,[role="dialog"],[contenteditable],a,summary') &&
+      !inputs.some(i=>i.keys?.includes(e.code)||i.keys?.includes(e.key))){
+    const key=e.key.toLowerCase();
+    if(key==='v'&&viewShelf.value){e.preventDefault();if(!e.repeat) cameraDock.value?.save();return}
+    if(['f','+','=','-','home',' '].includes(key)){
+      e.preventDefault();
+      if(key===' ') {if(!e.repeat) playFromBar()}
+      else navigate(key==='f'?'fit':key==='home'?'reset':key==='-'?'out':'in');
+      return;
+    }
+  }
   if (inputs.length === 0) return;
   const matched = inputs.filter((i) => (i.keys || []).includes(e.code) || (i.keys || []).includes(e.key));
   if (matched.length === 0) return;
@@ -7301,6 +7930,7 @@ function onHardwareKeyUp(e: KeyboardEvent) {
 }
 
 function onWindowBlur() {
+  gesture.clear();
   if (activeHardwareKeys.size === 0) return;
   activeHardwareKeys.clear();
   if (applyHoldInputsForJoints()) {
@@ -7396,6 +8026,17 @@ onMounted(() => {
   window.addEventListener("keyup", onHardwareKeyUp);
   window.addEventListener("blur", onWindowBlur);
   (window as unknown as Record<string, unknown>).__bdStage = {
+    getLoadState: () => ({
+      url: glbMountTracker.mountedUrlBase,
+      meshes: managedMeshes.length,
+      loading: loading.value || glbMountTracker.loading,
+      blockout: isBlockoutMode.value,
+      error: glbMountTracker.failedUrlBase && glbMountTracker.failedUrlBase === props.glbUrl?.split("?")[0]
+        ? glbMountTracker.failedReason : null,
+      clips: gltfAnimations.map(clip => clip.name),
+      backend: getRendererBackendLabel(renderer),
+    }),
+    getRendererBackend: () => getRendererBackendLabel(renderer),
     getSimVars: () => (simEngine ? { ...simEngine.vars } : null),
     getJointValues: () => ({ ...jointValues }),
     setJointValue: (id: string, val: number) => {
@@ -7441,6 +8082,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  componentUnmounted = true;
+  rendererReady = false;
   tactileAudio.stopAllLoops();
   document.removeEventListener("visibilitychange", onVisibilityChange);
   window.removeEventListener("keydown", onHardwareKeyDown);
@@ -7470,12 +8113,25 @@ onBeforeUnmount(() => {
   stagePost?.dispose();
   editorialLighting?.dispose();
   envTexture?.dispose();
+  reflectionTarget?.dispose();
+  studioLightRig?.key.shadow.dispose();
   backdropBgTexture?.dispose();
   controls?.dispose();
+  groundGrid?.geometry.dispose();
+  (groundGrid?.material as THREE.Material | undefined)?.dispose();
   renderer?.dispose();
 });
 
+let previewId:string|null=null;
+function previewPart(id:string|null){
+  if(id===previewId)return;
+  previewId=id;
+  applyMaterialState();
+  requestRender(2);
+}
 defineExpose({
+  capturing,canRecord,armGesture,
+  previewPart,
   startReviewPin:()=>{if(!pinMode.value)togglePinMode()},
   setCameraPreset,
   focusPoint,

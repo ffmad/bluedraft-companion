@@ -65,7 +65,7 @@
             </div>
             <div class="sh-hero-meta">
               <div class="sh-live-kicker">
-                {{ visibilityLabel(form.visibility) }} · @{{ status.handle }}
+                {{ visibilityLabel(props.access.visibility) }} · @{{ status.handle }}
               </div>
               <h2 class="sh-hero-title-static">{{ form.name }}</h2>
               <p class="sh-hero-sub">{{ form.tagline }}</p>
@@ -217,25 +217,14 @@
             <pre class="sh-embed-code"><code>{{ embedSnippet(liveEmbedUrl) }}</code></pre>
           </div>
 
-          <!-- 3-WAY TACTILE VISIBILITY SELECTOR -->
-          <div class="sh-vis-grid" role="radiogroup" :aria-label="tr('Visibility')">
-            <button
-              v-for="opt in visibilityOptions"
-              :key="opt.value"
-              type="button"
-              role="radio"
-              :aria-checked="form.visibility === opt.value"
-              class="sh-vis-card"
-              :class="{ active: form.visibility === opt.value }"
-              @click="form.visibility = opt.value"
-            >
-              <div class="sh-vis-top">
-                <StudioIcon :name="opt.icon" :size="15" />
-                <strong>{{ opt.label }}</strong>
-              </div>
-              <span>{{ opt.hint }}</span>
-            </button>
-          </div>
+          <button type="button" class="sh-vis-card active" :disabled="busy" @click="emit('change-access')">
+            <div class="sh-vis-top">
+              <StudioIcon :name="audiences[access.visibility].icon" :size="15" />
+              <strong>{{ tr(audiences[access.visibility].label) }}</strong>
+              <StudioIcon name="edit" :size="14" />
+            </div>
+            <span>{{ tr(audiences[access.visibility].hint) }} · {{ tr("Studio sharing") }}</span>
+          </button>
 
           <!-- RELEASE NOTE (SHOWN CLEANLY WHEN UPDATING EXISTING BUILD) -->
           <div v-if="isOwnedOnStudio" class="sh-note-row">
@@ -375,7 +364,10 @@ import type { ProjectManifest } from "../types";
 import type { StudioStatus } from "./StudioConnectModal.vue";
 import { humanizeLabel } from "../utils/format";
 
+import {audiences,type Access} from "../utils/visibility";
 const props = defineProps<{
+  access: Access;
+  initialSlug:string;
   open: boolean;
   project: ProjectManifest | null;
   status: StudioStatus;
@@ -401,14 +393,9 @@ function prettyProjectTitle(project: ProjectManifest): string {
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "open-connect"): void;
+  (e: "change-access"): void;
   (e: "published"): void;
 }>();
-
-const visibilityOptions = [
-  { value: "public" as const, icon: "globe", label: "Public", hint: "Explore & profile" },
-  { value: "unlisted" as const, icon: "link", label: "Unlisted", hint: "Anyone with link" },
-  { value: "private" as const, icon: "lock", label: "Private", hint: "Only you" },
-];
 
 const useCaseOptions = [
   { id: "3d-print", label: "3D Print · STL" },
@@ -433,7 +420,6 @@ const form = reactive({
   useCases: ["3d-print", "game", "video"] as string[],
   tagline: "",
   versionSummary: "",
-  visibility: "public" as "public" | "unlisted" | "private",
   allowDownload: true,
   allowFork: true,
   includeSource: false,
@@ -614,7 +600,6 @@ function formatWhen(iso?: string | null): string {
 
 function applyRemoteDefaults(remote: RemoteProjectInfo | null | undefined) {
   if (!remote?.exists || !remote.isOwner) return;
-  if (remote.visibility) form.visibility = remote.visibility;
   if (remote.name && form.name === defaultNameForProject.value) form.name = remote.name;
   if (remote.tagline && form.tagline === defaultTaglineForProject.value) form.tagline = remote.tagline;
   if (remote.domain) form.domain = remote.domain;
@@ -671,12 +656,11 @@ watch(
       defaultNameForProject.value = niceName;
       defaultTaglineForProject.value = niceTagline;
       form.name = niceName;
-      form.slug = props.project.id;
+      form.slug = props.initialSlug;
       form.tagline = niceTagline;
-      form.visibility = "public";
 
       const cached = props.initialRemote;
-      const matchesCache = Boolean(cached && cached.slug === props.project.id && cached.remote);
+      const matchesCache = Boolean(cached && cached.slug === props.initialSlug && cached.remote);
       remoteInfo.value = matchesCache ? cached!.remote || null : null;
       localBundle.value = matchesCache ? cached!.local || null : null;
       localAhead.value = matchesCache ? Boolean(cached!.localAhead) : false;
@@ -707,7 +691,7 @@ onBeforeUnmount(() => {
 });
 
 async function submitPublish() {
-  if (!props.project || slugTakenByOther.value) return;
+  if (!props.project || props.access.visibility==="local" || slugTakenByOther.value) return;
   busy.value = true;
   errorMsg.value = "";
   try {
@@ -722,7 +706,7 @@ async function submitPublish() {
         useCases: form.useCases,
         tagline: form.tagline.trim(),
         versionSummary: form.versionSummary.trim() || undefined,
-        visibility: form.visibility,
+        visibility: props.access.visibility,
         allowDownload: form.allowDownload,
         allowFork: form.allowDownload && form.allowFork,
         includeSource: form.allowDownload && form.includeSource,
@@ -1090,13 +1074,8 @@ function copyString(text: string, key: "link" | "embed" | "live" | "live-embed")
   color: #34d399;
 }
 
-/* 3-WAY VISIBILITY SEGMENTED CARDS */
-.sh-vis-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
 .sh-vis-card {
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1564,7 +1543,6 @@ function copyString(text: string, key: "link" | "embed" | "live" | "live-embed")
   .sh-hero-card {
     grid-template-columns: 1fr;
   }
-  .sh-vis-grid,
   .sh-grid-2 {
     grid-template-columns: 1fr;
   }

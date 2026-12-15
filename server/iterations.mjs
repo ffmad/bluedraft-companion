@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseIteration, projectSeries } from "../src/utils/iterations.ts";
 import { humanizeLabel } from "../src/utils/labels.ts";
+import { lookFile } from "../packages/design-brain/shaders.mjs";
 import runner from "./project-runner.cjs";
 
 // Keep working artifacts inside the owning project's private history, outside
@@ -79,9 +80,15 @@ export async function packSource(project) {
     for (const f of fs.readdirSync(knowledge, { withFileTypes: true }))
       if (f.isFile() && /^[a-zA-Z0-9_-]+\.md$/.test(f.name)) notes.push("knowledge/" + f.name);
   }
+  const withLook = pkg => {
+    if (!project.look) return pkg;
+    const present = pkg.files.find(f => f.path === lookFile);
+    if (present && JSON.stringify(JSON.parse(Buffer.from(present.data, "base64"))) === JSON.stringify(project.look)) return pkg;
+    return runner.applyChanges(pkg, {[lookFile]: JSON.stringify(project.look,null,2)+"\n"});
+  };
   if (project.managed) {
     // Keep the complete portable source (including unreferenced attachments).
-    // Only blueprints and notes are exposed as editable files on the host.
+    // Editable overlays are part of the next archive revision.
     const digest = project.iteration.sourceRevision;
     if (!/^[0-9a-f]{64}$/.test(digest)) throw Error("Missing project revision");
     const src = path.join(path.dirname(project.dir), digest + ".bdproject");
@@ -95,9 +102,9 @@ export async function packSource(project) {
         throw Error("Unexpected external file in iteration");
       edits[name] = fs.readFileSync(file, "utf8");
     }
-    return runner.applyChanges(pkg, edits);
+    return withLook(runner.applyChanges(pkg, edits));
   }
-  return runner.pack(path.join(project.dir, project.tomlFile), notes);
+  return withLook(await runner.pack(path.join(project.dir, project.tomlFile), notes));
 }
 
 // Accept only the same declarative edits as project-runner, even if the client
@@ -131,14 +138,17 @@ function copyAssets(source, dest, nested = false) {
 }
 
 function editable(name) {
-  return name.endsWith(".bp.toml") || /^knowledge\/[a-zA-Z0-9_-]+\.md$/.test(name);
+  return name === lookFile || name.endsWith(".bp.toml") || /^knowledge\/[a-zA-Z0-9_-]+\.md$/.test(name);
 }
 
 function saveSource(dir, pkg, managed) {
   if (!pkg) return;
   runner.validate(pkg);
   for (const file of pkg.files) {
-    if (managed && !editable(file.path)) continue;
+    // Reopen the two review inputs beside the blueprint so Rust plan can
+    // revalidate them. Edits must still use the archive, never an overlay.
+    const reviewInput = file.path === "reference-intent.json" || file.path === "evidence.json";
+    if (managed && !editable(file.path) && !reviewInput) continue;
     const target = path.resolve(dir, file.path);
     if (!target.startsWith(dir + path.sep)) throw Error("Invalid project path");
     fs.mkdirSync(path.dirname(target), { recursive: true });

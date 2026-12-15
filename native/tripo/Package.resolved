@@ -1,0 +1,32 @@
+{
+  "originHash" : "86f649910f327ca7d555834a5e28506f25c2c852ac0c3678011bf4cbab0ecfb0",
+  "pins" : [
+    {
+      "identity" : "mlx-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/ml-explore/mlx-swift",
+      "state" : {
+        "revision" : "4838dd67987ffb10bfa75005cdf5f8766171d3e8",
+        "version" : "0.33.1"
+      }
+    },
+    {
+      "identity" : "swift-numerics",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-numerics",
+      "state" : {
+        "revision" : "0c0290ff6b24942dadb83a929ffaaa1481df04a2",
+        "version" : "1.1.1"
+      }
+    },
+    {
+      "identity" : "triposr-mlx-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/signalnotnoise/triposr-mlx-swift.git",
+      "state" : {
+        "revision" : "458d657912cfc2b7576cc4b18998837fd6214aba"
+      }
+    }
+  ],
+  "version" : 3
+}

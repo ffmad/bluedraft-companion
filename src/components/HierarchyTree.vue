@@ -90,6 +90,11 @@
         </button>
       </div>
 
+      <label v-if="parts.length" class="find-part">
+        <StudioIcon name="search" :size="16"/>
+        <input ref="partQuery" v-model="partSearch" type="search" :placeholder="tr('Find a part')" :aria-label="tr('Find a part')" @keydown.enter.prevent="focusFirst"/>
+        <small v-if="partSearch">{{matching}}</small><kbd v-else>/</kbd>
+      </label>
       <div class="panel-scroll">
         <details class="extra-sources" v-if="project"><summary>{{ tr('Files & subassemblies') }}</summary>
         <!-- Classification Breadcrumb -->
@@ -253,17 +258,6 @@
           </div>
         </div>
 
-        <!-- Quick Filter for Large Assemblies -->
-        <div v-if="parts.length > 8" style="margin-bottom: 10px;">
-          <input
-            v-model="partSearch"
-            class="field-input ctrl-sm"
-            type="search"
-            :placeholder="tr('Find a part')"
-            style="width: 100%;"
-          />
-        </div>
-
         <!-- Parts Grouped by Layer -->
         <div v-if="layerGroups.length === 0" class="list-card-detail">
           {{ partSearch.trim() ? "No matching parts." : "Waiting for blueprint parts…" }}
@@ -298,13 +292,14 @@
             v-for="p in grp.parts"
             :key="p.id"
             class="part-row"
+            @pointerenter="hover($event,p.id)" @pointerleave="hover($event,null)"
             :class="{
               selected: selectedPartId === p.id,
               'hidden-part': hiddenParts.has(p.id),
             }"
             :title="p.id"
-            @click="$emit('select-part', p.id)"
           >
+            <button class="part-select" :aria-pressed="selectedPartId===p.id" @click="$emit('select-part',p.id)">
             <span class="part-swatch" :style="{ background: p.color || '#64748b' }" />
             <div class="part-meta">
               <div class="part-id">
@@ -315,6 +310,7 @@
               </div>
               <div class="part-sub">{{ humanizeLabel(p.role) }} · {{ p.mass_g.toFixed(1) }}g</div>
             </div>
+            </button>
             <div class="part-actions" @click.stop>
               <button
                 class="tiny-btn"
@@ -357,6 +353,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  (e:"hover-part",partId:string|null):void;
   (e: "select-project", id: string): void;
   (e: "select-glb", url: string): void;
   (e: "select-part", partId: string | null): void;
@@ -431,10 +428,11 @@ const selectedPartModule = computed(() =>
 );
 
 const layerGroups = computed(() => {
-  const q = partSearch.value.trim().toLowerCase();
+  const q = partSearch.value.toLowerCase().split(/[\s_-]+/).filter(Boolean);
   const map = new Map<string, BlueprintPart[]>();
   for (const p of parts.value) {
-    if (q && !`${p.id} ${p.label} ${p.layer} ${p.role}`.toLowerCase().includes(q)) continue;
+    const names=[p.id,p.label,p.layer,p.role,p.material_class].join(" ").toLowerCase();
+    if (!q.every(word=>names.includes(word))) continue;
     const key = p.layer || "base";
     if (!map.has(key)) map.set(key, []);
     map.get(key)!.push(p);
@@ -500,7 +498,17 @@ function onMoveOrder(payload: { project: CatalogTreeProject; delta: number }) {
   });
 }
 
+const partQuery=ref<HTMLInputElement>();
+const matching=computed(()=>layerGroups.value.reduce((n,g)=>n+g.parts.length,0));
+function focusFirst() {
+  const first=layerGroups.value[0]?.parts[0];
+  if(first)emit('select-part',first.id);
+}
+function hover(e:PointerEvent,id:string|null){
+  if(e.pointerType==='mouse')emit('hover-part',id)
+}
 defineExpose({
+  findPart:()=>partQuery.value?.focus(),
   setMode: (mode: "parts" | "catalog") => {
     leftMode.value = mode;
   },

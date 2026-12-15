@@ -180,7 +180,7 @@ function imageBlobAndName(filePath, baseName) {
   return { blob: new Blob([buf], { type: mimeForExt(filename) }), filename };
 }
 
-function resolveProjectRelFile(proj, relOrUrl) {
+export function resolveProjectRelFile(proj, relOrUrl) {
   if (!relOrUrl) return null;
   const cleanUrl = String(relOrUrl).split("?")[0];
   const apiPrefix = `/api/file/${encodeURIComponent(proj.id)}/`;
@@ -202,7 +202,7 @@ function coverCandidateScore(filePath) {
   if (/(^|[_-])hero([_.-]|$)/.test(base)) score += 100;
   if (/(^|[_-])(beauty|studio|showcase|front|34|render)([_.-]|$)/.test(base)) score += 50;
   if (/jolteon/.test(base)) score += 25;
-  if (/(4view|4state|sheet|grid|proof|contact|diff|trace|exploded|webgl|screenshot|raw[_-])/.test(base)) score -= 90;
+  if (/(4view|4state|sheet|grid|proof|contact|diff|trace|exploded|webgpu|webgl|screenshot|raw[_-])/.test(base)) score -= 90;
   return score;
 }
 
@@ -280,7 +280,7 @@ function computeEnvelopeMm(bp) {
 function summarizeLocalBundle(proj) {
   if (!proj) return null;
   const g0 = proj.glbs?.[0] || null;
-  const rawGlb = g0 ? resolveProjectRelFile(proj, g0.file || g0.name || g0.url) : null;
+  const rawGlb = g0 ? resolveProjectRelFile(proj, g0.file || g0.url || g0.name) : null;
   const bpPath = path.join(proj.dir, "blueprint.json");
   const hasBlueprint = fs.existsSync(bpPath);
   const tomlPath = proj.tomlFile ? path.join(proj.dir, proj.tomlFile) : null;
@@ -416,10 +416,187 @@ function buildImportAiPrompt(studioUrl, proj) {
   ].join("\n");
 }
 
-/**
- * Handles /api/studio/* routes inside BlueDraft Companion's HTTP server.
- * Returns true if the request was handled, false otherwise.
- */
+// Build Studio's multipart request for either an explicit publish or a model-only automatic release.
+export async function uploadStudioBundle({ proj, body, creds, getOptimizedFile, modelOnly = false, beforeSend }) {
+  const name = String(body.name || proj.displayName || proj.name || proj.id).trim();
+  const slug = sanitizeSlug(body.slug || proj.id || name);
+  const tagline = String(body.tagline || proj.notes || `Published from BlueDraft Companion`).trim();
+  const domain = ["architecture", "furniture", "products", "vehicles", "nature", "props"].includes(
+    String(body.domain || "").toLowerCase()
+  )
+    ? String(body.domain).toLowerCase()
+    : "products";
+  const category = String(body.category || "Products").trim();
+  const useCases = Array.isArray(body.useCases) && body.useCases.length ? body.useCases : ["3d-print", "game", "video"];
+  const visibility = body.visibility;
+  if (!["public","unlisted","private"].includes(visibility)) {
+    throw Object.assign(new Error("Choose an explicit Studio audience."), {status:400});
+  }
+  const allowDownload = body.allowDownload !== false;
+  const allowFork = allowDownload && body.allowFork !== false;
+
+  const fd = new FormData();
+  fd.set("name", name);
+  fd.set("slug", slug);
+  fd.set("tagline", tagline);
+  fd.set("domain", domain);
+  fd.set("category", category);
+  fd.set("useCases", JSON.stringify(useCases));
+  fd.set("visibility", visibility);
+  fd.set("allowDownload", String(allowDownload));
+  if (typeof body.versionSummary === "string" && body.versionSummary.trim()) {
+    fd.set("versionSummary", body.versionSummary.trim().slice(0, 140));
+  }
+  const withSources = !modelOnly && body.includeSource === true && allowDownload && Boolean(proj.tomlFile);
+  fd.set("allowFork",String(allowFork));
+  if(withSources) {
+    const pkg=await projectRunner.pack(path.join(proj.dir,proj.tomlFile));
+    fd.append("package",new Blob([JSON.stringify(pkg)],{type:"application/json"}),"source.bdproject");
+  }
+  if (Array.isArray(body.tags) && body.tags.length) {
+    fd.set("tags", JSON.stringify(body.tags));
+  } else if (!modelOnly && proj.tags?.length) {
+    fd.set("tags", JSON.stringify(proj.tags));
+  }
+
+  // Attach optimized GLB (auto Meshopt + WebP via Companion's web-optimizer.py!)
+  let glbPath = null;
+  if (proj.glbs?.length) {
+    const g0 = proj.glbs[0];
+    const rawGlb = resolveProjectRelFile(proj, g0.file || g0.url || g0.name);
+    if (rawGlb) {
+      glbPath = getOptimizedFile ? await getOptimizedFile("glb", rawGlb, 2048, 92).catch(() => rawGlb) : rawGlb;
+      fd.append("model", fileBlob(glbPath), `${slug}.glb`);
+    }
+  }
+
+  // Automatic releases never attach references, source, notes, firmware or reports.
+  if (!modelOnly) {
+    // Attach blueprint.json
+    const bpPath = path.join(proj.dir, "blueprint.json");
+    if (fs.existsSync(bpPath)) {
+      fd.append("blueprint", fileBlob(bpPath), "blueprint.json");
+    }
+
+    // Source files are opt-in.
+    if (withSources) {
+      const tomlPath = path.join(proj.dir, proj.tomlFile);
+      if (fs.existsSync(tomlPath)) {
+        fd.append("toml", fileBlob(tomlPath), proj.tomlFile);
+        fd.set("inlineToml", fs.readFileSync(tomlPath, "utf8"));
+      }
+    }
+
+    // Attach 2D blueprint SVG
+    const svgCandidates = [
+      path.join(proj.dir, "blueprint_2d.svg"),
+      path.join(proj.dir, `${proj.id}_blueprint.svg`),
+    ];
+    for (const sp of svgCandidates) {
+      if (fs.existsSync(sp)) {
+        fd.append("svg", fileBlob(sp), "blueprint_2d.svg");
+        break;
+      }
+    }
+
+    // Attach cover image (normalize filename extension to match actual binary magic bytes)
+    const coverPath = pickLocalCoverFile(proj);
+    if (coverPath) {
+      const { blob, filename } = imageBlobAndName(coverPath, path.basename(coverPath));
+      fd.append("cover", blob, filename);
+    }
+
+    // Attach concept reference image if distinct from cover (enables concept comparison on Studio)
+    const conceptPath = pickLocalConceptFile(proj);
+    if (conceptPath && conceptPath !== coverPath) {
+      const { blob, filename } = imageBlobAndName(conceptPath, path.basename(conceptPath));
+      fd.append("concept", blob, filename);
+    }
+
+    // Attach geo_report / tex_report
+    for (const [kind, fname] of [["geo", "geo_report.json"], ["tex", "tex_report.json"]]) {
+      const verified=path.join(proj.dir,"verify_"+kind+".json");
+      const p = fs.existsSync(verified)?verified:path.join(proj.dir, fname);
+      if (fs.existsSync(p)) fd.append(kind, fileBlob(p), fname);
+    }
+
+    // Attach edge diffs if present
+    const diffsMeta = [];
+    for (const d of proj.diffs || []) {
+      const fullOverlay = resolveProjectRelFile(proj, d.overlayUrl);
+      if (fullOverlay) {
+        const { blob, filename } = imageBlobAndName(fullOverlay, path.basename(fullOverlay));
+        fd.append(`diff_${d.id}`, blob, filename);
+        diffsMeta.push({
+          id: d.id,
+          label: d.label || d.id,
+          iou: d.report?.iou ?? null,
+          chamferPx: d.report?.chamfer_px ?? null,
+          passed: d.report?.passed ?? null,
+          report: d.report || null,
+        });
+      }
+    }
+    if (diffsMeta.length) fd.set("diffsMeta", JSON.stringify(diffsMeta));
+
+    // Attach declared display firmware modules (executed only inside Studio's opaque-origin sandbox)
+    const localFirmware = collectLocalFirmwareFiles(proj);
+    const firmwareMeta = [];
+    for (let i = 0; i < localFirmware.length; i++) {
+      const fw = localFirmware[i];
+      const field = `fw_${i}`;
+      fd.append(field, new Blob([fw.buf], { type: "text/plain; charset=utf-8" }), path.basename(fw.rel));
+      firmwareMeta.push({ field, path: fw.rel });
+    }
+    if (firmwareMeta.length) fd.set("firmwareMeta", JSON.stringify(firmwareMeta));
+
+    const bp = proj.blueprint || null;
+    const displays = bp?.sim?.displays || [];
+    const hasFirmware = displays.some((x) => Boolean(x.firmware)) || firmwareMeta.length > 0;
+    const frontDiff = diffsMeta.find((x) => /front/i.test(x.id)) || diffsMeta[0];
+    const stats = {
+      ...(proj.look ? {look:proj.look} : {}),
+      parts: bp?.parts?.length ?? 0,
+      joints: bp?.joints?.length ?? 0,
+      displays: displays.length,
+      hasSim: displays.length > 0,
+      hasFirmware,
+      sequencesCount: bp?.sequences?.length ?? 0,
+      envelopeMm: computeEnvelopeMm(bp),
+      massG: Math.round(Number(bp?.total_mass_g || 0)),
+      tris: proj.geoReport?.stats?.total_tris ?? proj.geoReport?.total_triangles ?? null,
+      frontIou: frontDiff?.iou ?? null,
+      gltfErrors: null,
+      geoPassed: proj.geoReport?.passed ?? null,
+      texPassed: proj.texReport?.passed ?? null,
+    };
+    fd.set("stats", JSON.stringify(stats));
+  }
+
+  if (!fd.has("model")) throw new Error("No completed model to publish.");
+  beforeSend?.(fd);
+  const upRes = await fetch(`${creds.studioUrl}/api/cli/publish/bundle`, {
+    method: "POST", redirect: "error",
+    headers: { Authorization: `Bearer ${creds.token}` },
+    body: fd,
+    signal: AbortSignal.timeout(90_000),
+  });
+  const upData = await upRes.json().catch(() => ({}));
+  if (!upRes.ok) {
+    throw Object.assign(new Error(upData.message || `Publish failed (${upRes.status})`), {status:upRes.status});
+  }
+
+  return {
+    ok: true,
+    project: upData.project,
+    versionNum: upData.project?.versions?.[0]?.version_num ?? null,
+    shortUrl: `${creds.studioUrl}${upData.shortUrl}`,
+    vanityUrl: `${creds.studioUrl}${upData.vanityUrl}`,
+    embedUrl: `${creds.studioUrl}${upData.embedUrl}`,
+  };
+}
+
+/** Returns true if a Companion Studio route handled the request. */
 export async function handleStudioBridgeRequest({
   req,
   res,
@@ -433,12 +610,14 @@ export async function handleStudioBridgeRequest({
   sendJson,
   broadcast,
   getOptimizedFile,
+  sharing,
+  credentials = readStudioCredentials,
 }) {
   if (!pathname.startsWith("/api/studio/")) return false;
 
   // 1. GET /api/studio/status
   if (pathname === "/api/studio/status" && req.method === "GET") {
-    const creds = readStudioCredentials();
+    const creds = credentials();
     if (!creds) {
       sendJson(req, res, 200, {
         connected: false,
@@ -603,7 +782,7 @@ export async function handleStudioBridgeRequest({
 
   if (pathname === "/api/studio/draft" && req.method === "POST") {
     try {
-      const creds=readStudioCredentials();
+      const creds=credentials();
       const body=JSON.parse(await readBody(req));
       if(!creds || creds.studioUrl!==body.studioUrl || creds.handle!==body.handle) throw Error("Check the Studio connection and retry");
       const pkg=projectRunner.validate(body.package);
@@ -624,10 +803,14 @@ export async function handleStudioBridgeRequest({
   if (pathname === "/api/studio/remote-status" && req.method === "GET") {
     const pid = urlObj.searchParams.get("projectId") || "";
     const proj = pid ? projects.find((p) => p.id === pid) : null;
+    if (pid && sharing && !sharing.allowed(pid)) {
+      sendJson(req,res,200,{localOnly:true,remote:null,localAhead:false});
+      return true;
+    }
     const rawSlug = urlObj.searchParams.get("slug") || proj?.id || "";
     const slug = sanitizeSlug(rawSlug);
     const local = summarizeLocalBundle(proj);
-    const creds = readStudioCredentials();
+    const creds = credentials();
     if (!creds) {
       sendJson(req, res, 200, { connected: false, slug, local, remote: null, localAhead: false });
       return true;
@@ -710,7 +893,11 @@ export async function handleStudioBridgeRequest({
   // 6. POST /api/studio/publish/:id -> optimize GLB + upload full bundle to bluedraft.studio!
   const pubMatch = pathname.match(/^\/api\/studio\/publish\/([^/]+)$/);
   if (pubMatch && req.method === "POST") {
-    const creds = readStudioCredentials();
+    if (sharing && !sharing.allowed(decodeURIComponent(pubMatch[1]))) {
+      sendJson(req,res,403,{error:"Local only. Change Studio sharing before publishing."});
+      return true;
+    }
+    const creds = credentials();
     if (!creds) {
       sendJson(req, res, 401, { error: "Not connected to BlueDraft Studio. Connect your account first." });
       return true;
@@ -724,177 +911,11 @@ export async function handleStudioBridgeRequest({
 
     try {
       const body = JSON.parse((await readBody(req)) || "{}");
-      const name = String(body.name || proj.displayName || proj.name || proj.id).trim();
-      const slug = sanitizeSlug(body.slug || proj.id || name);
-      const tagline = String(body.tagline || proj.notes || `Published from BlueDraft Companion`).trim();
-      const domain = ["architecture", "furniture", "products", "vehicles", "nature", "props"].includes(
-        String(body.domain || "").toLowerCase()
-      )
-        ? String(body.domain).toLowerCase()
-        : "products";
-      const category = String(body.category || "Products").trim();
-      const useCases = Array.isArray(body.useCases) && body.useCases.length ? body.useCases : ["3d-print", "game", "video"];
-      const visibility =
-        body.visibility === "private" ? "private" : body.visibility === "unlisted" ? "unlisted" : "public";
-      const allowDownload = body.allowDownload !== false;
-      const allowFork = allowDownload && body.allowFork !== false;
-
-      const fd = new FormData();
-      fd.set("name", name);
-      fd.set("slug", slug);
-      fd.set("tagline", tagline);
-      fd.set("domain", domain);
-      fd.set("category", category);
-      fd.set("useCases", JSON.stringify(useCases));
-      fd.set("visibility", visibility);
-      fd.set("allowDownload", String(allowDownload));
-      if (typeof body.versionSummary === "string" && body.versionSummary.trim()) {
-        fd.set("versionSummary", body.versionSummary.trim().slice(0, 140));
-      }
-      const withSources=body.includeSource===true && allowDownload && Boolean(proj.tomlFile);
-      fd.set("allowFork",String(allowFork));
-      if(withSources) {
-        const pkg=await projectRunner.pack(path.join(proj.dir,proj.tomlFile));
-        fd.append("package",new Blob([JSON.stringify(pkg)],{type:"application/json"}),"source.bdproject");
-      }
-      if (Array.isArray(body.tags) && body.tags.length) {
-        fd.set("tags", JSON.stringify(body.tags));
-      } else if (proj.tags?.length) {
-        fd.set("tags", JSON.stringify(proj.tags));
-      }
-
-      // Attach optimized GLB (auto Meshopt + WebP via Companion's web-optimizer.py!)
-      let glbPath = null;
-      if (proj.glbs?.length) {
-        const g0 = proj.glbs[0];
-        const rawGlb = resolveProjectRelFile(proj, g0.file || g0.name || g0.url);
-        if (rawGlb) {
-          glbPath = getOptimizedFile ? await getOptimizedFile("glb", rawGlb, 2048, 92).catch(() => rawGlb) : rawGlb;
-          fd.append("model", fileBlob(glbPath), `${slug}.glb`);
-        }
-      }
-
-      // Attach blueprint.json
-      const bpPath = path.join(proj.dir, "blueprint.json");
-      if (fs.existsSync(bpPath)) {
-        fd.append("blueprint", fileBlob(bpPath), "blueprint.json");
-      }
-
-      // Source files are opt-in.
-      if (withSources) {
-        const tomlPath = path.join(proj.dir, proj.tomlFile);
-        if (fs.existsSync(tomlPath)) {
-          fd.append("toml", fileBlob(tomlPath), proj.tomlFile);
-          fd.set("inlineToml", fs.readFileSync(tomlPath, "utf8"));
-        }
-      }
-
-      // Attach 2D blueprint SVG
-      const svgCandidates = [
-        path.join(proj.dir, "blueprint_2d.svg"),
-        path.join(proj.dir, `${proj.id}_blueprint.svg`),
-      ];
-      for (const sp of svgCandidates) {
-        if (fs.existsSync(sp)) {
-          fd.append("svg", fileBlob(sp), "blueprint_2d.svg");
-          break;
-        }
-      }
-
-      // Attach cover image (normalize filename extension to match actual binary magic bytes)
-      const coverPath = pickLocalCoverFile(proj);
-      if (coverPath) {
-        const { blob, filename } = imageBlobAndName(coverPath, path.basename(coverPath));
-        fd.append("cover", blob, filename);
-      }
-
-      // Attach concept reference image if distinct from cover (enables concept comparison on Studio)
-      const conceptPath = pickLocalConceptFile(proj);
-      if (conceptPath && conceptPath !== coverPath) {
-        const { blob, filename } = imageBlobAndName(conceptPath, path.basename(conceptPath));
-        fd.append("concept", blob, filename);
-      }
-
-      // Attach geo_report / tex_report
-      for (const [kind, fname] of [["geo", "geo_report.json"], ["tex", "tex_report.json"]]) {
-        const verified=path.join(proj.dir,"verify_"+kind+".json");
-        const p = fs.existsSync(verified)?verified:path.join(proj.dir, fname);
-        if (fs.existsSync(p)) fd.append(kind, fileBlob(p), fname);
-      }
-
-      // Attach edge diffs if present
-      const diffsMeta = [];
-      for (const d of proj.diffs || []) {
-        const fullOverlay = resolveProjectRelFile(proj, d.overlayUrl);
-        if (fullOverlay) {
-          const { blob, filename } = imageBlobAndName(fullOverlay, path.basename(fullOverlay));
-          fd.append(`diff_${d.id}`, blob, filename);
-          diffsMeta.push({
-            id: d.id,
-            label: d.label || d.id,
-            iou: d.report?.iou ?? null,
-            chamferPx: d.report?.chamfer_px ?? null,
-            passed: d.report?.passed ?? null,
-            report: d.report || null,
-          });
-        }
-      }
-      if (diffsMeta.length) fd.set("diffsMeta", JSON.stringify(diffsMeta));
-
-      // Attach declared display firmware modules (executed only inside Studio's opaque-origin sandbox)
-      const localFirmware = collectLocalFirmwareFiles(proj);
-      const firmwareMeta = [];
-      for (let i = 0; i < localFirmware.length; i++) {
-        const fw = localFirmware[i];
-        const field = `fw_${i}`;
-        fd.append(field, new Blob([fw.buf], { type: "text/plain; charset=utf-8" }), path.basename(fw.rel));
-        firmwareMeta.push({ field, path: fw.rel });
-      }
-      if (firmwareMeta.length) fd.set("firmwareMeta", JSON.stringify(firmwareMeta));
-
-      const bp = proj.blueprint || null;
-      const displays = bp?.sim?.displays || [];
-      const hasFirmware = displays.some((x) => Boolean(x.firmware)) || firmwareMeta.length > 0;
-      const frontDiff = diffsMeta.find((x) => /front/i.test(x.id)) || diffsMeta[0];
-      const stats = {
-        parts: bp?.parts?.length ?? 0,
-        joints: bp?.joints?.length ?? 0,
-        displays: displays.length,
-        hasSim: displays.length > 0,
-        hasFirmware,
-        sequencesCount: bp?.sequences?.length ?? 0,
-        envelopeMm: computeEnvelopeMm(bp),
-        massG: Math.round(Number(bp?.total_mass_g || 0)),
-        tris: proj.geoReport?.stats?.total_tris ?? proj.geoReport?.total_triangles ?? null,
-        frontIou: frontDiff?.iou ?? null,
-        gltfErrors: null,
-        geoPassed: proj.geoReport?.passed ?? null,
-        texPassed: proj.texReport?.passed ?? null,
-      };
-      fd.set("stats", JSON.stringify(stats));
-
-      const upRes = await fetch(`${creds.studioUrl}/api/cli/publish/bundle`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${creds.token}` },
-        body: fd,
-        signal: AbortSignal.timeout(90_000),
-      });
-      const upData = await upRes.json().catch(() => ({}));
-      if (!upRes.ok) {
-        sendJson(req, res, upRes.status, { error: upData.message || `Publish failed (${upRes.status})` });
-        return true;
-      }
-
-      sendJson(req, res, 200, {
-        ok: true,
-        project: upData.project,
-        versionNum: upData.project?.versions?.[0]?.version_num ?? null,
-        shortUrl: `${creds.studioUrl}${upData.shortUrl}`,
-        vanityUrl: `${creds.studioUrl}${upData.vanityUrl}`,
-        embedUrl: `${creds.studioUrl}${upData.embedUrl}`,
-      });
+      const payload = {proj,body,creds,getOptimizedFile};
+      const result = sharing ? await sharing.manual(payload) : await uploadStudioBundle(payload);
+      sendJson(req,res,200,result);
     } catch (err) {
-      sendJson(req, res, 500, { error: String(err?.message || err) });
+      sendJson(req, res, err.status || 500, { error: String(err?.message || err) });
     }
     return true;
   }
@@ -907,7 +928,7 @@ export async function handleStudioBridgeRequest({
         sendJson(req, res, 400, { error: "Invalid Studio project slug" });
         return true;
       }
-      const creds = readStudioCredentials();
+      const creds = credentials();
       const studioUrl = resolveAllowedStudioUrl(urlObj.searchParams.get("studio"), creds);
       const headers = {};
       if (creds && creds.studioUrl === studioUrl && creds.token) {
@@ -978,7 +999,7 @@ export async function handleStudioBridgeRequest({
         return true;
       }
       const mode = body.mode === "scene" ? "scene" : "workspace";
-      const creds = readStudioCredentials();
+      const creds = credentials();
       const studioUrl = resolveAllowedStudioUrl(body.studioUrl, creds);
       const headers = {};
       if (creds && creds.studioUrl === studioUrl && creds.token) {

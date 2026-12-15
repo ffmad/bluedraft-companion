@@ -16,6 +16,24 @@
       <path d="m3.3 7 8.7 5 8.7-5" />
       <path d="M12 22V12" />
     </template>
+    <template v-else-if="name === 'photo-match'">
+      <path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4"/>
+      <path d="m6.5 9 5.5-3 5.5 3v6L12 18l-5.5-3ZM6.5 9l5.5 3 5.5-3M12 12v6"/>
+    </template>
+    <template v-else-if="name === 'brush'"><path d="M9 14a10 10 0 0 1 1-2l9-10a2 2 0 0 1 3 3L12 15M11 16c0 5-5 6-9 5 3-2 1-7 6-7a3 3 0 0 1 3 2Z"/></template>
+    <template v-else-if="name === 'undo'"><path d="M3 11h12a5 5 0 0 1 0 10h-4M9 5l-6 6 6 6"/></template>
+    <template v-else-if="name === 'redo'"><path d="M21 11H9a5 5 0 0 0 0 10h4M15 5l6 6-6 6"/></template>
+    <template v-else-if="name === 'route'"><circle cx="6" cy="5" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M9 5h7a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 0 0 7h7"/></template>
+    <template v-else-if="name === 'forest'"><path d="M9 17H2l4-6H4l5-8 5 8h-2l4 6H9v4m7-14 2-3 4 7h-2l3 6h-4v4"/></template>
+    <template v-else-if="name === 'structure'"><path d="M3 21V7l9-5 9 5v14h-6V11H9v10H3ZM3 7h18"/></template>
+    <template v-else-if="name === 'cloud'"><path d="M6 19a4 4 0 0 1-.6-8 6 6 0 0 1 11-1 4.5 4.5 0 0 1 1 9Z"/><path d="M12 5a5 5 0 0 1 9 4"/></template>
+    <template v-else-if="name === 'wheel'"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="2.1"/><path d="m3 10 7 2m4 0 7-2m-9 4v7"/></template>
+    <template v-else-if="name === 'walk'"><circle cx="14" cy="4" r="2"/><path d="m6 13 2-4 5-2 2 4 4 2m-6-6-2 7 4 3 1 5m-6-8-1 5-4 3"/></template>
+    <template v-else-if="name === 'help'"><circle cx="12" cy="12" r="9.5"/><path d="M9 9a3 3 0 1 1 4 2.8c-.9.4-1 1-1 2M12 17h.01"/></template>
+    <template v-else-if="name === 'doors'"><path d="M3 21V4h18v17M7 21V8h10v13M12 8v13"/></template>
+    <template v-else-if="name === 'landscape'"><path d="m2 19 7-13 4 7 3-5 6 11Z M6 12l2 1 2-2 2 1"/><circle cx="17" cy="4" r="1.8"/></template>
+    <template v-else-if="name === 'orbit'"><path d="M18 6c2.7.8 4 2 4 3.6C22 12.6 17.5 15 12 15S2 12.6 2 9.6C2 7.9 3.6 6.6 6.3 6m-2.5-3L7 6l-3.2 3"/><ellipse cx="12" cy="12" rx="4.4" ry="9.7" transform="rotate(25 12 12)"/></template>
+    <template v-else-if="name === 'touch'"><path d="M6 8a5 5 0 1 1 9 0M9 14V6a1.6 1.6 0 0 1 3 0v5h2l5 2v5l-2 4h-7l-6-7a1.6 1.6 0 0 1 2.5-2L9 15Z"/></template>
     <template v-else-if="name === 'sort'"><path d="M3 5h12M3 10h9M3 15h6m9-8v13l-4-4m4 4 4-4"/></template>
     <template v-else-if="name === 'graph'"><circle cx="6" cy="7" r="3"/><circle cx="18" cy="6" r="2.5"/><circle cx="13" cy="18" r="3"/><path d="M9 7l6-.6M7.5 10l4 5.5M17 9l-3 6"/></template>
     <template v-else-if="name === 'joint'">
@@ -360,6 +378,18 @@
       <path d="M15 2v2" /><path d="M15 20v2" /><path d="M2 15h2" /><path d="M2 9h2" />
       <path d="M20 15h2" /><path d="M20 9h2" /><path d="M9 2v2" /><path d="M9 20v2" />
     </template>
+    <template v-else-if="name==='scene'"><path d="m3 6 16-4 1.2 4.4-16 4zM4 10.5h17V21H4zM7 5l3 3.5M13 3.5l3 3.5"/><path fill="currentColor" stroke="none" d="M10.6 12.8v6l5.5-3z"/></template>
+    <template v-else-if="name==='undo'"><path d="M9 4 3 10l6 6M3 10h12a6 6 0 1 1 0 12h-4" transform="translate(0 -1)"/></template>
+    <template v-else-if="name==='redo'"><path d="M15 4 21 10l-6 6M21 10H9a6 6 0 1 0 0 12h4" transform="translate(0 -1)"/></template>
+    <template v-else-if="name==='move'"><path d="M12 2v20m-3-17 3-3 3 3M9 19l3 3 3-3M2 12h20m-17-3-3 3 3 3M19 9l3 3-3 3"/></template>
+    <template v-else-if="name==='scale'"><path d="M3 12V3h18v18h-8M12 12l5-5m-4 0h4v4"/><rect x="3" y="15" width="6" height="6" rx="1"/></template>
+    <template v-else-if="name==='lift'"><path d="M12 3v17M8 7l4-4 4 4M8 16l4 4 4-4M3 22h18"/></template>
+    <template v-else-if="name==='spin'"><path d="M18 7c2.4 1 4 2.5 4 4 0 3-4.5 5.5-10 5.5S2 14 2 11c0-2.7 4-5 9.5-5M8 3l4 3-4 3M12 10v12"/></template>
+    <template v-else-if="name==='repeat'"><path d="M2.5 10V9a3 3 0 0 1 3-3H20l-3-3m0 6 3-3M21.5 14v1a3 3 0 0 1-3 3H4l3 3m0-6-3 3"/></template>
+    <template v-else-if="name==='previous'"><path d="M5 5v14M19 5 9 12l10 7z" fill="currentColor"/></template>
+    <template v-else-if="name==='next'"><path d="M19 5v14M5 5l10 7-10 7z" fill="currentColor"/></template>
+    <template v-else-if="name==='diamond'"><path d="m12 2 10 10-10 10L2 12Z"/></template>
+    <template v-else-if="name==='aperture'"><circle cx="12" cy="12" r="10"/><path d="m9 2 5 6m6-1-5 9m4 3-10-3m-3 5-1-9m-3-3 9-1m0 0 3 1"/></template>
     <template v-else>
       <circle cx="12" cy="12" r="9" />
     </template>

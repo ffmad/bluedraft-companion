@@ -7,11 +7,11 @@ type View = "model" | "blueprint" | "creation" | "review";
 
 // Main views never own the inspector. Compact layouts open a temporary sheet
 // without overriding the desktop user's choice when the window is resized.
-export function workbenchNavigation(compact: Ref<boolean>) {
+export function workbenchNavigation(compact: Ref<boolean>, inspectorInitiallyOpen = true) {
   const mode = ref<View>("model");
   const activeTab = ref<CanvasTab>("blueprint");
   const inspectorTab = ref<PanelSection>("details");
-  const desktopOpen = ref(true);
+  const desktopOpen = ref(inspectorInitiallyOpen);
   const sheetOpen = ref(false);
   const inspectorOpen = computed({
     get: () => (compact.value ? sheetOpen.value : desktopOpen.value),

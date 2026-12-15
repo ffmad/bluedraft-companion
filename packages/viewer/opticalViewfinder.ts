@@ -8,13 +8,14 @@
  *   1. `kyoto` — Golden-hour Japanese machiya cafe with latticed shoji window, noren, paper lantern, maple branch & Fuji skyline
  *   2. `lab`   — Precision Leica optical bench with ISO 12233 Siemens Resolution Star, 24-patch Macbeth ColorChecker & chrome sphere
  *   3. `neon`  — Rainy Tokyo midnight alley with crisp procedural glowing katakana/kanji neon signs & traffic bokeh orbs
- * - Real 3-plane depth-parallax WebGLRenderTarget rendering (0% idle GPU cost via dirty-key cache)
+ * - Real 3-plane depth-parallax WebGPU RenderTarget rendering (0% idle GPU cost via dirty-key cache)
  * - Real optical Focus Peaking (Sobel edge contrast gated by optical Circle-of-Confusion sharpness)
  * - Real Film Simulations (STD / MONO / PORTRA / VELVIA / NOIR) + Broadcast Highlight Zebras
  * - Real 28-bin RGB + Luminance Histogram computed live from rendered pixels (< 0.15ms!)
  * - Real 3D UV Touch-to-Focus raycasting + Opt-in Live Webcam + In-camera PNG Gallery!
  */
 import * as THREE from "three";
+import { RenderTarget, type WebGPURenderer } from "three/webgpu";
 
 export type ViewfinderSceneId = "kyoto" | "lab" | "neon";
 export type FilmSimId = "STD" | "MONO" | "PORTRA" | "VELVIA" | "NOIR";
@@ -66,10 +67,17 @@ const FILM_ORDER: FilmSimId[] = ["STD", "MONO", "PORTRA", "VELVIA", "NOIR"];
 const PEAKING_ORDER: FocusPeakingMode[] = ["off", "red", "cyan"];
 
 export class OpticalViewfinder {
-  private rtW = 360;
-  private rtH = 240;
-  private rt: THREE.WebGLRenderTarget;
-  private readBuf: Uint8Array;
+  // 384x256 keeps exact 3:2 35mm aspect ratio AND exact 256-byte row alignment (384 * 4 = 1536) for WebGPU copyTextureToBuffer!
+  private rtW = 384;
+  private rtH = 256;
+  private rt: RenderTarget;
+  private renderInFlight = false;
+  private pendingRender: {
+    renderer: WebGPURenderer;
+    params: ViewfinderParams;
+    onReady?: () => void;
+  } | null = null;
+  private disposed = false;
 
   private miniCam: THREE.PerspectiveCamera;
   private rigs = new Map<ViewfinderSceneId, SceneRig>();
@@ -116,14 +124,14 @@ export class OpticalViewfinder {
   public webcamActive = false;
 
   constructor() {
-    this.rt = new THREE.WebGLRenderTarget(this.rtW, this.rtH, {
+    this.rt = new RenderTarget(this.rtW, this.rtH, {
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
+      type: THREE.UnsignedByteType,
       depthBuffer: true,
       stencilBuffer: false,
     });
-    this.readBuf = new Uint8Array(this.rtW * this.rtH * 4);
     this.srgbLut = new Uint8Array(256);
     for (let i = 0; i < 256; i++) {
       const lin = i / 255;
@@ -854,34 +862,45 @@ export class OpticalViewfinder {
     };
   }
 
-  private renderSceneToCanvas(renderer: THREE.WebGLRenderer, s: THREE.Scene, ctx: CanvasRenderingContext2D, clearAlpha: number) {
+  private async renderSceneToCanvasAsync(
+    renderer: WebGPURenderer,
+    s: THREE.Scene,
+    ctx: CanvasRenderingContext2D,
+    clearAlpha: number
+  ): Promise<void> {
+    if (this.disposed) return;
     const prevTarget = renderer.getRenderTarget();
     const prevClearAlpha = renderer.getClearAlpha();
     const prevClearColor = new THREE.Color();
-    renderer.getClearColor(prevClearColor);
+    renderer.getClearColor(prevClearColor as any);
 
     renderer.setRenderTarget(this.rt);
     renderer.setClearColor(0x000000, clearAlpha);
     renderer.clear(true, true, true);
     renderer.render(s, this.miniCam);
-    renderer.readRenderTargetPixels(this.rt, 0, 0, this.rtW, this.rtH, this.readBuf);
 
     renderer.setRenderTarget(prevTarget);
     renderer.setClearColor(prevClearColor, prevClearAlpha);
 
-    // Flip WebGL bottom-up pixels + apply exact linear->sRGB gamma LUT
+    const raw = await renderer.readRenderTargetPixelsAsync(this.rt, 0, 0, this.rtW, this.rtH);
+    if (this.disposed) return;
+    const src = raw instanceof Uint8Array ? raw : new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+    const rowBytes = this.rtW * 4;
+    const srcRowBytes = Math.ceil(rowBytes / 256) * 256;
+
+    // WebGPU copyTextureToBuffer returns top-down rows.
     const imgData = ctx.createImageData(this.rtW, this.rtH);
     const dst = imgData.data;
     const lut = this.srgbLut;
-    const rowBytes = this.rtW * 4;
     for (let y = 0; y < this.rtH; y++) {
-      const srcRow = (this.rtH - 1 - y) * rowBytes;
+      const srcY = y;
+      const srcRow = srcY * srcRowBytes;
       const dstRow = y * rowBytes;
       for (let x = 0; x < rowBytes; x += 4) {
-        dst[dstRow + x] = lut[this.readBuf[srcRow + x]];
-        dst[dstRow + x + 1] = lut[this.readBuf[srcRow + x + 1]];
-        dst[dstRow + x + 2] = lut[this.readBuf[srcRow + x + 2]];
-        dst[dstRow + x + 3] = this.readBuf[srcRow + x + 3];
+        dst[dstRow + x] = lut[src[srcRow + x]];
+        dst[dstRow + x + 1] = lut[src[srcRow + x + 1]];
+        dst[dstRow + x + 2] = lut[src[srcRow + x + 2]];
+        dst[dstRow + x + 3] = src[srcRow + x + 3];
       }
     }
     ctx.putImageData(imgData, 0, 0);
@@ -1023,16 +1042,13 @@ export class OpticalViewfinder {
     }
   }
 
-  /**
-   * Render (or return cached) real 3D optical viewfinder canvas for the given exposure/focus/aperture/aim state.
-   */
-  renderFrame(renderer: THREE.WebGLRenderer, params: ViewfinderParams): HTMLCanvasElement {
+  private async renderFrameAsyncInternal(renderer: WebGPURenderer, params: ViewfinderParams): Promise<void> {
+    if (this.disposed) return;
     const { ev, fStop, focusM, yawRad, pitchRad } = params;
     const clampedYaw = Math.max(-0.42, Math.min(0.42, yawRad));
     const clampedPitch = Math.max(-0.24, Math.min(0.24, pitchRad));
     const rig = this.getOrBuildRig(this.sceneId);
 
-    // Sunny-16 balanced exposure curve: bright & vivid at default settings while remaining responsive to dials
     const expGain = Math.max(0.55, Math.min(2.35, rig.baseExposureMul * Math.pow(2, (ev + 1.1) * 0.28)));
     const dofStrength = Math.max(0.05, Math.min(1.0, 1.58 / Math.max(1.4, fStop)));
     const blurForDist = (planeM: number) => {
@@ -1040,41 +1056,16 @@ export class OpticalViewfinder {
       return Math.min(10.5, invDiff * 9.5 * dofStrength);
     };
 
-    // Opt-in live webcam mode!
-    if (this.webcamActive && this.videoEl && this.videoEl.readyState >= 2) {
-      const ctx = this.compositeCtx;
-      const camBlur = Math.min(8, Math.abs(focusM - 2.2) * 1.4 * dofStrength);
-      ctx.save();
-      ctx.clearRect(0, 0, this.rtW, this.rtH);
-      ctx.filter = this.buildFilmFilter(expGain, camBlur);
-      const vw = this.videoEl.videoWidth || this.rtW;
-      const vh = this.videoEl.videoHeight || this.rtH;
-      const scale = Math.max(this.rtW / vw, this.rtH / vh);
-      const dw = vw * scale;
-      const dh = vh * scale;
-      ctx.drawImage(this.videoEl, (this.rtW - dw) * 0.5, (this.rtH - dh) * 0.5, dw, dh);
-      ctx.filter = "none";
-      ctx.restore();
-      this.analyzeAndPostProcess(ctx, [camBlur, camBlur, camBlur]);
-      return this.compositeCanvas;
-    }
-
-    const cacheKey = `${this.sceneId}|${this.filmSim}|${this.peakingMode}|${this.zebraEnabled ? 1 : 0}|${ev.toFixed(2)}|${fStop.toFixed(2)}|${focusM.toFixed(2)}|${clampedYaw.toFixed(2)}|${clampedPitch.toFixed(2)}`;
-    if (cacheKey === this.lastKey) {
-      return this.compositeCanvas;
-    }
-    this.lastKey = cacheKey;
-
-    // Aim real 35mm PerspectiveCamera
     this.miniCam.rotation.order = "YXZ";
     this.miniCam.rotation.y = clampedYaw;
     this.miniCam.rotation.x = clampedPitch;
     this.miniCam.updateMatrixWorld(true);
 
-    // Render 3 true depth-parallax layers into offscreen canvases
-    this.renderSceneToCanvas(renderer, rig.far, this.layerCtxs[0], 1);
-    this.renderSceneToCanvas(renderer, rig.mid, this.layerCtxs[1], 0);
-    this.renderSceneToCanvas(renderer, rig.near, this.layerCtxs[2], 0);
+    // Render 3 true depth-parallax layers into offscreen canvases asynchronously (WebGPU)
+    await this.renderSceneToCanvasAsync(renderer, rig.far, this.layerCtxs[0], 1);
+    await this.renderSceneToCanvasAsync(renderer, rig.mid, this.layerCtxs[1], 0);
+    await this.renderSceneToCanvasAsync(renderer, rig.near, this.layerCtxs[2], 0);
+    if (this.disposed) return;
 
     const ctx = this.compositeCtx;
     ctx.save();
@@ -1137,8 +1128,72 @@ export class OpticalViewfinder {
 
     // Real pixel RGB histogram + optical focus peaking + highlight zebras
     this.analyzeAndPostProcess(ctx, blurs);
+  }
+
+  /**
+   * Render (or return cached) real 3D optical viewfinder canvas for the given exposure/focus/aperture/aim state.
+   * Non-blocking on WebGPU: schedules an async GPU readback when dirty and invokes `onReady` once composited.
+   */
+  renderFrame(renderer: WebGPURenderer, params: ViewfinderParams, onReady?: () => void): HTMLCanvasElement {
+    const { ev, fStop, focusM, yawRad, pitchRad } = params;
+    const clampedYaw = Math.max(-0.42, Math.min(0.42, yawRad));
+    const clampedPitch = Math.max(-0.24, Math.min(0.24, pitchRad));
+    const rig = this.getOrBuildRig(this.sceneId);
+
+    const expGain = Math.max(0.55, Math.min(2.35, rig.baseExposureMul * Math.pow(2, (ev + 1.1) * 0.28)));
+    const dofStrength = Math.max(0.05, Math.min(1.0, 1.58 / Math.max(1.4, fStop)));
+
+    // Opt-in live webcam mode!
+    if (this.webcamActive && this.videoEl && this.videoEl.readyState >= 2) {
+      const ctx = this.compositeCtx;
+      const camBlur = Math.min(8, Math.abs(focusM - 2.2) * 1.4 * dofStrength);
+      ctx.save();
+      ctx.clearRect(0, 0, this.rtW, this.rtH);
+      ctx.filter = this.buildFilmFilter(expGain, camBlur);
+      const vw = this.videoEl.videoWidth || this.rtW;
+      const vh = this.videoEl.videoHeight || this.rtH;
+      const scale = Math.max(this.rtW / vw, this.rtH / vh);
+      const dw = vw * scale;
+      const dh = vh * scale;
+      ctx.drawImage(this.videoEl, (this.rtW - dw) * 0.5, (this.rtH - dh) * 0.5, dw, dh);
+      ctx.filter = "none";
+      ctx.restore();
+      this.analyzeAndPostProcess(ctx, [camBlur, camBlur, camBlur]);
+      return this.compositeCanvas;
+    }
+
+    const cacheKey = `${this.sceneId}|${this.filmSim}|${this.peakingMode}|${this.zebraEnabled ? 1 : 0}|${ev.toFixed(2)}|${fStop.toFixed(2)}|${focusM.toFixed(2)}|${clampedYaw.toFixed(2)}|${clampedPitch.toFixed(2)}`;
+    if (cacheKey === this.lastKey) {
+      return this.compositeCanvas;
+    }
+    this.lastKey = cacheKey;
+
+    this.pendingRender = { renderer, params: { ...params }, onReady };
+    if (!this.renderInFlight) {
+      this.flushPendingRender();
+    }
 
     return this.compositeCanvas;
+  }
+
+  private flushPendingRender() {
+    if (this.renderInFlight || this.disposed || !this.pendingRender) return;
+    const job = this.pendingRender;
+    this.pendingRender = null;
+    this.renderInFlight = true;
+    void this.renderFrameAsyncInternal(job.renderer, job.params)
+      .then(() => {
+        if (!this.disposed) job.onReady?.();
+      })
+      .catch(() => {
+        // Ignore transient GPU readback cancellation on unmount
+      })
+      .finally(() => {
+        this.renderInFlight = false;
+        if (this.pendingRender && !this.disposed) {
+          this.flushPendingRender();
+        }
+      });
   }
 
   /**
@@ -1174,8 +1229,8 @@ export class OpticalViewfinder {
   }
 
   /** Capture a clean high-res PNG snapshot (without focus peaking / zebras!) into the in-camera gallery! */
-  captureSnapshot(
-    renderer: THREE.WebGLRenderer,
+  async captureSnapshot(
+    renderer: WebGPURenderer,
     params: ViewfinderParams,
     meta: {
       shotNum: number;
@@ -1184,15 +1239,20 @@ export class OpticalViewfinder {
       iso: number;
       focusM: string;
       ev: string;
-    }
-  ): CapturedPhoto {
+    },
+    onReady?: () => void
+  ): Promise<CapturedPhoto> {
     // Temporarily suppress peaking/zebras so the saved photograph is pure optical photography!
     const prevPeak = this.peakingMode;
     const prevZebra = this.zebraEnabled;
     this.peakingMode = "off";
     this.zebraEnabled = false;
     this.lastKey = "";
-    this.renderFrame(renderer, params);
+    if (!this.webcamActive) {
+      await this.renderFrameAsyncInternal(renderer, params);
+    } else {
+      this.renderFrame(renderer, params);
+    }
 
     const snap = document.createElement("canvas");
     snap.width = this.rtW * 2;
@@ -1205,7 +1265,7 @@ export class OpticalViewfinder {
     this.peakingMode = prevPeak;
     this.zebraEnabled = prevZebra;
     this.lastKey = "";
-    this.renderFrame(renderer, params);
+    this.renderFrame(renderer, params, onReady);
 
     const dataUrl = snap.toDataURL("image/png");
     const img = new Image();
@@ -1260,6 +1320,8 @@ export class OpticalViewfinder {
   }
 
   dispose() {
+    this.disposed = true;
+    this.pendingRender = null;
     this.stopWebcam();
     this.rt.dispose();
     for (const tex of this.ownedTextures) {

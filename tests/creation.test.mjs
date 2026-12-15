@@ -9,7 +9,8 @@ import { createServer } from "vite";
 import { createSSRApp } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { discoverProjects, writeLiveStageFile, createStudioServer } from "../server/studio-server.mjs";
-import { computeIterationDiff } from "../server/creation-v2.mjs";
+import { createHash } from "node:crypto";
+import { buildScopedChecks, computeIterationDiff } from "../server/creation-v2.mjs";
 import {
   buildFixBrief,
   buildPartLineage,
@@ -21,6 +22,9 @@ import {
   elapsed,
   stageAsset,
   stageSummaryAndAction,
+  projectAtCheckpoint,
+  creationEntry,
+  primaryBuildAsset,
   versions,
 } from "../src/utils/creation.ts";
 import { createCreationSession, evaluateCheckpointLoadState, poseForScrub, scrubToStage, stageToScrub } from "../src/utils/creationSession.ts";
@@ -906,4 +910,78 @@ test("checkpoint replay load gate fails immediately on HTTP 404 or bad-GLB parse
   );
   assert.deepEqual(resWarm.advanced, ["Beat A", "Beat B", "Beat A2"]);
   assert.equal(resWarm.stoppedError, null);
+});
+
+test("Replayed proof follows bytes and entry ID, even on a same-path revert and a legacy recording", (t) => {
+  const {folder, load} = sample(t, [event(0, 3, "geometry", "running")]);
+  const record = (bytes, task) => {
+    const checkpointFile = join(folder, "cafe_raw.glb");
+    writeFileSync(checkpointFile, bytes);
+    writeLiveStageFile(folder, {stage:3, phase:"geometry", runId:"cafe", status:"running", task, checkpointFile});
+  };
+  const report = (bytes, count) => writeFileSync(join(folder, "verify_geo.json"), JSON.stringify({
+    glb_sha256: createHash("sha256").update(bytes).digest("hex"),
+    passed:true, mesh_count:count, watertight_meshes:count,
+  }));
+  report("A",12);
+  record("A","Furniture");
+  record("B","First cup");
+  report("B",16);
+  record("A","Revert");
+  const p = load();
+  const [first,second,third] = p.pipeline.checkpoints;
+  assert.equal(first.url,third.url);
+  assert.equal(first.label,"Furniture");
+  assert.equal(second.label,"First cup");
+  const beats = buildRecordedReplaySteps(p.pipeline);
+  const history = beats.map(b => projectAtCheckpoint(p,b.checkpointUrl,b.checkpointId));
+  assert.equal(history[0].checkScopes.geo.headline,"12/12 watertight");
+  assert.equal(history[0].checks[0].measured,"12/12");
+  assert.equal(history[1].checkScopes,undefined);
+  assert.equal(history[2].checks.length,0);
+  assert.equal(history[2].geoReport,null);
+  assert.match(stageSummaryAndAction(3,history[1],null,null).sentence,/First cup · No checks saved/);
+  assert.equal(p.checkScopes.geo.headline,"16/16 watertight");
+  first.proof.hash="stale";
+  assert.equal(projectAtCheckpoint(p,first.url,first.id).checks.length,0);
+  delete first.proof;
+  assert.match(stageSummaryAndAction(3,projectAtCheckpoint(p,first.url,first.id),null,null).sentence,/No checks saved/);
+});
+
+test("Manufacturing counts unique eligible leaves and respects explicit zero-defect reports", () => {
+  const blueprint={parts:[{id:"cup",detail_level:"expanded"},{id:"cup__foam",role:"non_manufactured"},{id:"cup__bowl"},{id:"handle"}]};
+  const dfmReport={process:"mold",passed:true,defects:[],excluded_parts:["cup__foam"],
+    thresholds:{min_wall_mm:0.8},parts:[{blueprint_part:"cup__bowl",min_wall_mm:0.67},{blueprint_part:"cup__bowl"}]};
+  const {checkScopes,checks}=buildScopedChecks({blueprint,dfmReport});
+  assert.equal(checkScopes.dfm.total,1);
+  assert.equal(checkScopes.dfm.excluded,1);
+  assert.equal(checkScopes.dfm.unchecked,1);
+  assert.equal(checkScopes.dfm.p1,0);
+  assert.equal(checks.some(c=>c.scope==="dfm"),false);
+  assert.equal(checkScopes.dfm.status,"info");
+  dfmReport.parts.push({blueprint_part:"handle"});
+  assert.equal(buildScopedChecks({blueprint,dfmReport}).checkScopes.dfm.status,"pass");
+});
+
+test("An empty assembly opens on the last usable chapter and follows its first build", () => {
+  const pipeline = {stages:[{id:1,state:"done"},{id:2,state:"pending"},{id:5,state:"pending"}]};
+  assert.deepEqual(creationEntry({glbs:[],pipeline}), {stage:1,follow:true});
+  pipeline.stages[1].state="done";
+  assert.deepEqual(creationEntry({glbs:[],pipeline}), {stage:2,follow:true});
+  pipeline.stages[2].state="done";
+  assert.deepEqual(creationEntry({glbs:[{}],pipeline}), {stage:5,follow:false});
+});
+
+test("Live selection does not flash a child or an intermediate root over an assembly", () => {
+  const p = {pipeline:{active:true}, blueprint:{parts:[{detail_level:"expanded"}]},tomlFile:"cafe.bp.toml",glbs:[{name:"sub/chair_baked.glb"}]};
+  assert.equal(primaryBuildAsset(p),undefined);
+  p.glbs.push({name:"cafe.glb"});
+  assert.equal(primaryBuildAsset(p),undefined);
+  p.glbs.push({name:"cafe_raw.glb"});
+  assert.equal(primaryBuildAsset(p).name,"cafe_raw.glb");
+  p.glbs.unshift({name:"cafe_baked.glb"});
+  assert.equal(primaryBuildAsset(p).name,"cafe_baked.glb");
+  p.glbs=[{name:"cafe.glb"}];
+  p.pipeline.active=false;
+  assert.equal(primaryBuildAsset(p).name,"cafe.glb");
 });
