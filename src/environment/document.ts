@@ -1,6 +1,6 @@
 // Environmental documents use metres, right-handed Y up, north toward -Z.
 // Only the stage is owned by Companion. The shared Rust reader owns all terrain fields.
-import { normalizeShaders, type Settings } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders, type Settings } from "@bluedraft/brain/shaders.mjs";
 export type V2 = [number, number];
 export type V3 = [number, number, number];
 export type Op = "raise" | "lower" | "level" | "smooth" | "rock" | "soil" | "snow" | "water" | "clear" | "exclude";

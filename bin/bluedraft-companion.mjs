@@ -191,12 +191,12 @@ if (cmd === "brain") {
   }
 
   if (sub === "setup-vision") {
-    const { setupVision } = await import("./brain-vision.mjs");
+    const { setupVision } = await import("@bluedraft/brain/bin/brain-vision.mjs");
     console.log(JSON.stringify(await setupVision(), null, 2));
     process.exit(0);
   }
   if (sub === "install-model") {
-    const { installBrainModel } = await import("./brain-model.mjs");
+    const { installBrainModel } = await import("@bluedraft/brain/bin/brain-model.mjs");
     const source = flagValue(subArgs, "--from");
     if (subArgs.includes("--from") && !source) throw Error("A local model directory is required");
     console.log(JSON.stringify(await installBrainModel(source), null, 2));
@@ -226,7 +226,7 @@ if (cmd === "brain") {
       const scope = flagValue(subArgs, "--scope");
       console.log(JSON.stringify(brain.search({ query: q, scope }), null, 2));
     } else if (sub === "recognize") {
-      const { recognizeFlags } = await import("./brain-vision.mjs");
+      const { recognizeFlags } = await import("@bluedraft/brain/bin/brain-vision.mjs");
       const provider=createCatalogProvider(brain);
       try {
         const result = await recognizeFlags(provider, subArgs, flagValue);
@@ -241,10 +241,10 @@ if (cmd === "brain") {
       const provider=createCatalogProvider(brain);
       try {
         const images=subArgs.some(a=>["--photo","--ref","--angle"].includes(a))
-          ? await (await import("./brain-vision.mjs")).photoArguments(subArgs) : undefined;
+          ? await (await import("@bluedraft/brain/bin/brain-vision.mjs")).photoArguments(subArgs) : undefined;
         const result=await provider.referenceBrief({
         includePhotoCheck: subArgs.includes("--check-photos"),
-        scope:scope || (images && !subArgs.includes("--asset") ? "live" : undefined),images,query,planMissing,requiredTerms:(await import("./brain-vision.mjs")).requiredFlags(subArgs),assetId:flagValue(subArgs,"--asset"),partId:flagValue(subArgs,"--part"),
+        scope:scope || (images && !subArgs.includes("--asset") ? "live" : undefined),images,query,planMissing,requiredTerms:(await import("@bluedraft/brain/bin/brain-vision.mjs")).requiredFlags(subArgs),assetId:flagValue(subArgs,"--asset"),partId:flagValue(subArgs,"--part"),
         objective:flagValue(subArgs,"--objective")||undefined,spaceProject:flagValue(subArgs,"--space"),
         discover:subArgs.includes("--no-discover")?false:subArgs.includes("--discover")?true:undefined
       });

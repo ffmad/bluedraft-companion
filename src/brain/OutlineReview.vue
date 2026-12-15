@@ -5,7 +5,7 @@ import {
   traceChoices,
   tracePixels,
   selectionGaps,
-} from "../../packages/design-brain/outline.mjs";
+} from "@bluedraft/brain/outline.mjs";
 import { api, failure, type Photo, type Scope, type Selection } from "./photos";
 import { tr } from "../i18n";
 import Icon from "../components/StudioIcon.vue";

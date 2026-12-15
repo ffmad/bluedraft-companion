@@ -2,7 +2,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { FinishLibrary } from "../shaders/finish.ts";
 import { float, materialColor, materialRoughness } from "three/tsl";
-import { normalizeShaders, type Settings } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders, type Settings } from "@bluedraft/brain/shaders.mjs";
 import ShaderLab from "../shaders/ShaderLab.vue";
 import * as T from "three/webgpu";
 import { createWebGPU, initWebGPU, GPU_REQUIRED } from "../utils/gpu";

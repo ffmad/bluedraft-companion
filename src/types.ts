@@ -774,7 +774,7 @@ export interface MechVerifyReport {
 
 export interface ProjectManifest {
   hasReferenceBrief?: boolean;
-  look?: import("../packages/design-brain/shaders.mjs").ProjectLook;
+  look?: import("@bluedraft/brain/shaders.mjs").ProjectLook;
   lookRevision?: string;
   lookError?: string;
   spatial?: { available: boolean; sources: string[] };

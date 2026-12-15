@@ -1,4 +1,4 @@
-import { shaderCatalog } from "../packages/design-brain/shaders.mjs";
+import { shaderCatalog } from "@bluedraft/brain/shaders.mjs";
 import * as T from "three";
 import { applyDrive, rideCamera } from "../src/environment/rig.ts";
 import { environmentLight } from "../src/environment/handoff.ts";

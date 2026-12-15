@@ -6,7 +6,14 @@ import { i18nLocaleSplit, RESOLVED_LOCALE_PREFIX } from "./server/i18n-plugin.mj
 
 export default defineConfig({
   plugins: [vue(), creationPlayer(), i18nLocaleSplit()],
-  resolve: { alias: { "@bluedraft": fileURLToPath(new URL("./packages", import.meta.url)) } },
+  resolve: {
+    alias: {
+      "@bluedraft/project-runtime": fileURLToPath(new URL("./packages/project-runtime", import.meta.url)),
+      "@bluedraft/project-ui": fileURLToPath(new URL("./packages/project-ui", import.meta.url)),
+      "@bluedraft/simulation": fileURLToPath(new URL("./packages/simulation", import.meta.url)),
+      "@bluedraft/viewer": fileURLToPath(new URL("./packages/viewer", import.meta.url)),
+    },
+  },
   server: {
     host: "127.0.0.1",
     port: 5177,

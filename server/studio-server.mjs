@@ -1,10 +1,10 @@
-import { createReferencePlanner, prepareReferences, referenceInstructions, scopedReferenceOptions, requiredTerms, quoteData } from "./reference-brief.mjs";
-import { createPhotoService } from "./photo-recognition.mjs";
-import { RecognitionError } from "./visual-encoder.mjs";
+import { createReferencePlanner, prepareReferences, referenceInstructions, scopedReferenceOptions, requiredTerms, quoteData } from "@bluedraft/brain/reference-brief.mjs";
+import { createPhotoService } from "@bluedraft/brain/photo-recognition.mjs";
+import { RecognitionError } from "@bluedraft/brain/visual-encoder.mjs";
 import { studyTransfer } from "./study-transfer.mjs";
-import { photoRoutes } from "./photo-routes.mjs";
-import { compareForBrief, checkPhotoReads, livePhotoBrief, photoInstructions } from "./photo-brief.mjs";
-import { saveAssignment, exclusionsFor } from "./photo-assignments.mjs";
+import { photoRoutes } from "@bluedraft/brain/photo-routes.mjs";
+import { compareForBrief, checkPhotoReads, livePhotoBrief, photoInstructions } from "@bluedraft/brain/photo-brief.mjs";
+import { saveAssignment, exclusionsFor } from "@bluedraft/brain/photo-assignments.mjs";
 import { readLook, saveLook, renderLookModel } from "./project-look.mjs";
 import { spatialRequest, spatialSources, hasSpatialReview } from "./spatial.mjs";
 import { outputHint, spaceMetadata, projectSpace } from "./project-space.mjs";

@@ -2,7 +2,7 @@
 // runs here. The Rust project preview subcommand only consumes declarative data.
 const { policy, provenance, requireTool, requireProject } = require("./compatibility.mjs");
 const { execFileSync } = require("node:child_process");
-const { projectLook, lookFile } = require("../design-brain/shaders.mjs");
+const { projectLook, lookFile } = require("@bluedraft/brain/shaders.mjs");
 function validLook(bytes) {
   if (bytes.length > 16384) return false;
   try { return !!projectLook(JSON.parse(new TextDecoder("utf-8", {fatal:true}).decode(bytes))); }

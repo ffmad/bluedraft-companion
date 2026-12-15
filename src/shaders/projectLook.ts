@@ -1,5 +1,5 @@
 import { computed, shallowReactive, watch, type Ref } from "vue";
-import { normalizeShaders, type Settings, type ProjectLook } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders, type Settings, type ProjectLook } from "@bluedraft/brain/shaders.mjs";
 import type { ProjectManifest } from "../types";
 import { readSettings } from "./recipes.ts";
 

@@ -7,7 +7,7 @@ import { spatialTransfer, checksum } from "../packages/project-runtime/spatial-t
 import { resizeDelta } from "../packages/project-runtime/cutout-delta.mjs";
 import { cutoutTransfer } from "../src/brain/cutoutTransfer.ts";
 import { studyTransfer } from "../server/study-transfer.mjs";
-import { readPhotoBody, photoRoutes } from "../server/photo-routes.mjs";
+import { readPhotoBody, photoRoutes } from "@bluedraft/brain/photo-routes.mjs";
 
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 function mesh(mutate = () => {}) {

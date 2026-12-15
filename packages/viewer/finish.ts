@@ -1,6 +1,6 @@
 import * as T from "three/webgpu";
 import { abs, dot, float, mix, modelViewMatrix, normalViewGeometry, vec4, positionGeometry, positionViewDirection, uniform, vec3, uv, wgsl, wgslFn } from "three/tsl";
-import { shaderPlan, shaderGain, surfaceHint, type Hint, type Settings, type ShaderId } from "../design-brain/shaders.mjs";
+import { shaderPlan, shaderGain, surfaceHint, type Hint, type Settings, type ShaderId } from "@bluedraft/brain/shaders.mjs";
 
 // In model metres, before articulation. Use derivatives to extinguish subpixel
 // detail rather than letting individual grains sparkle as the lens pulls out.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { normalizeShaders, shaderGain, type Settings, type Recommendation, type ShaderId } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders, shaderGain, type Settings, type Recommendation, type ShaderId } from "@bluedraft/brain/shaders.mjs";
 import { preset, recipes, remember, useRecipe } from "./recipes.ts";
 import Icon from "../components/StudioIcon.vue";
 

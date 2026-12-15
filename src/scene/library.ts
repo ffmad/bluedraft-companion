@@ -7,7 +7,7 @@ import type { ProjectManifest, ProjectSummary, SolvedBlueprint, GlbEntry } from 
 import { primaryBuildAsset } from "../utils/creation";
 import { type SourceRef, uid } from "./timeline";
 export interface Source {
-  look?: import("../../packages/design-brain/shaders.mjs").Settings;
+  look?: import("@bluedraft/brain/shaders.mjs").Settings;
   ref: SourceRef;
   name: string;
   blueprint?: SolvedBlueprint | null;

@@ -1193,7 +1193,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { cloneStageMaterial } from "../utils/cloneStageMaterial.ts";
 import ShaderLab from "../shaders/ShaderLab.vue";
 import { StageFinishes } from "../../packages/viewer/stageFinishes.ts";
-import type { Settings as LookSettings, Recommendation } from "../../packages/design-brain/shaders.mjs";
+import type { Settings as LookSettings, Recommendation } from "@bluedraft/brain/shaders.mjs";
 import { isShellLike, disposeMaterialAndTextures, createBlockout } from "@bluedraft/viewer/stageMeshes.ts";
 import { bindJoints, applyJoints, applySequence, matchMesh, smoothstep, type ManagedJoint } from "@bluedraft/viewer/kinematics.ts";
 import { isAngularJoint, isMomentaryJoint, isContinuousOrFlybackJoint, defaultJointRestValue, isBipolarMomentary, driveJoints } from "@bluedraft/viewer/stageJoints.ts";

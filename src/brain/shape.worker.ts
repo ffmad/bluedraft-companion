@@ -1,9 +1,9 @@
 import url from "../capture/preview.wasm?url";
-import { photoPrint, appearsCopied } from "../../packages/design-brain/photo-print.mjs";
-import { gapWitnesses } from "../../packages/design-brain/outline.mjs";
+import { photoPrint, appearsCopied } from "@bluedraft/brain/photo-print.mjs";
+import { gapWitnesses } from "@bluedraft/brain/outline.mjs";
 import { openingTrial, inspectShape, meshTransfers, type Frame, type PairApi } from "./shapeFit";
 import { clipped, type Volume } from "./shapeProjection";
-import { locateCurves } from "../../packages/design-brain/round-edge.mjs";
+import { locateCurves } from "@bluedraft/brain/round-edge.mjs";
 import { singleEdge, exteriorEdges } from "./shapeRegion";
 import type { Photo, Selection } from "./photos";
 import { projectionMatte, type Proposal } from "./projectionMatte";

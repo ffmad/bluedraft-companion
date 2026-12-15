@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { playerPrefix } from "../src/shaders/playerLook.ts";
-import { projectLook } from "../packages/design-brain/shaders.mjs";
+import { projectLook } from "@bluedraft/brain/shaders.mjs";
 import { i18nLocaleSplit } from "./i18n-plugin.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));

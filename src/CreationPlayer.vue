@@ -35,7 +35,7 @@ import CreationCover from "./components/CreationCover.vue";
 import CreationFilm from "./components/CreationFilm.vue";
 import { tr } from "./i18n";
 import type { Take } from "./creation/take";
-import type { Settings } from "../packages/design-brain/shaders.mjs";
+import type { Settings } from "@bluedraft/brain/shaders.mjs";
 const props = defineProps<{ source: string | ArrayBuffer; look:Settings; preview?:boolean }>();
 const settings = shallowRef(props.look);
 const label = tr("Creation film");

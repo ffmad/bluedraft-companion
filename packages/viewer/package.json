@@ -27,6 +27,7 @@
     "./explodeLayout.ts": "./explodeLayout.ts"
   },
   "dependencies": {
+    "@bluedraft/brain": "link:../../../bluedraft-brain",
     "@bluedraft/project-runtime": "workspace:*"
   },
   "peerDependencies": {

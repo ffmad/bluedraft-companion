@@ -35,8 +35,8 @@
 - **WrongNebula Red/Blue Edge-Diff Swipe Comparator:** Drag-to-swipe `Reference ↔ Red/Blue Diff Overlay` (plus Side-by-Side mode), Silhouette IoU, Edge F1 @ 2px / 4px, Chamfer metrics, top drift clusters, and full reference sheet gallery.
 - **Hierarchical Project Catalog & Ordering:** Organize projects across workspaces into nested paths (e.g. `wz2100 → vehicles → chassis`, `samples → products → audio`), reorder with `↑/↓`, filter live, and re-classify without mutating project git repositories.
 - **Built-In `gbrain`-Compatible Design Brain & "Setup Project":**
-  - [Photo search and teaching](BRAIN.md#compare-real-photos) let you compare a subject from several angles, check counterexamples and carry a construction question into a new asset brief. Run `bluedraft-companion brain setup-vision` once on a Mac host.
-  - [Local SQLite memory and offline recognition](BRAIN.md) with Git-friendly Markdown mirrors in `~/.bluedraft/brain/` using the two-layer **`---` Compiled Truth / Append-Only Timeline** schema.
+  - [Photo search and teaching](https://github.com/ffmad/bluedraft-brain/blob/main/BRAIN.md#compare-real-photos) let you compare a subject from several angles, check counterexamples and carry a construction question into a new asset brief. Run `bluedraft-brain setup-vision` (or `bluedraft-companion brain setup-vision`) once on a Mac host.
+  - [Local SQLite memory and offline recognition](https://github.com/ffmad/bluedraft-brain/blob/main/BRAIN.md) powered by [`@bluedraft/brain`](https://github.com/ffmad/bluedraft-brain), with Git-friendly Markdown mirrors in `~/.bluedraft/brain/` using the two-layer **`---` Compiled Truth / Append-Only Timeline** schema.
   - Zero-dependency Node 24 `node:sqlite` FTS5 BM25 + 1-hop typed knowledge graph search, interactive SVG Knowledge Graph, and `dream` consolidation cycle.
   - **Setup Project** workflow (`+ Setup Project` modal / `brain_setup_project` MCP / `bluedraft-companion brain setup <dir>`) scans a repo's docs and asset folders and hands your AI agent a structured onboarding plan to fill the workspace Brain cleanly.
   - Pairs directly with `bluedraft plan_missing` via `brain_brief` + `brain_record_answer` so future questions skip settled defaults and surface past defect risks early.
@@ -69,7 +69,7 @@ Open **Projects → Capture** on the Companion server. Use a build of BlueDraft 
 
 ## Local workspace
 
-The [five source packages](packages/README.md) live in this pnpm workspace. Use Node 24 or later. For local builds put the BlueDraft CLI on PATH or point `BLUEDRAFT_BIN` at the binary. To bake, build the sibling `bluedraft-baker` checkout with `cargo build --release --locked`, put its executable on PATH or set `BLUEDRAFT_BAKER` to its full path. Existing `BLUEDRAFT_BAKER_SCRIPT` overrides retain precedence. Run `node bin/bluedraft-companion.mjs doctor --json` to inspect the tools on your machine.
+The [four shared workspace packages](packages/README.md) live in this pnpm workspace, alongside the standalone sibling [`@bluedraft/brain`](https://github.com/ffmad/bluedraft-brain) checkout (`../bluedraft-brain`). Use Node 24 or later. For local builds put the BlueDraft CLI on PATH or point `BLUEDRAFT_BIN` at the binary. To bake, build the sibling `bluedraft-baker` checkout with `cargo build --release --locked`, put its executable on PATH or set `BLUEDRAFT_BAKER` to its full path. Existing `BLUEDRAFT_BAKER_SCRIPT` overrides retain precedence. Run `node bin/bluedraft-companion.mjs doctor --json` to inspect the tools on your machine.
 
 ## Quickstart
 

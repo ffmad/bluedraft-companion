@@ -1218,7 +1218,7 @@ function openActiveBlueprintLightbox() {
 }
 
 import { useProjectLook } from "./shaders/projectLook.ts";
-import type { Settings as LookSettings } from "../packages/design-brain/shaders.mjs";
+import type { Settings as LookSettings } from "@bluedraft/brain/shaders.mjs";
 const manifestCache = new Map<string, ProjectManifest>();
 const {settings:look,status:lookStatus,canSave:canSaveLook,preview:previewLook,commit:saveLook} =
   useProjectLook(activeProject,manifestCache);

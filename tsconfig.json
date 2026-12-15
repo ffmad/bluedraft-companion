@@ -1,7 +1,12 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "paths": { "@bluedraft/*": ["./packages/*"] },
+    "paths": {
+      "@bluedraft/project-runtime/*": ["./packages/project-runtime/*"],
+      "@bluedraft/project-ui/*": ["./packages/project-ui/*"],
+      "@bluedraft/simulation/*": ["./packages/simulation/*"],
+      "@bluedraft/viewer/*": ["./packages/viewer/*"]
+    },
     "useDefineForClassFields": true,
     "module": "ESNext",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],

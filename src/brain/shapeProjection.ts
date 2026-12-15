@@ -182,7 +182,7 @@ export function compareProjection(
 // Map a background-colour witness from photo coordinates into the exact
 // comparison canvas. A match in a small patch must not disappear into the
 // average overlap of a large object.
-import type { GapWitness } from "../../packages/design-brain/outline.mjs";
+import type { GapWitness } from "@bluedraft/brain/outline.mjs";
 export interface WitnessScan extends Scan {
   hints: GapWitness[];
 }

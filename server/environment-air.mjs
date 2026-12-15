@@ -1,6 +1,6 @@
 // Offline WebGPU finishing. Only an empty tab, local code and the worker's
 // own colour/depth pairs are involved. No asset URL or browser upload.
-import { normalizeShaders } from "../packages/design-brain/shaders.mjs";
+import { normalizeShaders } from "@bluedraft/brain/shaders.mjs";
 import { finishKey, sha, keyOf } from "./environment-shot-cache.mjs";
 import { openBridge, finishInBrowser } from "./environment-bridge.mjs";
 import { extractShotTrackTimelines, hasDynamicSurfaceWeather } from "../src/environment/surfaceWeather.ts";

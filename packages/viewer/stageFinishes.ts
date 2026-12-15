@@ -1,6 +1,6 @@
 import type { Node, Material, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, Object3D } from "three/webgpu";
 import { float, materialColor, materialRoughness, vec4 } from "three/tsl";
-import { normalizeShaders, surfaceHint, type Settings } from "../design-brain/shaders.mjs";
+import { normalizeShaders, surfaceHint, type Settings } from "@bluedraft/brain/shaders.mjs";
 import { FinishLibrary, materialHint } from "./finish.ts";
 import { upgradeStandardToNodeMaterial } from "./stageFur.ts";
 

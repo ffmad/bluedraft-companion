@@ -251,8 +251,8 @@
 import { buildProof, performBuild, type LiveStatus, type RunReceipt } from "../creation/live";
 import ShaderLab from "../shaders/ShaderLab.vue";
 import { playerPrefix } from "../shaders/playerLook.ts";
-import { normalizeShaders } from "../../packages/design-brain/shaders.mjs";
-import type { Settings, Recommendation } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders } from "@bluedraft/brain/shaders.mjs";
+import type { Settings, Recommendation } from "@bluedraft/brain/shaders.mjs";
 import FilmPrelude from "./FilmPrelude.vue";
 import HandsOn from "./HandsOn.vue";
 import FilmExport from "./FilmExport.vue";

@@ -7,5 +7,8 @@
     "./project-assist.cjs": "./project-assist.cjs",
     "./compatibility.mjs": "./compatibility.mjs",
     "./blueprint.ts": "./blueprint.ts"
+  },
+  "dependencies": {
+    "@bluedraft/brain": "link:../../../bluedraft-brain"
   }
 }

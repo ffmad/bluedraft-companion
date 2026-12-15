@@ -1,1 +1,1 @@
-export * from "../packages/design-brain/brain.mjs";
+export * from "@bluedraft/brain/brain.mjs";

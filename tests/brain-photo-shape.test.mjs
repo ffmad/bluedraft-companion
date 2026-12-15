@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { gapWitnesses } from "../packages/design-brain/outline.mjs";
+import { gapWitnesses } from "@bluedraft/brain/outline.mjs";
 import { inspectShape, openingTrial } from "../src/brain/shapeFit.ts";
 import { compareProjection } from "../src/brain/shapeProjection.ts";
 

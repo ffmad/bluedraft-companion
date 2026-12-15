@@ -304,7 +304,7 @@ async function produce(cdp, dir, opts, report) {
   return { video, cover, proof, model };
 }
 
-import { projectLook } from "../packages/design-brain/shaders.mjs";
+import { projectLook } from "@bluedraft/brain/shaders.mjs";
 export async function deliverFilm(opts) {
   const begin = performance.now();
   const report = { schema: "bluedraft.creation.delivery.v1", width: opts.width, height: opts.height };

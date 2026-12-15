@@ -1,6 +1,6 @@
-import type { EdgeProjection } from "../../packages/design-brain/round-edge.mjs";
+import type { EdgeProjection } from "@bluedraft/brain/round-edge.mjs";
 import type { Query } from "./photos";
-import { selectionGaps } from "../../packages/design-brain/outline.mjs";
+import { selectionGaps } from "@bluedraft/brain/outline.mjs";
 import { scanSize, type Scan } from "./shapeProjection.ts";
 
 // A strong contour can identify a small *part* of the intended subject.

@@ -272,14 +272,14 @@
 import { inject, type Component } from "vue";
 // Companion supplies its themed control. Standalone hosts can use the platform picker.
 import type {ViewTake} from "@bluedraft/viewer/performance.ts";
-const animate = inject<((id:string,name:string,model:string,blueprint?:unknown,take?:ViewTake,look?:import("../design-brain/shaders.mjs").Settings)=>void)|null>("bluedraft.animate",null);
+const animate = inject<((id:string,name:string,model:string,blueprint?:unknown,take?:ViewTake,look?:import("@bluedraft/brain/shaders.mjs").Settings)=>void)|null>("bluedraft.animate",null);
 const animating = inject<{value:boolean}|null>("bluedraft.animating",null);
 const Dropdown = inject<Component | null>("bluedraft.dropdown", null);
 const locale = inject<{value:string}|null>("bluedraft.locale", null);
 const tr = inject<(value:string)=>string>("bluedraft.translate", value=>value);
 import { nextTick, ref, shallowRef, computed, onMounted, onBeforeUnmount } from "vue";
 import loft from "./loft.bdproject?raw";
-import { projectLook, lookFile } from "../design-brain/shaders.mjs";
+import { projectLook, lookFile } from "@bluedraft/brain/shaders.mjs";
 import ProjectView from "@bluedraft/viewer/ProjectView.vue";
 import {
   changeParameter,

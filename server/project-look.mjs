@@ -7,7 +7,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { lookFile, projectLook } from "../packages/design-brain/shaders.mjs";
+import { lookFile, projectLook } from "@bluedraft/brain/shaders.mjs";
 
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 function location(project,store) {

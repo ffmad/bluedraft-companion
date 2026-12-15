@@ -5,7 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { DesignBrain } from "../server/brain.mjs";
 import { createCatalogProvider } from "../server/studio-server.mjs";
-import { scopedReferenceOptions } from "../server/reference-brief.mjs";
+import { scopedReferenceOptions } from "@bluedraft/brain/reference-brief.mjs";
 
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bd-catalog-"));

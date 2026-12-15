@@ -1,5 +1,5 @@
 import { snow } from "../shaders/snow.ts";
-import { shaderGain } from "../../packages/design-brain/shaders.mjs";
+import { shaderGain } from "@bluedraft/brain/shaders.mjs";
 import * as T from "three/webgpu";
 import { bool, Fn, If, Loop, normalize, select, texture3D, uniform, uniformArray, vec2, vec4, wgslFn } from "three/tsl";
 import { clamp, rad, type Environment, type Passage } from "./document.ts";

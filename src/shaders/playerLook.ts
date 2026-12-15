@@ -1,4 +1,4 @@
-import { normalizeShaders,projectLook, type Settings } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders,projectLook, type Settings } from "@bluedraft/brain/shaders.mjs";
 
 // The GLB stays byte-identical to the engineering proof. Transport only
 // versioned, finite values on its inert HTML data element.

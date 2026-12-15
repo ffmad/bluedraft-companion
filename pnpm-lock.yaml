@@ -8,9 +8,9 @@ importers:
 
   .:
     dependencies:
-      '@bluedraft/design-brain':
-        specifier: workspace:*
-        version: link:packages/design-brain
+      '@bluedraft/brain':
+        specifier: link:../bluedraft-brain
+        version: link:../bluedraft-brain
       '@bluedraft/project-runtime':
         specifier: workspace:*
         version: link:packages/project-runtime
@@ -67,12 +67,17 @@ importers:
         specifier: 3.3.11
         version: 3.3.11(typescript@5.9.3)
 
-  packages/design-brain: {}
-
-  packages/project-runtime: {}
+  packages/project-runtime:
+    dependencies:
+      '@bluedraft/brain':
+        specifier: link:../../../bluedraft-brain
+        version: link:../../../bluedraft-brain
 
   packages/project-ui:
     dependencies:
+      '@bluedraft/brain':
+        specifier: link:../../../bluedraft-brain
+        version: link:../../../bluedraft-brain
       '@bluedraft/project-runtime':
         specifier: workspace:*
         version: link:../project-runtime
@@ -87,6 +92,9 @@ importers:
 
   packages/viewer:
     dependencies:
+      '@bluedraft/brain':
+        specifier: link:../../../bluedraft-brain
+        version: link:../../../bluedraft-brain
       '@bluedraft/project-runtime':
         specifier: workspace:*
         version: link:../project-runtime

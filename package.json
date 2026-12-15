@@ -30,7 +30,7 @@
     "verify": "node bin/bluedraft-companion.mjs verify --all --strict"
   },
   "dependencies": {
-    "@bluedraft/design-brain": "workspace:*",
+    "@bluedraft/brain": "link:../bluedraft-brain",
     "@bluedraft/project-runtime": "workspace:*",
     "@bluedraft/project-ui": "workspace:*",
     "@bluedraft/simulation": "workspace:*",

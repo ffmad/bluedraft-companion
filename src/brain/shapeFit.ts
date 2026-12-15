@@ -1,4 +1,4 @@
-import type { GapWitness } from "../../packages/design-brain/outline.mjs";
+import type { GapWitness } from "@bluedraft/brain/outline.mjs";
 import {
   checkGaps,
   type GapReview,

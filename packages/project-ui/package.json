@@ -6,6 +6,7 @@
     "./ProjectWorkspace.vue": "./ProjectWorkspace.vue"
   },
   "dependencies": {
+    "@bluedraft/brain": "link:../../../bluedraft-brain",
     "@bluedraft/viewer": "workspace:*",
     "@bluedraft/project-runtime": "workspace:*"
   },

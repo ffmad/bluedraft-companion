@@ -37,7 +37,7 @@ The native bridge adjusts PBR factors for six supported surface families. Check 
 
 ## Selection
 
-`@bluedraft/design-brain/shaders.mjs` is the shared catalog. An agent can call `brain_shaders` with no arguments for the list, or pass evidence to get suggestions. The normal Design Brain plan brief also includes `shaderSuggestions`. A long-running stdio client picks up the new MCP tool on restart.
+`@bluedraft/brain/shaders.mjs` is the shared catalog. An agent can call `brain_shaders` with no arguments for the list, or pass evidence to get suggestions. The normal Design Brain plan brief also includes `shaderSuggestions`. A long-running stdio client picks up the new MCP tool on restart.
 
 ```json
 {

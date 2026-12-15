@@ -9,7 +9,7 @@ import Emitters from "./Emitters.vue";
 import Icon from "../components/StudioIcon.vue";
 import XYZ from "./Coordinates.vue";
 import ShaderLab from "../shaders/ShaderLab.vue";
-import { shaderPlan, type Settings } from "../../packages/design-brain/shaders.mjs";
+import { shaderPlan, type Settings } from "@bluedraft/brain/shaders.mjs";
 import Meter from "./Meter.vue";
 
 const props = defineProps<{

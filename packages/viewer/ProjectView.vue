@@ -195,7 +195,7 @@ import {
 } from "three";
 import { WebGPURenderer, PMREMGenerator } from "three/webgpu";
 import { StageFinishes } from "./stageFinishes.ts";
-import type { Settings } from "../design-brain/shaders.mjs";
+import type { Settings } from "@bluedraft/brain/shaders.mjs";
 import { makeFootlight } from "./grounding.ts";
 import { makeLightCards } from "./studioCards.ts";
 let contact: ReturnType<typeof makeFootlight> = null;

@@ -7,9 +7,9 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { DesignBrain, parseBrainMarkdown } from "../server/brain.mjs";
 import { createCatalogProvider, createStudioServer } from "../server/studio-server.mjs";
-import { createReferencePlanner } from "../server/reference-brief.mjs";
-import { loadEncoder } from "../packages/design-brain/embedding.mjs";
-import { structuralComparison } from "../packages/design-brain/recognition.mjs";
+import { createReferencePlanner } from "@bluedraft/brain/reference-brief.mjs";
+import { loadEncoder } from "@bluedraft/brain/embedding.mjs";
+import { structuralComparison } from "@bluedraft/brain/recognition.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 function fixture(t) {

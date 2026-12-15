@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseIteration, projectSeries } from "../src/utils/iterations.ts";
 import { humanizeLabel } from "../src/utils/labels.ts";
-import { lookFile } from "../packages/design-brain/shaders.mjs";
+import { lookFile } from "@bluedraft/brain/shaders.mjs";
 import runner from "./project-runner.cjs";
 
 // Keep working artifacts inside the owning project's private history, outside

@@ -1,4 +1,4 @@
-import { normalizeShaders, presets, type Settings, type Recommendation } from "../../packages/design-brain/shaders.mjs";
+import { normalizeShaders, presets, type Settings, type Recommendation } from "@bluedraft/brain/shaders.mjs";
 export type Recipe = { name: string; settings: Settings };
 const key = "bd.shader.library.v1";
 

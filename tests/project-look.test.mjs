@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import runner from "../packages/project-runtime/project-runner.cjs";
-import { lookFile, projectLook } from "../packages/design-brain/shaders.mjs";
+import { lookFile, projectLook } from "@bluedraft/brain/shaders.mjs";
 import { readLook, saveLook, renderLookModel } from "../server/project-look.mjs";
 
 const look = {version:1,enabled:true,gains:{nap:.55,glaze:.17}};

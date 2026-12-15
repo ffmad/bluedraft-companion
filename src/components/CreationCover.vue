@@ -157,7 +157,7 @@ import type { OrbitPose } from "../creation/motion";
 
 const props = defineProps<{
   source: string | ArrayBuffer;
-  look?:import("../../packages/design-brain/shaders.mjs").Settings;
+  look?:import("@bluedraft/brain/shaders.mjs").Settings;
   label: string;
   prepared: boolean;
   portable?: boolean;
