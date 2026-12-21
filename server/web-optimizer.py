@@ -119,7 +119,10 @@ def optimize_glb(in_path: str, out_path: str, max_dim: int = 1024, quality: int 
         new_bvs.append(bv)
         return len(new_bvs) - 1
 
-    # 1. Re-encode embedded raster textures using high-fidelity WebP (zero 4:2:0 JPEG chroma/DCT blur!)
+    # 1. Re-encode embedded raster textures using WebP:
+    #    - Normal and ORM (AO/Roughness/Metallic) maps MUST be lossless WebP so VP8 4:2:0
+    #      chroma subsampling and 16x16 macroblocks never create checkerboard artifacts on bevels.
+    #    - Color/albedo/emissive maps use high-quality lossy WebP.
     webp_imgs = set()
     for img_idx, im_spec in enumerate(imgs):
         if "bufferView" not in im_spec:
@@ -141,9 +144,13 @@ def optimize_glb(in_path: str, out_path: str, max_dim: int = 1024, quality: int 
                 )
                 resized = True
             buf = io.BytesIO()
-            q = max(quality, 96) if (img_idx in normal_imgs or img_idx in orm_imgs) else max(quality, 92)
+            is_data_map = img_idx in normal_imgs or img_idx in orm_imgs
             out_im = im.convert("RGBA") if has_alpha else im.convert("RGB")
-            out_im.save(buf, format="WEBP", quality=q, method=4)
+            if is_data_map:
+                out_im.save(buf, format="WEBP", lossless=True, quality=75, method=4)
+            else:
+                q = max(quality, 92)
+                out_im.save(buf, format="WEBP", quality=q, method=4)
             encoded = buf.getvalue()
             if resized or len(encoded) < len(slice_b):
                 slice_b = encoded

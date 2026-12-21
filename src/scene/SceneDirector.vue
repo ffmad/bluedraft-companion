@@ -393,7 +393,7 @@ function show() {
   }, 5600);
 }
 onMounted(() => {
-  document.title = props.source.name + " · " + tr("Animate") + " · BlueDraft";
+  document.title = props.source.name + " · " + tr("Animate") + " · Bluedraft";
   host.value?.focus();
   observer = new ResizeObserver(fit);
   observer.observe(viewport.value!);
@@ -427,9 +427,10 @@ onBeforeUnmount(() => {
   >
     <RouteEditor v-if="scene.route.value" :cue="scene.route.value" />
     <header class="dir-top" v-show="!preview" :inert="!!placing || aiming">
-      <button class="dir-back only-icon" :aria-label="tr('Back')" :title="tr('Back')" @click="close">
+      <button class="dir-back only-icon" :aria-label="tr('Back')+' · '+source.name" :title="tr('Back')+' · '+source.name" @click="close">
         <Icon name="arrow-left" :size="19" />
       </button>
+      <span class="timeline-breadcrumb">{{tr('Timeline Studio')}}</span>
       <span class="dir-separator"></span>
       <h1 :title="reel?.title || source.name">
         <button

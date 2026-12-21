@@ -1,6 +1,6 @@
 // Original synthetic sound effects. Values are artistic modal models,
 // not measured acoustic coefficients of a particular ceramic or timber.
-import { RATE } from './scene.mjs';
+import { RATE, sampleScalar } from './scene.mjs';
 const TAU = 2 * Math.PI;
 function noiseFor(seed, id) {
   for (const c of id) seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
@@ -57,7 +57,7 @@ function water(out, rng, hz) {
     }
   }
 }
-function friction(out, rng, hz, voice, brightness) {
+function friction(out, rng, hz, voice, brightness, pitchTrack = null, at = 0) {
   const pitch = hz || (voice === 'slide' ? 170 : voice === 'motor' ? 107 : 315);
   const coeff = (f) => 1 - Math.exp((-TAU * f) / RATE);
   const high = coeff(voice === 'air' ? 720 + 5800 * brightness : 350 + 2600 * brightness),
@@ -76,7 +76,11 @@ function friction(out, rng, hz, voice, brightness) {
     const t = i / RATE,
       x = i / out.length;
     const flow = voice === 'air' ? 1 : Math.sin(x * Math.PI);
-    const rpm = voice === 'motor' ? 0.53 + 0.47 * Math.sin(x * Math.PI) ** 0.3 : 0.89 + 0.11 * flow;
+    const rpm = pitchTrack
+      ? sampleScalar(pitchTrack, at + t)
+      : voice === 'motor'
+        ? 0.53 + 0.47 * Math.sin(x * Math.PI) ** 0.3
+        : 0.89 + 0.11 * flow;
     phi += ((TAU * pitch) / RATE) * (rpm + wave * 0.14);
     const texture = fast - slow;
     if (voice === 'slide') {
@@ -109,18 +113,50 @@ export function signal(e, seed, recordings = new Map()) {
   const hz = e.hz;
   if (e.voice === 'recording') {
     const data = recordings.get(e.recording);
-    if (!(data instanceof Float32Array) || data.length < count)
+    if (!(data instanceof Float32Array) || data.length === 0)
       throw Error('Missing or too short WAV for ' + e.id);
-    out.set(data.subarray(0, count));
+    if (e.pitchTrack) {
+      let srcPos = 0;
+      const maxIdx = data.length - 1;
+      for (let i = 0; i < count; i++) {
+        if (e.loop) {
+          const wrapped = srcPos % data.length;
+          const j0 = Math.floor(wrapped);
+          const j1 = j0 < maxIdx ? j0 + 1 : 0;
+          const frac = wrapped - j0;
+          out[i] = data[j0] * (1 - frac) + data[j1] * frac;
+        } else {
+          if (srcPos >= maxIdx) break;
+          const j0 = Math.floor(srcPos);
+          const frac = srcPos - j0;
+          out[i] = data[j0] * (1 - frac) + data[j0 + 1] * frac;
+        }
+        srcPos += sampleScalar(e.pitchTrack, e.at + i / RATE);
+      }
+    } else if (e.loop) {
+      for (let i = 0; i < count; i++) out[i] = data[i % data.length];
+    } else {
+      if (data.length < count) throw Error('Missing or too short WAV for ' + e.id);
+      out.set(data.subarray(0, count));
+    }
   } else if (e.voice === 'pulse') {
     out[0] = 1;
     return out;
   } else if (e.voice === 'tone') {
-    const angular = (TAU * (hz || 440)) / RATE;
-    for (let i = 0; i < count; i++) out[i] = Math.sin(i * angular);
+    if (e.pitchTrack) {
+      const baseHz = hz || 440;
+      let phase = 0;
+      for (let i = 0; i < count; i++) {
+        out[i] = Math.sin(phase);
+        phase += (TAU * baseHz * sampleScalar(e.pitchTrack, e.at + i / RATE)) / RATE;
+      }
+    } else {
+      const angular = (TAU * (hz || 440)) / RATE;
+      for (let i = 0; i < count; i++) out[i] = Math.sin(i * angular);
+    }
   } else if (Object.hasOwn(profiles, e.voice)) bell(e.voice, out, rng, hz, e.brightness);
   else if (e.voice === 'pour') water(out, rng, hz);
-  else friction(out, rng, hz, e.voice, e.brightness);
+  else friction(out, rng, hz, e.voice, e.brightness, e.pitchTrack, e.at);
   const impact = Object.hasOwn(profiles, e.voice);
   const edge = Math.min(
     count / 3,

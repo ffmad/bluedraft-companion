@@ -117,7 +117,7 @@
               <div class="upd-ai-title">
                 <StudioIcon :name="isUpdating || restarting ? 'refresh' : 'update'" :size="15" :class="{ 'upd-spin': isUpdating || restarting }" />
                 <strong>
-                  <template v-if="restarting">{{ tr('Restarting Companion…') }}</template>
+                  <template v-if="restarting">{{ tr('Restarting Bluedraft…') }}</template>
                   <template v-else-if="isUpdating">{{ tr('Updating local tools…') }}</template>
                   <template v-else>{{ tr('1-click local update') }}</template>
                 </strong>

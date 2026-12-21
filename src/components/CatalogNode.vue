@@ -16,7 +16,7 @@
       <CatalogNode
         v-for="sub in node.folders"
         :key="sub.key"
-        :node="sub"
+        :node="sub" :models="models"
         :depth="depth + 1"
         :active-project-id="activeProjectId"
         @select-project="$emit('select-project', $event)"
@@ -27,13 +27,13 @@
       <div
         v-for="(p, idx) in node.projects"
         :key="p.id"
-        class="project-card"
+        class="project-card" v-model-cover="models?.get(p.id)"
         :class="{ selected: activeProjectId === p.id || p.iterationIds?.includes(activeProjectId) }"
         @click="$emit('select-project', p.id)"
       >
         <img
-          v-if="p.thumbnailUrl"
-          :src="p.thumbnailUrl"
+          v-if="picture(p)"
+          :src="picture(p)"
           :alt="p.name"
           class="project-thumb"
           loading="lazy"
@@ -65,7 +65,9 @@
           </div>
           <div class="part-sub">
             <template v-if="p.liveActive">{{ tr('Stage') }} {{ p.currentStage }}/7 · Streaming</template>
-            <template v-else>{{ p.summary.parts }} parts · #{{ p.order }}</template>
+            <template v-else-if="p.iterationIds && p.iterationIds.length>1">{{p.iterationIds.length}} {{tr('versions')}}</template>
+            <template v-else-if="p.summary.parts">{{ p.summary.parts }} {{tr(p.summary.parts===1?'part':'parts')}}</template>
+            <template v-else>{{tr("Model")}}</template>
           </div>
         </div>
 
@@ -106,15 +108,22 @@ import { ref } from "vue";
 import Badge from "./VisibilityBadge.vue";
 import StudioIcon from "./StudioIcon.vue";
 import { humanizeLabel } from "../utils/format";
-import type { CatalogTreeNode, CatalogTreeProject } from "../types";
+import {galleryCover, vModelCover} from "../utils/gallery";
+import type { CatalogTreeNode, CatalogTreeProject, ProjectSummary } from "../types";
 
 defineOptions({ name: "CatalogNode" });
 
-defineProps<{
+const props=defineProps<{
+  models?:ReadonlyMap<string,ProjectSummary>;
   node: CatalogTreeNode;
   depth: number;
   activeProjectId: string;
 }>();
+
+function picture(p:CatalogTreeProject){
+  const model=props.models?.get(p.id);
+  return (model && galleryCover(model)) || p.thumbnailUrl || undefined;
+}
 
 defineEmits<{
   (e: "select-project", id: string): void;

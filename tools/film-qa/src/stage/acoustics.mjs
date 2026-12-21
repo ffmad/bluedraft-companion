@@ -1,4 +1,4 @@
-import { RATE, sample, rightAt, speed } from './scene.mjs';
+import { RATE, sample, sampleScalar, rightAt, speed } from './scene.mjs';
 const relative = (x, y) => [x[0] - y[0], x[1] - y[1], x[2] - y[2]];
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -68,7 +68,11 @@ export function path(s, e, emit, wall = -1) {
       c = Math.min(c, box.cutoff);
     }
   }
-  const base = (gain(e.db - df) * (wall >= 0 ? s.room.walls[wall] : 1)) / Math.hypot(1, d / s.reference);
+  if (e.lowpassTrack) {
+    c = Math.min(c, sampleScalar(e.lowpassTrack, emit));
+  }
+  const envDb = e.gainTrack ? sampleScalar(e.gainTrack, emit) : 0;
+  const base = (gain(e.db + envDb - df) * (wall >= 0 ? s.room.walls[wall] : 1)) / Math.hypot(1, d / s.reference);
   const theta = ((1 + pan * 0.92) * Math.PI) / 4;
   const lowpass = (hz) => (hz === Infinity ? 1 : 1 - Math.exp((-2 * Math.PI * hz) / RATE));
   const ear = (sign, gain) => {

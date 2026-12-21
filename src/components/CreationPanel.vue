@@ -3,6 +3,16 @@
     <!-- 1. SLIM FLOATING TOP CREATION HEADER -->
     <header class="creation-topbar">
       <div class="ct-left">
+        <!-- Compact Mobile Stage + Check Status Chip (visible <= 760px so mobile topbar is never empty!) -->
+        <button
+          type="button"
+          class="ct-mobile-pill"
+          :class="mobileScopeSummary.tone"
+          @click="toggleDrawer('checks')"
+        >
+          <strong>S{{ activeStage }} · {{ shortStageName(currentStep || { id: activeStage, key: 'proof', label: 'Proof', state: 'done', detail: '' }) }}</strong>
+          <span v-if="mobileScopeSummary.text" class="ct-mobile-badge">{{ mobileScopeSummary.text }}</span>
+        </button>
         <div class="ct-crumb" :title="projectTitle">
           <span class="ct-project hide-mobile-crumb">{{ projectTitle }}</span>
           <span v-if="iterationTag" class="ct-sep hide-mobile-crumb">›</span>
@@ -132,16 +142,6 @@
           <StudioIcon name="sliders" :size="15" />
           <span class="hide-sm">{{ tr("Inspect") }}</span>
         </button>
-
-        <button
-          type="button"
-          class="ct-icon-btn exit-btn"
-          :title="tr('Return to model')"
-          @click="emit('exit')"
-        >
-          <StudioIcon name="cube" :size="15" />
-          <span class="hide-sm">{{ tr("Model") }}</span>
-        </button>
       </div>
     </header>
 
@@ -265,7 +265,12 @@
           <StudioIcon name="image" :size="13" />
           {{ tr("References") }} ({{ conceptItems.length }})
         </span>
-        <span v-if="registeredTraces.length" class="ce-reg-badge">
+        <span v-if="project.sheetManifest" class="ce-reg-badge">
+          {{ project.sheetManifest.grid[0] }}×{{ project.sheetManifest.grid[1] }}
+          <template v-if="project.sheetManifest.orthoMetrics?.inferred_d_over_w != null"> · D/W {{ project.sheetManifest.orthoMetrics.inferred_d_over_w.toFixed(2) }}</template>
+          <template v-if="project.sheetManifest.mirrorPairs?.length"> · {{ project.sheetManifest.mirrorPairs.length }}× mirror</template>
+        </span>
+        <span v-else-if="registeredTraces.length" class="ce-reg-badge">
           {{ registeredTraces.length }} {{ tr("registered") }}
         </span>
       </div>
@@ -309,6 +314,7 @@
       <div class="cd-body">
         <!-- TAB: CHECKS -->
         <template v-if="session.drawerTab === 'checks'">
+          <RepairHistory :key="project.id" :project="project" />
           <ReferenceCheck v-if="project.hasReferenceBrief" :project="project" />
           <div class="cd-filter-row">
             <button
@@ -698,6 +704,17 @@
           >
             <StudioIcon name="play" :size="13" /> {{ tr("Motion") }}
           </button>
+          <div v-if="posePresets.length > 1" class="sub-seg hide-xs" role="group" :aria-label="tr('Poses')">
+            <button
+              v-for="p in posePresets"
+              :key="p.id"
+              type="button"
+              :class="{ active: activePoseId === p.id }"
+              @click="selectPose(p.id)"
+            >
+              {{ p.label }}
+            </button>
+          </div>
           <button type="button" class="sub-pill" @click="emit('toggle-section')">
             <StudioIcon name="scissors" :size="13" /> {{ tr("Section") }}
           </button>
@@ -741,6 +758,17 @@
           >
             <StudioIcon name="grid" :size="13" /> {{ tr("Renders") }} ({{ heroRenders.length }})
           </button>
+          <div v-if="posePresets.length > 1" class="sub-seg hide-xs" role="group" :aria-label="tr('Poses')">
+            <button
+              v-for="p in posePresets"
+              :key="p.id"
+              type="button"
+              :class="{ active: activePoseId === p.id }"
+              @click="selectPose(p.id)"
+            >
+              {{ p.label }}
+            </button>
+          </div>
         </template>
       </div>
 
@@ -780,10 +808,29 @@
           <!-- Transport Controls -->
           <div class="dock-transport">
             <button
+              v-if="pipeline.active && !playing"
+              type="button"
+              class="transport-live"
+              :class="{ behind: session.pendingLiveUpdates > 0 || activeStage !== (pipeline.currentStage || 1) }"
+              :title="tr(session.pendingLiveUpdates > 0 || activeStage !== (pipeline.currentStage || 1) ? 'Jump to live stage' : 'Following live build')"
+              @click="emit('jump-live')"
+            >
+              <i class="pulse-dot" aria-hidden="true" />
+              <span class="hide-xs">{{
+                tr(
+                  session.pendingLiveUpdates > 0 || activeStage !== (pipeline.currentStage || 1)
+                    ? "Follow live"
+                    : "Following live",
+                )
+              }}</span>
+            </button>
+            <button
+              v-else
               type="button"
               class="transport-play"
               :class="{ playing }"
-              :title="tr(playing ? 'Stop' : playbackLabel)"
+              :disabled="!playing && !canReplay"
+              :title="tr(playing ? 'Stop' : canReplay ? playbackLabel : 'No recorded checkpoints yet')"
               @click="emit('replay')"
             >
               <StudioIcon :name="playing ? 'square' : 'play'" :size="14" />
@@ -864,17 +911,17 @@
             </button>
           </div>
 
-          <!-- Concise 1-Sentence Narrative + 1 Primary Action -->
+          <!-- Concise 1-Sentence Narrative + 1 Non-Duplicate Primary Action -->
           <div class="dock-summary hide-md">
             <p class="dock-sentence" :title="narrative.sentence">{{ narrative.sentence }}</p>
             <button
-              v-if="narrative.action"
+              v-if="dockAction"
               type="button"
               class="btn ctrl-sm dock-cta"
-              @click="runContextAction(narrative.action.id)"
+              @click="runContextAction(dockAction.id)"
             >
-              <StudioIcon :name="narrative.action.icon" :size="13" />
-              <span>{{ tr(narrative.action.label) }}</span>
+              <StudioIcon :name="dockAction.icon" :size="13" />
+              <span>{{ tr(dockAction.label) }}</span>
             </button>
           </div>
         </div>
@@ -886,6 +933,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, defineAsyncComponent } from "vue";
 import { tr, locale, numberLabel } from "../i18n";
+import { humanizeLabel } from "../utils/labels";
 import {
   buildFixBrief,
   buildPartLineage,
@@ -920,6 +968,7 @@ import type {
 } from "../types";
 import StudioIcon from "./StudioIcon.vue";
 import SpatialReview from "./SpatialReview.vue";
+import RepairHistory from "./RepairHistory.vue";
 import ReferenceCheck from "./ReferenceCheck.vue";
 const StudyDialog=defineAsyncComponent(()=>import("../brain/StudyDialog.vue"));
 const studyOpen=ref(false);
@@ -953,6 +1002,7 @@ const emit = defineEmits<{
   "actuate-part": [jointId: string];
   "section-part": [partId: string];
   "toggle-demo": [];
+  "apply-pose": [poseId: string];
   "toggle-section": [];
   "toggle-explode": [];
   "open-blueprint": [];
@@ -1007,7 +1057,7 @@ const currentStep = computed(
 const previous = computed(() => usableSteps.value.filter((s) => s.id < (currentStep.value?.id ?? 0)).at(-1));
 const next = computed(() => usableSteps.value.find((s) => s.id > (currentStep.value?.id ?? 0)));
 
-const projectTitle = computed(() => props.project.displayName?.trim() || humanize(props.project.name));
+const projectTitle = computed(() => props.project.displayName?.trim() || formatProjectTitle(props.project.name));
 const iterationTag = computed(() => {
   const it = props.project.iteration;
   if (!it || typeof it !== "object" || !it.number) return "";
@@ -1028,6 +1078,24 @@ const lineageMetrics = computed(() => focusedLineage.value?.stageMetrics(activeS
 const narrative = computed(() =>
   stageSummaryAndAction(activeStage.value, props.project, focusedLineage.value, activeSub.value),
 );
+const canReplay = computed(
+  () => checkpoints.value.length > 0 || usableSteps.value.length > 1 || Boolean(props.project.glbs?.length),
+);
+const dockAction = computed<StageContextAction | null>(() => {
+  const act = narrative.value.action;
+  if (!act) return null;
+  if (focusedLineage.value) return act;
+  // Avoid duplicating a button already displayed directly above in the contextual sub-bar
+  const st = activeStage.value;
+  if (st === 1 && act.id === "split_ref" && conceptItems.value.length > 0) return null;
+  if (st === 2 && act.id === "unpack_bp") return null;
+  if (st === 3 && act.id === "compare_diff" && availableDiffs.value.length > 0) return null;
+  if (st === 4 && act.id === "clay_pbr") return null;
+  if (st === 5 && act.id === "split_render" && heroRenders.value.length > 0) {
+    return allChecks.value.length > 0 ? { id: "open_checks", label: "All Checks", icon: "shield" } : null;
+  }
+  return act;
+});
 
 const totalDisplay = computed(() => {
   const est = props.pipeline.estimated ?? !props.pipeline.events?.length;
@@ -1085,6 +1153,65 @@ const visibleScopes = computed(() => {
   const order: CheckScopeKey[] = ["blueprint", "geo", "dfm", "tex", "ecad"];
   return order.map((k) => map[k]).filter((s) => s && s.status !== "none");
 });
+
+const mobileScopeSummary = computed(() => {
+  const list = visibleScopes.value;
+  if (!list.length) return { tone: "info", text: "" };
+  const totalP0 = list.reduce((s, x) => s + (x.p0 || 0), 0);
+  const totalP1 = list.reduce((s, x) => s + (x.p1 || 0), 0);
+  if (totalP0 > 0) return { tone: "fail", text: `${totalP0} P0` };
+  if (totalP1 > 0) return { tone: "advisory", text: `${totalP1} P1` };
+  const passedCount = list.filter((x) => x.status === "pass").length;
+  return { tone: "pass", text: `${passedCount}/${list.length} PASS` };
+});
+
+const activePoseId = ref<string>("rest");
+watch(() => props.project.id, () => {
+  activePoseId.value = "rest";
+});
+const posePresets = computed(() => {
+  const joints = props.project.blueprint?.joints || [];
+  if (!joints.length) return [];
+  const hasBipolarOrRotaryOnly = joints.some((j) => j.range[0] < -1e-4 && j.range[1] > 1e-4) ||
+    joints.every((j) => j.kind === "spin" || j.motion_profile === "momentary");
+  const out: Array<{ id: string; label: string }> = [{ id: "rest", label: tr(hasBipolarOrRotaryOnly ? "Rest" : "Closed") }];
+  const prod = props.project.productionPoses || [];
+  if (prod.length > 0) {
+    for (const p of prod.slice(0, 3)) {
+      out.push({ id: p.name, label: humanize(p.name) });
+    }
+    return out;
+  }
+  const seq = (props.project.blueprint?.sequences || [])[0];
+  if (seq && seq.steps?.length) {
+    const ends: Array<{ time: number; jointId: string }> = [];
+    for (const st of seq.steps) {
+      const j = joints.find((x) => x.id === st.joint);
+      const rest = j ? (j.initial ?? j.range[0]) : 0;
+      const fromV = st.from ?? rest;
+      const toV = st.to ?? (j ? j.range[1] : 1);
+      if (Math.abs(toV - rest) > Math.abs(fromV - rest) + 1e-4) {
+        ends.push({ time: Math.min(seq.duration_s || 4, st.start_s + st.duration_s), jointId: st.joint });
+      }
+    }
+    ends.sort((a, b) => a.time - b.time);
+    const dedup: Array<{ time: number; jointId: string }> = [];
+    for (const e of ends) {
+      if (!dedup.length || e.time - dedup[dedup.length - 1].time > 0.25) dedup.push(e);
+    }
+    dedup.slice(0, 3).forEach((e, idx) => {
+      out.push({
+        id: `seq_${seq.id}_${idx}`,
+        label: dedup.length === 1 ? tr("Open") : humanize(e.jointId),
+      });
+    });
+  }
+  return out;
+});
+function selectPose(poseId: string) {
+  activePoseId.value = poseId;
+  emit("apply-pose", poseId);
+}
 const hasDfmAdvisories = computed(() => (props.project.checkScopes?.dfm?.p1 || 0) > 0);
 const allChecks = computed(() => props.project.checks || []);
 const filteredChecks = computed(() => {
@@ -1226,10 +1353,15 @@ const checkpointMarkers = computed(() =>
   })),
 );
 
+function formatProjectTitle(raw: string): string {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  if (/\s/.test(trimmed) || /[A-Z]/.test(trimmed)) return trimmed;
+  return humanize(trimmed);
+}
+
 function humanize(raw: string): string {
-  return String(raw || "")
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  return humanizeLabel(raw);
 }
 
 function thumbOf(url: string, w = 240): string {
@@ -1509,11 +1641,12 @@ function stamp(when?: string | number) {
   align-items: center;
   gap: 6px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 11px;
   border-radius: 999px;
   font-size: 12px;
-  max-width: 360px;
+  max-width: min(640px, 46vw);
   overflow: hidden;
+  flex-shrink: 1;
 }
 .ct-status.live {
   background: var(--cyan-soft);
@@ -1614,6 +1747,30 @@ function stamp(when?: string | number) {
 .ct-icon-btn:hover { border-color: var(--border-strong); }
 .ct-icon-btn.chosen { background: var(--cyan-soft); color: var(--cyan); border-color: var(--cyan); }
 .ct-icon-btn.exit-btn { background: var(--bg-card); }
+.ct-mobile-pill {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elev);
+  color: var(--text-main);
+  font-size: 11.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ct-mobile-pill strong { font-weight: 650; }
+.ct-mobile-badge {
+  font: 700 10px var(--font-mono);
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.ct-mobile-pill.pass .ct-mobile-badge { background: var(--green-soft); color: var(--green); }
+.ct-mobile-pill.advisory .ct-mobile-badge { background: var(--amber-soft); color: var(--amber); }
+.ct-mobile-pill.fail .ct-mobile-badge { background: var(--red-soft); color: var(--red); }
+.ct-mobile-pill.info .ct-mobile-badge { background: var(--cyan-soft); color: var(--cyan); }
 
 /* FAILURE RECOVERY & CONCURRENT TOAST */
 .failure-recovery-bar {
@@ -1623,6 +1780,7 @@ function stamp(when?: string | number) {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  max-width: min(1040px, calc(100% - 126px));
   padding: 10px 14px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--red) 14%, var(--bg-panel));
@@ -1826,7 +1984,7 @@ function stamp(when?: string | number) {
   position: absolute;
   top: 64px;
   right: 14px;
-  bottom: 132px;
+  bottom: 164px;
   width: min(398px, calc(100vw - 28px));
   border-radius: 16px;
   background: var(--bg-panel);
@@ -2118,7 +2276,7 @@ function stamp(when?: string | number) {
 /* BOTTOM DIRECTOR'S FILMSTRIP (96-112px desktop) */
 .creation-dock {
   pointer-events: auto;
-  width: min(1240px, 100%);
+  width: min(1290px, 100%);
   border-radius: 16px;
   background: var(--bg-glass);
   backdrop-filter: blur(20px);
@@ -2180,9 +2338,9 @@ function stamp(when?: string | number) {
 
 .dock-main {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(220px, 290px);
+  grid-template-columns: auto minmax(0, 1fr) minmax(235px, 295px);
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 .dock-transport {
   display: flex;
@@ -2205,6 +2363,28 @@ function stamp(when?: string | number) {
   cursor: pointer;
 }
 .transport-play.playing { background: var(--red); }
+.transport-play:disabled { opacity: 0.42; cursor: default; }
+.transport-live {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 13px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--cyan) 42%, var(--border-subtle));
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.transport-live.behind {
+  background: var(--primary-bg);
+  border-color: transparent;
+  color: #fff;
+}
 .transport-step-group { display: flex; gap: 3px; }
 .transport-icon {
   width: 34px;
@@ -2316,8 +2496,8 @@ function stamp(when?: string | number) {
 }
 .dock-sentence {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.32;
+  font-size: 11.5px;
+  line-height: 1.3;
   color: var(--text-muted);
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -2353,6 +2533,7 @@ function stamp(when?: string | number) {
 @media (max-width: 760px) {
   .creation-hud { padding: 8px; gap: 6px; }
   .creation-topbar { padding: 4px 8px; min-height: 40px; }
+  .ct-mobile-pill { display: inline-flex; }
   .ct-scopes, .ct-clock, .hide-sm, .hide-mobile-crumb, .hide-when-compact-chip { display: none; }
   /* Portrait & narrow phones: keep 3D model unobstructed via compact toggle chip + height-limited sheet */
   .lineage-compact-chip { display: inline-flex; top: 52px; left: 8px; max-width: calc(100vw - 72px); }
@@ -2367,7 +2548,18 @@ function stamp(when?: string | number) {
   }
   .lineage-card.sheet-open { display: flex; }
   .lc-hint { display: none; }
-  .stage-subbar { padding: 4px 6px; gap: 4px; max-width: 100%; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
+  .stage-subbar {
+    padding: 4px 18px 4px 6px;
+    gap: 4px;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 22px), transparent 100%);
+  }
+  .stage-subbar::-webkit-scrollbar { display: none; }
   .stage-subbar > * { flex-shrink: 0; }
   .hide-xs { display: none; }
   .creation-dock { padding: 6px 8px 8px; gap: 6px; }
@@ -2380,12 +2572,13 @@ function stamp(when?: string | number) {
   .cc-meta b { font-size: 10.5px; }
   .cc-meta small { display: none; }
   .creation-drawer {
-    top: auto;
+    top: 64px;
     left: 8px;
     right: 8px;
-    bottom: 84px;
+    bottom: 112px;
     width: auto;
-    max-height: 55dvh;
+    max-height: none;
+    border-radius: 16px;
   }
   .concept-easel { display: none; }
 }

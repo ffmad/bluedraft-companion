@@ -22,6 +22,11 @@
     />
     <canvas v-show="!handling" ref="lettering" class="film-lettering" aria-hidden="true" />
     <FilmPrelude v-if="!ready && job && !error" :job="job" />
+    <div v-else-if="!ready && poster && !error" class="curtain" role="status">
+      <div ref="posterHost" aria-hidden="true"></div>
+      <span>{{tr("Preparing the stage")}}</span>
+      <button type="button" :aria-label="tr('Close')" @click="leave">✕</button>
+    </div>
     <div v-else-if="!ready" class="pending" role="status">
       <div v-if="!error" class="spindle"></div>
       <b>{{ error ? tr("Film unavailable") : tr("Preparing the stage") }}</b>
@@ -268,8 +273,10 @@ import { Monitor, scoreBuffer, type LiveSlot } from "../creation/audio";
 import { openFilm, type CreationScene } from "../creation/scene";
 const props = defineProps<{
   source: string | ArrayBuffer;
+  poster?: HTMLCanvasElement;
   label: string;
   project: string;
+  surfaceHints?:Record<string,string>;
   previewPlayer?:boolean;
   look?: Settings;
   lookStatus?: string;
@@ -281,11 +288,13 @@ const props = defineProps<{
   handsFirst?: boolean;
   mix?: { take: Take; enabled: boolean };
 }>();
-const emit = defineEmits<{ "preview-look":[value:Settings]; "save-look":[]; close: []; mix: [take: Take, enabled: boolean] }>();
+const emit = defineEmits<{ mounted: []; "preview-look":[value:Settings]; "save-look":[]; close: []; mix: [take: Take, enabled: boolean] }>();
 const finale = ref(!!props.live);
 const slot = shallowRef<LiveSlot>();
 const root = ref<HTMLDialogElement>();
 const screen = ref<HTMLCanvasElement>();
+const posterHost=ref<HTMLElement>();
+watch(posterHost,host=>{if(host&&props.poster)host.replaceChildren(props.poster)},{flush:"post"});
 const lettering = ref<HTMLCanvasElement>();
 const labOpen = ref(false);
 const effects = shallowRef<Recommendation[]>([]);
@@ -399,9 +408,9 @@ function saveModel() {
   if (!verifiedModel || !run.value) return;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([verifiedModel], { type: "model/gltf-binary" }));
-  a.download = ["BlueDraft", props.variant, run.value.sha.slice(0, 12)].filter(Boolean).join("-") + ".glb";
+  a.download = ["Bluedraft", props.variant, run.value.sha.slice(0, 12)].filter(Boolean).join("-") + ".glb";
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 const packing = ref(false),
   playerError = ref(false);
@@ -430,9 +439,9 @@ async function savePlayer(preview=false) {
     const a = document.createElement("a");
     const head=playerPrefix(prefix,snapshot);
     a.href = URL.createObjectURL(new Blob([preview?head.replace('id="bd-model"','id="bd-model" data-preview="1"'):head, data, suffix], { type: "text/html;charset=utf-8" }));
-    a.download = preview ? "BlueDraft-preview.html" : ["BlueDraft", props.variant, build!.sha.slice(0, 12), "player"].filter(Boolean).join("-") + ".html";
+    a.download = preview ? "Bluedraft-preview.html" : ["Bluedraft", props.variant, build!.sha.slice(0, 12), "player"].filter(Boolean).join("-") + ".html";
     a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   } catch {
     if (!signal?.aborted) playerError.value = true;
   } finally {
@@ -445,9 +454,9 @@ function saveProof() {
   const file = new Blob([JSON.stringify(result, null, 2) + "\n"], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
-  a.download = "BlueDraft-" + run.value.sha.slice(0, 12) + "-run.json";
+  a.download = "Bluedraft-" + run.value.sha.slice(0, 12) + "-run.json";
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 function toggleProof() {
   labOpen.value = false;
@@ -710,7 +719,7 @@ async function load(fresh = false) {
     previewModel=undefined;
     const next = await openFilm(canvas, input, controller.signal, innerWidth < 740, bytes=>{
       if (props.project && !fresh && bytes.byteLength<=128*1024*1024) previewModel=bytes;
-    });
+    },props.surfaceHints);
     if (controller.signal.aborted) {
       next.dispose();
       return;
@@ -756,7 +765,9 @@ onMounted(() => {
       soundFailed.value = true;
       audible.value = false;
     });
+  if(posterHost.value&&props.poster)posterHost.value.replaceChildren(props.poster);
   root.value?.showModal();
+  emit("mounted");
   root.value?.focus();
   observer = new ResizeObserver(size);
   observer.observe(root.value!);
@@ -795,6 +806,11 @@ onBeforeUnmount(() => {
   --safe: max(20px, 3.1vmin);
   outline: none;
 }
+.curtain,.curtain>div,.curtain>div :deep(canvas){position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.curtain{background:radial-gradient(ellipse at 65% 40%,#243955,#081223)}
+.curtain span,.curtain button{position:absolute;border-radius:32px;background:#081628de;color:white;border:1px solid #ffffff47}
+.curtain span{padding:12px 20px;bottom:max(5%,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;font-weight:500}
+.curtain button{right:var(--safe);top:var(--safe);width:44px;height:44px;cursor:pointer}
 .creation-film::backdrop {
   background: #05080e;
 }

@@ -228,7 +228,7 @@
               <span v-if="p?.series" class="iteration-summary">
                 <StudioIcon name="layers" :size="14" />
                 <b>V{{ p.series.iterations[0].number }}</b>
-                <span v-if="p.iteration && p.iteration.layoutOnly">{{ tr("Layout preview") }}</span>
+                <span v-if="p.iteration && p.iteration.layoutOnly">{{ tr(p.iteration.embeddedFinish ? "Embedded preview" : "Layout preview") }}</span>
                 <span v-else-if="p.series.iterations[0].label">{{ p.series.iterations[0].label }}</span>
                 <small>{{ tr("{count} iterations", { count: p.series.iterations.length }) }}</small>
               </span>

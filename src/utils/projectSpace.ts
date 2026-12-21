@@ -67,6 +67,15 @@ export function problems(p: Build) {
     .filter(([v]) => v === false)
     .map(([, label]) => String(label));
 }
+// A queued idea and a paused native preview need different next actions.
+// A paused external process isn't necessarily waiting for clay approval.
+export function nextBuildStep(p: Pick<Build,"pipeline">) {
+  const q=p.pipeline;
+  if(q?.active) return "Watch build";
+  if(q?.status==="paused" && q.currentStage===3 && q.producer==="companion-build")return "Review clay";
+  if(q?.status==="queued" && q.currentStage===1)return "Review & build";
+  return "";
+}
 export function status(p: Build, now: number) {
   const q = p.pipeline;
   if (q?.active) {
@@ -74,7 +83,9 @@ export function status(p: Build, now: number) {
     return stale ? "No heartbeat" : "Running";
   }
   if (failed(p)) return "Failed";
-  if (q?.status === "queued") return "Awaiting agent";
+  if (nextBuildStep(p)==="Review clay") return "Review clay";
+  if (q?.status === "queued") return q.currentStage===1?"Brief saved":"Queued";
+  if (q?.status === "cancelled") return "Stopped";
   if (finished(p)) return recorded(p) ? "Completed" : "Available";
   return "Draft";
 }
@@ -92,10 +103,18 @@ export function progress(p: Build) {
     };
   }
   const done = stages.filter((s) => s.state === "done").length;
+  const curStage = q?.active
+    ? Math.max(1, Math.min(stages.length || 5, q.currentStage || done + 1))
+    : done;
   return {
     stage,
-    label: stages.length ? done + " / " + stages.length + " stages" : "",
+    label: stages.length
+      ? q?.active
+        ? `Stage ${curStage} / ${stages.length}`
+        : `${done} / ${stages.length} stages`
+      : "",
     fraction: stages.length ? done / stages.length : null,
+    explicitProgress: false,
   };
 }
 export function elapsed(p: Build, now: number) {
@@ -112,6 +131,26 @@ export function elapsed(p: Build, now: number) {
     (secs >= 3600 ? Math.floor(secs / 3600) + ":" : "") +
     [Math.floor(secs / 60) % 60, Math.floor(secs % 60)].map((i) => String(i).padStart(2, "0")).join(":")
   );
+}
+
+/** Human-readable duration (`9m 15s`, `6s`, `1h 05m`) so completed history rows never look like a wall-clock time next to `09:05 AM`. */
+export function elapsedHuman(p: Build, now: number) {
+  const q = p.pipeline;
+  if (!q) return "";
+  const start = Date.parse(q.currentStageStartedAt || q.startedAt || "");
+  const end = status(p, now) === "No heartbeat" ? Date.parse(q.updatedAt || "") : now;
+  const raw =
+    q.active && Number.isFinite(start) && Number.isFinite(end)
+      ? (q.activeBaseSec || 0) + Math.floor(Math.max(0, end - start) / 1000)
+      : q.totalDurationSec;
+  if (raw == null || !Number.isFinite(raw)) return "";
+  const secs = Math.max(0, Math.floor(raw));
+  if (secs < 60) return `${secs}s`;
+  const hrs = Math.floor(secs / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  const rem = secs % 60;
+  if (hrs > 0) return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+  return rem > 0 ? `${mins}m ${String(rem).padStart(2, "0")}s` : `${mins}m`;
 }
 
 export interface Asset {
@@ -134,6 +173,22 @@ export interface SpaceProject extends ProjectInfo {
   links: Dependency[];
   running: number;
 }
+// Resume an exact iteration without merging separate workspaces by title.
+export function recentModels(models: Asset[], history: unknown): Asset[] {
+  const ids = Array.isArray(history) ? history.filter((key): key is string => typeof key === "string") : [];
+  const byId = new Map(models.flatMap(a => a.versions.map(p => [p.id, { asset:a, build:p }] as const)));
+  const seen = new Set<Asset>();
+  const ordered: Asset[] = [];
+  for (const id of ids) {
+    const found = byId.get(id);
+    if (!found || found.build.archived || seen.has(found.asset)) continue;
+    const { asset, build } = found;
+    seen.add(asset);
+    ordered.push(build.id === asset.build.id ? asset : { ...asset, build, review:reviewFor(asset,build) });
+  }
+  return ordered.concat(models.filter(a => !seen.has(a)).sort((a,b) => timeOf(b.build)-timeOf(a.build)));
+}
+
 export function reviewFor(a: Asset, p: Build) {
   return a.decisions.find((d) => d.revision === rev(p));
 }
@@ -145,6 +200,7 @@ export function reviewReason(p: Build, review?: Review) {
   if (p.openPins) return p.openPins + " unresolved " + (p.openPins === 1 ? "pin" : "pins");
   if (review?.verdict === "approved") return "";
   if (problems(p).length) return problems(p).join(", ") + " check failed";
+  if (p.summary.dfmAdvisories) return "Manufacturing advisory";
   if (p.series) return "Compare versions";
   return finished(p) && recorded(p) && !p.published ? "Ready for review" : "";
 }

@@ -49,7 +49,7 @@
         <!-- NOT CONNECTED STATE -->
         <template v-else>
           <p class="sc-intro">
-            Sign in with GitHub or email in your browser to link this Companion with BlueDraft Studio.
+            Sign in with GitHub or email in your browser to link Bluedraft with BlueDraft Studio.
           </p>
 
           <div class="sc-server-row">

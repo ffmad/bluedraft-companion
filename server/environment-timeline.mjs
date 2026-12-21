@@ -2,8 +2,15 @@ import { shaderCatalog } from "@bluedraft/brain/shaders.mjs";
 import * as T from "three";
 import { applyDrive, rideCamera } from "../src/environment/rig.ts";
 import { environmentLight } from "../src/environment/handoff.ts";
-import { vehiclePose, walls, obstruction, obstacle, rect, extension } from "../src/environment/navigation.ts";
+import { vehiclePose, walls, obstruction, obstacle, rect, extension, floorAt } from "../src/environment/navigation.ts";
 import { crosses } from "../src/environment/flight.ts";
+import {
+  compileTravelProfile,
+  createChassisDynamicsSolver,
+  DEFAULT_SUSPENSION_TRAVEL_LOCAL,
+  limitChassisDynamicsToSuspension,
+} from "./physics-motion.mjs";
+import { solveDirectedCamera, validateCameraDirectSpec } from "./cinematography.mjs";
 
 function check(v, msg) {
   if (!v) throw Error(msg);
@@ -77,6 +84,7 @@ function sampleClip(m) {
     return { pivots: out, opening };
   };
 }
+import { environmentalOptics } from "./cine-plan.mjs";
 export function timeline(doc, field, set, plan) {
   check(
     set.motionVersion === 1 && set.up === "+Y" && set.units === "m",
@@ -157,6 +165,19 @@ export function timeline(doc, field, set, plan) {
     for (const [name, v] of Object.entries(plan.light_weights))
       check(available.has(name) && Number.isFinite(v) && v >= 0, "Invalid weight for " + name);
   }
+  let lightKeyChannels = null;
+  if (plan.light_keys !== undefined) {
+    const available = new Set([...set.lights.map((l) => l.id), "sky_key"]);
+    check(
+      plan.light_keys && typeof plan.light_keys === "object" && !Array.isArray(plan.light_keys),
+      "Expected a light_keys table",
+    );
+    lightKeyChannels = [];
+    for (const [name, keys] of Object.entries(plan.light_keys)) {
+      check(available.has(name), "Unknown light in light_keys: " + name);
+      lightKeyChannels.push([name, channel(keys, 1, "light_keys." + name, (k) => k[1] >= 0)]);
+    }
+  }
   const { sun, haze, ev, back } = environmentLight(doc, !!set.sky);
   const mount = {
     cmd: "mount",
@@ -177,7 +198,7 @@ export function timeline(doc, field, set, plan) {
     return { cfg, root, m: root.motion };
   };
   const rig = plan.travel && locate(plan.travel.actor);
-  let route, station, model;
+  let route, station, travelProfile, dynamicsSolver, model;
   if (rig) {
     const { cfg, root, m } = rig;
     const index = doc.paths.findIndex((p) => p.id === cfg.ride?.path);
@@ -191,7 +212,18 @@ export function timeline(doc, field, set, plan) {
     );
     const start = (m.size[2] * cfg.scale) / 2 + 0.76,
       end = route.length + extension(doc, route) - start;
-    station = channel(plan.travel.keys, 1, "travel", (k) => k[1] >= start && k[1] <= end);
+    const hasKeys = plan.travel.keys !== undefined;
+    const hasProfile = plan.travel.profile !== undefined;
+    check(hasKeys !== hasProfile, "Specify either travel.keys or travel.profile");
+    if (hasProfile) {
+      travelProfile = compileTravelProfile(plan.travel.profile, { min: start, max: end });
+      station = (t) => [travelProfile.evaluate(t).s];
+    } else {
+      station = channel(plan.travel.keys, 1, "travel", (k) => k[1] >= start && k[1] <= end);
+    }
+    if (plan.travel.dynamics !== undefined) {
+      dynamicsSolver = createChassisDynamicsSolver(plan.travel.dynamics);
+    }
     model = {
       cfg,
       group: new T.Group(),
@@ -221,25 +253,34 @@ export function timeline(doc, field, set, plan) {
   // interpolation differences outside the edited interval.
   const offsets = plan.camera?.offsets !== undefined && channel(plan.camera.offsets, 7, "camera offsets");
   const cam = plan.camera?.keys && channel(plan.camera.keys, 7, "camera", (k) => k[7] > 0 && k[7] < 175);
-  check(!plan.camera || Boolean(cam) !== Boolean(seat), "Choose camera keys or a seat");
+  const direct = plan.camera?.direct || null;
+  const camModes = [Boolean(cam), Boolean(seat), Boolean(direct)].filter(Boolean).length;
+  check(!plan.camera || camModes === 1, "Choose camera keys, a seat, or camera.direct");
   if (seat) check(rig && ["cab", "chase", "side"].includes(seat), "Seat requires a ride");
+  if (direct) validateCameraDirectSpec(direct, new Set(set.poses.map((p) => p.id)));
   const look = seat && channel(plan.camera.look ?? [[0, 0, 0]], 2, "yaw/pitch");
   let lastEye,
     checks = 0;
   const frames = [];
+  const contactSamples = [];
+  const frameBlocks = direct ? [] : null;
   const cutTimes = [
     ...new Set(
       [
-        ...(plan.travel?.keys ?? []),
-        ...Object.values(plan.clips ?? {}).flat(),
-        ...(plan.camera?.keys ?? []),
-        ...(plan.camera?.offsets ?? []),
-        ...(plan.camera?.look ?? []),
-      ].map((k) => k[0]),
+        ...(plan.travel?.keys ?? []).map((k) => k[0]),
+        ...(travelProfile?.cutTimes ?? []),
+        ...Object.values(plan.clips ?? {}).flat().map((k) => k[0]),
+        ...Object.values(plan.light_keys ?? {}).flat().map((k) => k[0]),
+        ...(plan.camera?.keys ?? []).map((k) => k[0]),
+        ...(plan.camera?.offsets ?? []).map((k) => k[0]),
+        ...(plan.camera?.look ?? []).map((k) => k[0]),
+      ],
     ),
   ].sort((a, b) => a - b);
   let spin = rig?.m.spin || 0,
-    prior = rig?.root.station;
+    prior = rig?.root.station,
+    prevVel = 0,
+    prevDynT = null;
   const times = Array.from({ length: count }, (_, i) => i / fps);
   // Include all keys, even between output times. Sweep distance rather than
   // trusting a sparse set of rendered endpoints to catch an obstruction.
@@ -264,7 +305,20 @@ export function timeline(doc, field, set, plan) {
       let pose, s, subject;
       if (rig) {
         const { cfg, m } = rig;
-        s = station(t)[0];
+        let vCur = 0, aCur = 0;
+        if (travelProfile) {
+          const ev = travelProfile.evaluate(t);
+          s = ev.s;
+          vCur = ev.v;
+          aCur = ev.a;
+        } else {
+          s = station(t)[0];
+          if (dynamicsSolver && prevDynT !== null && t > prevDynT + 1e-7) {
+            const dtDyn = t - prevDynT;
+            vCur = (s - prior) / dtDyn;
+            aCur = (vCur - prevVel) / dtDyn;
+          }
+        }
         pose = vehiclePose(doc, field, route, cfg, s);
         const { x, y, z, yaw } = pose,
           k = cfg.scale;
@@ -282,7 +336,60 @@ export function timeline(doc, field, set, plan) {
         check(!hit, "Blocked at " + t.toFixed(3) + " s by " + hit);
         spin += ((s - prior) * (checks ? Math.hypot(1, pose.grade) : 1)) / (cfg.ride.diameter * 0.5 * k);
         prior = s;
-        applyDrive(model, doc, field, pose, spin);
+        prevVel = vCur;
+        prevDynT = t;
+        let drivePose = pose;
+        if (dynamicsSolver) {
+          // Measure baseline terrain-following axle offsets at unperturbed road pose so dynamic
+          // chassis pitch/heave stays strictly within suspension travel on all axles.
+          applyDrive(model, doc, field, pose, spin);
+          const baseAdjusts = model.axles.map(({ pivot, offset }) => pivot.position.y - offset.y);
+          const axleZOffsets = model.axles.map(({ offset }) => offset.z);
+          const rawDyn = dynamicsSolver.stepTo(t, aCur, vCur);
+          const bounded = limitChassisDynamicsToSuspension(rawDyn, {
+            axleZOffsets,
+            scale: k,
+            baseAdjusts,
+            maxTravelLocal: DEFAULT_SUSPENSION_TRAVEL_LOCAL,
+            marginLocal: 0.015,
+          });
+          let pitchD = bounded.pitchDeltaRad;
+          let heaveD = bounded.heaveDeltaM;
+          drivePose = {
+            ...pose,
+            pitch: pose.pitch + pitchD,
+            y: pose.y + heaveD,
+          };
+          applyDrive(model, doc, field, drivePose, spin);
+          // Final exact terrain-contact guard: if road curvature/cross-slope pushes any axle near the
+          // ±0.14 rigid-axle clamp under pitch, scale back dynamics cleanly via short bisection.
+          const clampMargin = DEFAULT_SUSPENSION_TRAVEL_LOCAL - 0.005;
+          const nearClamp = () =>
+            model.axles.some(({ pivot, offset }) => Math.abs(pivot.position.y - offset.y) >= clampMargin);
+          if (nearClamp() && (Math.abs(pitchD) > 1e-6 || Math.abs(heaveD) > 1e-6)) {
+            let lo = 0;
+            let hi = 1;
+            for (let it = 0; it < 7; it++) {
+              const mid = 0.5 * (lo + hi);
+              drivePose = {
+                ...pose,
+                pitch: pose.pitch + pitchD * mid,
+                y: pose.y + heaveD * mid,
+              };
+              applyDrive(model, doc, field, drivePose, spin);
+              if (nearClamp()) hi = mid;
+              else lo = mid;
+            }
+            drivePose = {
+              ...pose,
+              pitch: pose.pitch + pitchD * lo,
+              y: pose.y + heaveD * lo,
+            };
+            applyDrive(model, doc, field, drivePose, spin);
+          }
+        } else {
+          applyDrive(model, doc, field, drivePose, spin);
+        }
         const pivots = Object.fromEntries(
           model.axles.map(({ pivot: p }) => [
             p.name,
@@ -295,6 +402,29 @@ export function timeline(doc, field, set, plan) {
           scale: k,
           pivots,
         };
+        if (frame !== undefined && model.axles.length > 0 && cfg.ride) {
+          const r = cfg.ride;
+          const pt = new T.Vector3();
+          const axlesContact = [];
+          for (const a of model.axles) {
+            const usedLocal = Math.abs(a.pivot.position.y - a.offset.y);
+            const wheelGapsMm = [];
+            for (const side of [-0.5, 0.5]) {
+              pt.set(a.offset.x + (r.track || 0) * side, a.pivot.position.y - r.diameter * 0.5, a.offset.z);
+              pt.applyMatrix4(model.group.matrixWorld);
+              const gY = floorAt(doc, field, pt.x, pt.z);
+              if (gY !== null && gY !== undefined && Number.isFinite(gY)) {
+                wheelGapsMm.push(Math.round((pt.y - gY) * 1000 * 1000) / 1000);
+              }
+            }
+            axlesContact.push({
+              name: a.pivot.name,
+              suspensionUsedLocal: Math.round(usedLocal * 1e6) / 1e6,
+              wheelGapsMm,
+            });
+          }
+          contactSamples.push({ frame, actorId: cfg.id, scale: k, axles: axlesContact });
+        }
       }
       let { eye, target, fov } = set.camera;
       if (cam) {
@@ -310,20 +440,32 @@ export function timeline(doc, field, set, plan) {
         target = v.target.toArray();
         fov = seat === "cab" ? 69 : 54;
       }
-      if (offsets) {
-        const d = offsets(t);
-        eye = eye.map((v, i) => v + d[i]);
-        target = target.map((v, i) => v + d[i + 3]);
-        fov += d[6];
-        check(fov > 0 && fov < 175, "Invalid adjusted field of view");
+      if (!direct) {
+        if (offsets) {
+          const d = offsets(t);
+          eye = eye.map((v, i) => v + d[i]);
+          target = target.map((v, i) => v + d[i + 3]);
+          fov += d[6];
+          check(fov > 0 && fov < 175, "Invalid adjusted field of view");
+        }
+        check(vec(eye).distanceTo(vec(target)) > 0.001, "Coincident camera and target");
+        if (subject && seat !== "cab") blocks.push(subject);
+        const blocked = blocks.find((b) => crosses(lastEye ?? eye, eye, b, 0.035));
+        check(!blocked, "Camera blocked at " + t.toFixed(3) + " s by " + blocked?.label);
+        lastEye = eye;
+      } else if (subject) {
+        blocks.push(subject);
       }
-      check(vec(eye).distanceTo(vec(target)) > 0.001, "Coincident camera and target");
-      if (subject && seat !== "cab") blocks.push(subject);
-      const blocked = blocks.find((b) => crosses(lastEye ?? eye, eye, b, 0.035));
-      check(!blocked, "Camera blocked at " + t.toFixed(3) + " s by " + blocked?.label);
-      lastEye = eye;
       checks++;
       if (frame === undefined) continue;
+      if (frameBlocks) frameBlocks.push(blocks);
+      let frameLightWeights = plan.light_weights;
+      if (lightKeyChannels) {
+        frameLightWeights = { ...(plan.light_weights || {}) };
+        for (const [lname, lch] of lightKeyChannels) {
+          frameLightWeights[lname] = Math.round(lch(t)[0] * 1e6) / 1e6;
+        }
+      }
       frames.push({
         cmd: "render",
         frame,
@@ -350,12 +492,37 @@ export function timeline(doc, field, set, plan) {
         all_light_shadows: plan.all_light_shadows,
         paired_shadows: plan.paired_shadows || undefined,
         near_shadow_samples: plan.near_shadow_samples,
-        light_weights: plan.light_weights,
+        light_weights: frameLightWeights,
         strict: plan.strict ?? true,
       });
     }
     prev = knot;
   }
   check(frames.length === count, "Frame count mismatch");
-  return { mount, frames, checks };
+
+  if (direct) {
+    const staticPose = set.poses.find((p) => p.id === direct.subject) || null;
+    const subjectPoses = frames.map((f) => f.actors[direct.subject] || staticPose);
+    const directed = solveDirectedCamera(direct, times, subjectPoses);
+    let prevDirEye = null;
+    for (let i = 0; i < frames.length; i++) {
+      let { eye, target, fov } = directed[i];
+      if (offsets) {
+        const d = offsets(times[i]);
+        eye = eye.map((v, k) => v + d[k]);
+        target = target.map((v, k) => v + d[k + 3]);
+        fov += d[6];
+        check(fov > 0 && fov < 175, "Invalid adjusted field of view");
+      }
+      check(vec(eye).distanceTo(vec(target)) > 0.001, "Coincident camera and target");
+      const blocked = frameBlocks[i].find((b) => crosses(prevDirEye ?? eye, eye, b, 0.035));
+      check(!blocked, "Camera blocked at " + times[i].toFixed(3) + " s by " + blocked?.label);
+      prevDirEye = eye;
+      frames[i].eye = eye;
+      frames[i].target = target;
+      frames[i].fov = fov;
+    }
+  }
+  environmentalOptics(plan, frames, channel);
+  return { mount, frames, checks, contactSamples };
 }

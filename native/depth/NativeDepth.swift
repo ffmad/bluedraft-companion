@@ -1187,7 +1187,8 @@ public final class NativeDepth {
 
     /// Run Depth Anything V2 Small inference on a normalized CHW Float32 tensor (`3 * height * width`).
     /// Supports any width/height multiples of 14 up to 1400 with zero per-resolution pipeline recompilation.
-    public func predict(input: [Float], width: Int, height: Int) throws -> [Float] {
+    public func predict(input: [Float], width: Int, height: Int,
+                        patches: ((UnsafeRawBufferPointer) -> Void)? = nil) throws -> [Float] {
         guard width >= Self.patchSize, height >= Self.patchSize,
               width % Self.patchSize == 0, height % Self.patchSize == 0,
               width <= 1400, height <= 1400 else {
@@ -1585,6 +1586,19 @@ public final class NativeDepth {
         }
 
         enc.endEncoding()
+        // Opt-in spatial descriptors from the same inference. Ordinary
+        // depth requests do not allocate, blit or expose a feature plane.
+        var plane: MTLBuffer?
+        if patches != nil {
+            let bytes = numPatches * C * MemoryLayout<Float>.stride
+            guard let shared = device.makeBuffer(length: bytes * 1, options: .storageModeShared),
+                  let copy = cb.makeBlitCommandEncoder() else {
+                throw NativeDepthError.inferenceFailed("Patch transfer failed")
+            }
+            copy.copy(from: stageBufs[3], sourceOffset: 0, to: shared, destinationOffset: bytes * 0, size: bytes)
+            copy.endEncoding()
+            plane = shared
+        }
         cb.commit()
         cb.waitUntilCompleted()
         if let err = cb.error {
@@ -1597,6 +1611,9 @@ public final class NativeDepth {
             if !v.isFinite {
                 throw NativeDepthError.inferenceFailed("Non-finite depth value detected")
             }
+        }
+        if let plane, let patches {
+            patches(UnsafeRawBufferPointer(start: plane.contents(), count: numPatches * C * 4 * 1))
         }
         return output
     }

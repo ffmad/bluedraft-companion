@@ -343,7 +343,7 @@ onBeforeUnmount(() => controller.abort());
         }}</span>
       </div>
       <p v-if="seed" class="pd-hint">
-        {{ tr("Started from the 3D preview. Use outline compares your edit on this Companion host.") }}
+        {{ tr("Started from the 3D preview. Use outline compares your edit on this Bluedraft host.") }}
       </p>
       <p class="pd-hint">
         {{ tr("Confirm only the shape visible in this photo. Another angle may show a different opening.") }}

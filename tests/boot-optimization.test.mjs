@@ -44,6 +44,7 @@ test("studio-server defers catalog on /?section=capture, preloads HubCapture, an
   fs.writeFileSync(path.join(tmpDist, "assets", "index-TEST1.css"), "body{}");
 
   // Minimal project with verbose pipeline events & checkpoints to verify summary compaction vs full manifest.
+  fs.writeFileSync(path.join(projDir, "demo-box.glb"), "model");
   const events = Array.from({ length: 18 }, (_, i) => ({
     stage: 3,
     phase: "geometry",
@@ -100,6 +101,16 @@ test("studio-server defers catalog on /?section=capture, preloads HubCapture, an
     assert.ok(summaryProj?.pipeline, "expected compact pipeline summary");
     assert.equal(summaryProj.pipeline.events.length, 1, "catalog summary should keep only latest event");
     assert.deepEqual(summaryProj.pipeline.checkpoints, [], "catalog summary should omit verbose checkpoints");
+
+    // The HTML cache must distinguish Model and Creation in either order.
+    for (const view of ["model","creation","model","creation"]) {
+      const response = await fetch(`${base}/project/${summaryProj.id}?view=${view}`);
+      const html = await response.text();
+      const boot = JSON.parse(html.match(/window\.__BD_BOOT__=(.*?);<\/script>/s)[1]);
+      assert.equal(boot.initialProject.id, summaryProj.id);
+      assert.equal(Boolean(boot.preloadGlbUrl),view === "model");
+      assert.equal(html.includes('rel="preload" as="fetch"'),view === "model");
+    }
 
     // 3. Full /api/project/:id retains complete event history untouched.
     const fullProj = await (await fetch(`${base}/api/project/${encodeURIComponent(summaryProj.id)}`)).json();

@@ -76,13 +76,13 @@
             :style="{
               left: (100 * node.x) / graph.width + '%',
               top: (100 * node.y) / graph.height + '%',
-              width: Math.min(148, 158 * scale) + 'px',
+              width: Math.min(136, 152 * scale) + 'px',
             }"
             @click="select(node.id)"
             @dblclick="node.page && emit('read', node.id)"
           >
             <span><StudioIcon :name="symbol(node)" :size="16" /></span>
-            <b v-if="scale >= 0.59 || node.id === focus?.id">{{ graphLabel(node.title) }}</b>
+            <b v-if="scale >= 0.48 || node.id === focus?.id">{{ graphLabel(node.title) }}</b>
           </button>
         </div>
         <p v-else>{{ tr("No matching notes") }}</p>
@@ -98,7 +98,7 @@
       <small>{{ focus.page ? tr(focus.page.type) + " · " + focus.page.scope : tr("Unresolved link") }}</small>
       <h2>{{ focus.title }}</h2>
       <template v-if="focus.page">
-        <p>{{ excerpt(focus.page.compiledTruth, 210) }}</p>
+        <p>{{ excerpt(focus.page.compiledTruth, 210).replaceAll("->", "→") }}</p>
         <button class="btn primary" @click="emit('read', focus.id)">
           <StudioIcon name="arrow-right" :size="16" />{{ tr("Full note") }}
         </button>
@@ -148,7 +148,7 @@ const links = computed(() =>
 const scale = computed(
   () =>
     zoom.value ||
-    Math.max(0.48, Math.min(1.2, (width.value - 12) / graph.value.width, (height.value - 10) / graph.value.height)),
+    Math.max(0.46, Math.min(1.2, (width.value - 28) / graph.value.width, (height.value - 24) / graph.value.height)),
 );
 function path(a: Vertex, b: Vertex) {
   const mid = (a.x + b.x) / 2;
@@ -307,17 +307,18 @@ onBeforeUnmount(() => observer?.disconnect());
 path {
   stroke: var(--text-dim);
   fill: none;
-  stroke-opacity: 0.22;
-  stroke-width: 1.4;
+  stroke-opacity: 0.14;
+  stroke-width: 1.1;
 }
 path.lit {
   stroke: var(--cyan);
-  stroke-opacity: 1;
-  stroke-width: 3;
+  stroke-opacity: 0.92;
+  stroke-width: 2.4;
 }
 .graph-dot {
   --tone: var(--cyan);
   position: absolute;
+  z-index: 2;
   display: flex;
   align-items: center;
   flex-direction: column;
@@ -356,12 +357,14 @@ path.lit {
 .graph-dot b {
   font-weight: 530;
   font-size: 12px;
-  background: var(--bg-root);
+  background: color-mix(in srgb, var(--bg-root) 94%, transparent);
+  border-radius: 5px;
+  box-shadow: 0 0 0 2px var(--bg-root);
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 3px;
+  padding: 1px 6px;
 }
 .graph-dot.selected,
 .graph-dot:hover,

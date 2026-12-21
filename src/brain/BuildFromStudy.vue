@@ -183,7 +183,7 @@ async function produce() {
       <section v-if="shown">
         <header>
           <div>
-            <small>{{ tr(capture ? "Saved on this Companion" : "Local capture") }}</small>
+            <small>{{ tr(capture ? "Saved on this computer" : "Local capture") }}</small>
             <h2 id="built-title">{{ photo.name }}</h2>
           </div>
           <button

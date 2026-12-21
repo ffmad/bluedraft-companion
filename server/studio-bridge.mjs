@@ -340,7 +340,7 @@ function resolveAllowedStudioUrl(raw, creds) {
   if (allowedOrigins.has(u.origin) || isLoopbackHost(u.hostname)) {
     return u.origin;
   }
-  throw new Error(`Studio origin ${u.origin} is not allowlisted. Connect it in Companion first or use bluedraft.studio.`);
+  throw new Error(`Studio origin ${u.origin} is not allowlisted. Connect it in Bluedraft first or use bluedraft.studio.`);
 }
 
 const VALID_STUDIO_SLUG = /^[a-z0-9][a-z0-9-]{1,63}$/;
@@ -420,7 +420,7 @@ function buildImportAiPrompt(studioUrl, proj) {
 export async function uploadStudioBundle({ proj, body, creds, getOptimizedFile, modelOnly = false, beforeSend }) {
   const name = String(body.name || proj.displayName || proj.name || proj.id).trim();
   const slug = sanitizeSlug(body.slug || proj.id || name);
-  const tagline = String(body.tagline || proj.notes || `Published from BlueDraft Companion`).trim();
+  const tagline = String(body.tagline || proj.notes || `Published from Bluedraft`).trim();
   const domain = ["architecture", "furniture", "products", "vehicles", "nature", "props"].includes(
     String(body.domain || "").toLowerCase()
   )
@@ -680,7 +680,7 @@ export async function handleStudioBridgeRequest({
       const localHost = normalizeLoopbackHost(req.headers.host || "127.0.0.1:4310");
       const callbackUrl = `http://${localHost}/api/studio/callback`;
       pendingStates.set(state, {studioUrl,verifier,callbackUrl,createdAt:now});
-      const device = `${os.hostname().replace(/\.local$/i, "")} · Companion`;
+      const device = `${os.hostname().replace(/\.local$/i, "")} · Bluedraft`;
       const authUrl =
         `${studioUrl}/connect?callback=${encodeURIComponent(callbackUrl)}` +
         `&challenge=${challenge}&state=${encodeURIComponent(state)}` +
@@ -700,7 +700,7 @@ export async function handleStudioBridgeRequest({
     const pending=pendingStates.get(state);
     pendingStates.delete(state);
     if(!pending || Date.now()-pending.createdAt>15*60000 || !/^[A-Za-z0-9_-]{43}$/.test(code)){
-      res.writeHead(400);res.end("Expired authorization. Reconnect in Companion.");return true;
+      res.writeHead(400);res.end("Expired authorization. Reconnect in Bluedraft.");return true;
     }
     const {studioUrl,verifier,callbackUrl}=pending;
     let handle, displayName;
@@ -714,7 +714,7 @@ export async function handleStudioBridgeRequest({
       displayName = String(user.displayName || handle);
       writeStudioCredentials({ studioUrl, token, handle, displayName, avatarUrl: user.avatarUrl || null });
     } catch {
-      res.writeHead(401);res.end("Connection failed. Authorize again in Companion.");return true;
+      res.writeHead(401);res.end("Connection failed. Authorize again in Bluedraft.");return true;
     }
     broadcast({ type: "studio_connected", handle, displayName, studioUrl });
 
@@ -722,7 +722,7 @@ export async function handleStudioBridgeRequest({
     const safeStudio = studioUrl.replace(/[<>&"]/g, "");
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(`<!doctype html>
-<html><head><meta charset="utf-8"><title>Connected — BlueDraft Companion</title>
+<html><head><meta charset="utf-8"><title>Connected — Bluedraft</title>
 <style>
   body { background:#070b12; color:#f8fafc; font-family:-apple-system,Inter,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; }
   .card { background:#0c1322; border:1px solid rgba(56,189,248,.4); border-radius:18px; padding:32px; max-width:440px; text-align:center; box-shadow:0 24px 64px rgba(0,0,0,.6); }
@@ -734,8 +734,8 @@ export async function handleStudioBridgeRequest({
 <body><div class="card">
   <div class="badge">✓ COMPANION CONNECTED</div>
   <h1>Connected as @${safeHandle}</h1>
-  <p>Your local BlueDraft Companion is now linked to <strong>${safeStudio}</strong>. You can close this tab or jump straight back into Companion to publish any build.</p>
-  <a href="/">Return to BlueDraft Companion →</a>
+  <p>Bluedraft is now linked to <strong>${safeStudio}</strong>. You can close this tab or jump straight back into Bluedraft to publish any build.</p>
+  <a href="/">Return to Bluedraft →</a>
 </div>
 <script>setTimeout(() => { try { window.close(); } catch {} }, 1800);</script>
 </body></html>`);

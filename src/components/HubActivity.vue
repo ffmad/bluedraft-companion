@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import Icon from "./StudioIcon.vue";
 import { tr } from "../i18n";
-import { title, cover, version, elapsed, status, progress, failed, timeOf, type Board } from "../utils/projectSpace";
+import { title, cover, version, elapsed, elapsedHuman, status, progress, failed, timeOf, type Board } from "../utils/projectSpace";
 const props = defineProps<{ board: Board; scope?: string; overview?: boolean }>();
 defineEmits<{ inspect: [id: string]; all: []; review: [key: string] }>();
 const now = ref(Date.now());
@@ -54,7 +54,31 @@ const fmt = new Intl.DateTimeFormat(undefined, {
             <span class="num">{{ meter.label }}</span>
           </div>
           <span
-            v-if="meter.fraction != null"
+            v-if="p.pipeline?.progress && meter.fraction != null"
+            class="bar live"
+            role="progressbar"
+            :aria-label="meter.stage"
+            :aria-valuenow="Math.round(meter.fraction * 100)"
+          >
+            <i :style="{ width: meter.fraction * 100 + '%' }" />
+          </span>
+          <span
+            v-else-if="p.pipeline?.stages?.length"
+            class="stage-bar"
+            role="progressbar"
+            :aria-label="meter.stage"
+            :aria-valuenow="p.pipeline.currentStage || 1"
+            :aria-valuemax="p.pipeline.stages.length"
+          >
+            <i
+              v-for="s in p.pipeline.stages"
+              :key="s.id"
+              :class="[s.state, { current: s.id === p.pipeline.currentStage && p.pipeline.active }]"
+              :title="tr(s.label)"
+            />
+          </span>
+          <span
+            v-else-if="meter.fraction != null"
             class="bar"
             role="progressbar"
             :aria-label="meter.stage"
@@ -62,7 +86,9 @@ const fmt = new Intl.DateTimeFormat(undefined, {
           >
             <i :style="{ width: meter.fraction * 100 + '%' }" />
           </span>
-          <p v-else class="tiny trim">{{ p.pipeline?.message }}</p>
+          <p v-if="p.pipeline?.message && p.pipeline.message !== meter.stage" class="tiny trim run-msg" :title="p.pipeline.message">
+            {{ p.pipeline.message }}
+          </p>
           <small v-if="status(p, now) === 'No heartbeat'" class="orange"
             >{{ tr("No heartbeat") }} ·
             {{ p.pipeline?.updatedAt ? fmt.format(new Date(p.pipeline.updatedAt)) : "" }}</small
@@ -86,7 +112,7 @@ const fmt = new Intl.DateTimeFormat(undefined, {
             <h3 class="trim">{{ title(p) }}</h3>
             <p class="trim">
               {{
-                [board.projects.get(a.project)?.name, p.pipeline?.producer, elapsed(p, now)]
+                [board.projects.get(a.project)?.name, p.pipeline?.producer, elapsedHuman(p, now)]
                   .filter(Boolean)
                   .join(" · ")
               }}

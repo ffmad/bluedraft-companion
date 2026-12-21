@@ -75,6 +75,7 @@ test("MCP over stdio searches, inspects, pins, composes, checks bounds and reope
     allowDownload: true,
     allowFork: true,
   };
+  const versioned = info.model + "?v=" + runner.hash(raw).slice(0, 10);
   let hit = 0;
   const server = createServer((req, res) => {
     assert.equal(req.headers.authorization, undefined);
@@ -83,7 +84,7 @@ test("MCP over stdio searches, inspects, pins, composes, checks bounds and reope
       assert.equal(url.searchParams.get("q"), "oak table");
       res.end(JSON.stringify({ models: [info] }));
     } else if (url.pathname === "/api/registry/v1/models/" + slug) res.end(JSON.stringify(info));
-    else if (req.url === "/projects/oak-table/model.glb") {
+    else if (req.url === "/projects/oak-table/model.glb" || req.url === versioned) {
       hit++;
       res.end(raw);
     } else res.writeHead(404).end();
@@ -110,12 +111,17 @@ test("MCP over stdio searches, inspects, pins, composes, checks bounds and reope
     info.allowFork = true;
     info.model = "https://elsewhere.invalid/x";
     await assert.rejects(call("studio_import", { project, slug }), /location/);
+    for (const bad of [versioned + "&other=1", versioned + "#frag", versioned.slice(0, -1)]) {
+      info.model = bad;
+      await assert.rejects(call("studio_inspect", { slug }), /location/);
+    }
     info.model = "/projects/oak-table/model.glb";
     await assert.rejects(call("studio_import", { project, slug, revision: "2".repeat(64) }), /changed/);
     assert.equal(hit, 0);
     const inspected = await call("studio_inspect", { slug });
     assert.deepEqual(inspected.measuredMm, [1500, 42, 700]);
     assert.equal(inspected.rectangularTop, true);
+    info.model = versioned;
     await assert.rejects(call("studio_import", { project, slug, sha256: "0".repeat(64) }), /Content changed/);
     const first = await call("studio_import", { project, slug, sha256: inspected.sha256, revision });
     const items = [

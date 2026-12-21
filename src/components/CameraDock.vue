@@ -12,6 +12,7 @@
         <StudioIcon name="camera" :size="18" /><span>{{ tr("View") }}</span
         ><StudioIcon name="chevron-down" :size="14" />
       </button>
+      <button v-if="slots.default" class="choose-light" type="button" :aria-label="tr('Studio Lighting')" :aria-expanded="open && tab==='style'" :title="tr('Studio Lighting')" @click="menu('style')"><StudioIcon name="sun" :size="17"/><span>{{tr('Light')}}</span></button>
       <button
         type="button"
         :title="tr('Fit to view') + ' (F)'"
@@ -116,7 +117,7 @@
         ref="saved"
       />
       <template v-if="open && tab === 'views'">
-        <button v-if="options" type="button" class="nav-find" @click="finder?.open()">
+        <button v-if="options || findActions" type="button" class="nav-find" @click="findActions ? findActions() : finder?.open()">
           <StudioIcon name="search" :size="16" />{{ tr("Find an action or part")
           }}<kbd>{{ mac ? "⌘ K" : "Ctrl K" }}</kbd>
         </button>
@@ -199,6 +200,7 @@ import { useDismiss } from "../utils/dropdown";
 import { tr } from "../i18n";
 const props = defineProps<{
   options?: Finder;
+  findActions?: () => void;
   pan?: boolean;
   expand?: boolean;
   resettable?: boolean;

@@ -577,6 +577,13 @@ export class MechatronicsSim {
         if (!r.condition || evalSimBool(r.condition, finalEnv)) {
           needsContinuousTick = true;
         }
+      } else if (r.trigger === "tick" && r.op === "countdown" && r.target_var) {
+        if (!r.condition || evalSimBool(r.condition, finalEnv)) {
+          const cur = typeof this.vars[r.target_var] === "number" ? (this.vars[r.target_var] as number) : 0;
+          if (cur > 1e-4) {
+            needsContinuousTick = true;
+          }
+        }
       } else if (r.trigger === "tick" && r.op === "approach" && r.target_var) {
         if (!r.condition || evalSimBool(r.condition, finalEnv)) {
           const cur = typeof this.vars[r.target_var] === "number" ? (this.vars[r.target_var] as number) : 0;

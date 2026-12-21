@@ -344,7 +344,7 @@ export function soundIssues(sound, media) {
       end: round(time),
       detail,
       description,
-      keyframe: media.keyframes.includes(frame),
+      keyframe: Array.isArray(media?.keyframes) ? media.keyframes.includes(frame) : false,
     });
   };
   for (const gap of sound.breaks.slice(0, 32))

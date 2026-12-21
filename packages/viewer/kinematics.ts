@@ -22,6 +22,9 @@ export interface ManagedJoint {
   basePos: THREE.Vector3;
   baseQuat: THREE.Quaternion;
   axis: THREE.Vector3;
+  // A reversible HandsOn constraint. Keep the authored pivot hierarchy for
+  // restoration, but never stack a recorded/demo slide over planar placement.
+  heldValue?: number;
 }
 
 function globMatches(pattern: string, text: string): boolean {
@@ -94,23 +97,41 @@ export function bindJoints(
   managedMeshes: readonly Bindable[],
   bpToWorld: number,
   jointValues: Record<string, number>,
+  parts: readonly { id: string; parent?: string | null }[] = [],
 ) {
+  const parents = new Map(parts.map(p => [p.id, p.parent]));
   const managedJoints: ManagedJoint[] = [];
   const byId = new Map<string, ManagedJoint>();
 
   // Topological sort so parent_joint pivots exist before child joints attach (multi-DOF support!)
   const ordered: BlueprintJoint[] = [];
   const visited = new Set<string>();
+  const visiting = new Set<string>();
   const visit = (j: BlueprintJoint) => {
-    if (visited.has(j.id)) return;
-    visited.add(j.id);
+    if (visited.has(j.id) || visiting.has(j.id)) return;
+    visiting.add(j.id);
     if (j.parent_joint) {
       const parentDef = joints.find((x) => x.id === j.parent_joint);
       if (parentDef) visit(parentDef);
     }
+    visiting.delete(j.id);
+    visited.add(j.id);
     ordered.push(j);
   };
   for (const j of joints) visit(j);
+
+  const isAncestorJoint = (candidateAncestor: string, childId: string): boolean => {
+    let cur = joints.find((x) => x.id === childId)?.parent_joint;
+    const seen = new Set<string>([childId]);
+    while (cur) {
+      if (cur === candidateAncestor) return true;
+      if (seen.has(cur)) return false;
+      seen.add(cur);
+      cur = joints.find((x) => x.id === cur)?.parent_joint;
+    }
+    return false;
+  };
+  const meshOwnerJoint = new Map<THREE.Object3D, string>();
 
   for (const j of ordered) {
     if (jointValues[j.id] === undefined) {
@@ -135,12 +156,29 @@ export function bindJoints(
       root.updateMatrixWorld(true);
 
       const partIdSet = new Set(j.part_ids.map((s) => s.toLowerCase()));
+      // A slide on a top-level subassembly owns its nested leaf meshes too.
+      for (const part of parts) {
+        let id = part.parent;
+        const seen = new Set<string>();
+        while (id && !seen.has(id)) {
+          if (partIdSet.has(id.toLowerCase())) {
+            partIdSet.add(part.id.toLowerCase());
+            break;
+          }
+          seen.add(id);
+          id = parents.get(id);
+        }
+      }
       for (const mm of managedMeshes) {
         const mLower = mm.mesh.name.toLowerCase();
         const mLeaf = mLower.includes("__") ? mLower.split("__").pop() || mLower : mLower;
         if (partIdSet.has(mm.partId.toLowerCase()) || partIdSet.has(mLower) || partIdSet.has(mLeaf)) {
+          const prevOwner = meshOwnerJoint.get(mm.mesh);
+          // Match BlueDraft core animate.rs ownership: only an ancestor joint may hand off a mesh to its descendant.
+          if (prevOwner && !isAncestorJoint(prevOwner, j.id)) continue;
           grp.attach(mm.mesh);
           mm.baseLocalPos.copy(mm.mesh.position);
+          meshOwnerJoint.set(mm.mesh, j.id);
         }
       }
       pivotObj = grp;
@@ -182,7 +220,8 @@ export function applyJoints(
     const d = mj.def;
     const lo = d.range[0] ?? 0;
     const hi = d.range[1] ?? 0;
-    const val = jointValues[d.id] ?? lo;
+    const val = mj.heldValue ?? jointValues[d.id] ?? lo;
+    if (mj.heldValue !== undefined) jointValues[d.id] = val;
     const span = hi - lo || 1;
     const u = Math.max(0, Math.min(1, (val - lo) / span));
     const kind = (d.kind || "hinge").toLowerCase();
@@ -237,36 +276,61 @@ export function applySequence(
   jointValues: Record<string, number>,
   propagateDrivenJoints: (id: string) => void = () => {},
 ) {
-  // Reset sequenced joints to rest at start of loop, then evaluate steps in chronological order
+  // Match BlueDraft core animate.rs evaluate_sequence_samples():
+  // reset each sequenced joint to canonical rest, process steps in chronological
+  // start_s order carrying `cur` forward when `from` is omitted, and match exact easings.
+  const byJoint = new Map<string, Step[]>();
   for (const st of activeSeq.steps) {
-    const j = joints.find((x) => x.id === st.joint);
-    if (!j) continue;
-    if (t < st.start_s && st === activeSeq.steps.find((s) => s.joint === st.joint)) {
-      jointValues[j.id] = st.from ?? j.range[0] ?? 0;
+    let list = byJoint.get(st.joint);
+    if (!list) {
+      list = [];
+      byJoint.set(st.joint, list);
     }
+    list.push(st);
   }
-  for (const st of activeSeq.steps) {
-    const j = joints.find((x) => x.id === st.joint);
+  for (const [jid, steps] of byJoint) {
+    const j = joints.find((x) => x.id === jid);
     if (!j) continue;
-    if (t < st.start_s) continue;
-    const localU = Math.min(1, (t - st.start_s) / Math.max(0.02, st.duration_s));
-    const fromVal = st.from ?? j.range[0] ?? 0;
-    const toVal = st.to ?? j.range[1] ?? 0;
-    if (st.easing === "pulse") {
-      const tri = localU < 0.4 ? localU / 0.4 : 1 - (localU - 0.4) / 0.6;
-      jointValues[j.id] = fromVal + (toVal - fromVal) * (tri * tri * (3 - 2 * tri));
-    } else if (st.easing === "linear") {
-      jointValues[j.id] = fromVal + (toVal - fromVal) * localU;
-    } else if (st.easing === "snap") {
-      const snapU = 1 - Math.pow(1 - localU, 4);
-      jointValues[j.id] = fromVal + (toVal - fromVal) * snapU;
-    } else if (st.easing === "spring") {
-      const springU = localU >= 1 ? 1 : 1 - Math.exp(-7 * localU) * Math.cos(14 * localU);
-      jointValues[j.id] = fromVal + (toVal - fromVal) * springU;
-    } else {
-      const eased = localU * localU * (3 - 2 * localU);
-      jointValues[j.id] = fromVal + (toVal - fromVal) * eased;
+    const ordered = [...steps].sort((a, b) => a.start_s - b.start_s);
+    const rest = defaultJointRestValue(j);
+    let cur = rest;
+    for (const st of ordered) {
+      if (t < st.start_s) continue;
+      const dur = Math.max(0.01, st.duration_s);
+      const localU = Math.max(0, Math.min(1, (t - st.start_s) / dur));
+      const fromVal = st.from ?? cur;
+      const toVal = st.to ?? j.range[1] ?? 0;
+      if ((j.kind || "").toLowerCase() === "oscillate") {
+        if (t <= st.start_s + dur) {
+          const mid = 0.5 * ((j.range[0] ?? 0) + (j.range[1] ?? 0));
+          const amp = 0.5 * ((j.range[1] ?? 0) - (j.range[0] ?? 0));
+          const freq = j.freq_hz ?? 4.0;
+          cur = mid + amp * Math.sin(2 * Math.PI * freq * (t - st.start_s));
+        } else {
+          cur = rest;
+        }
+      } else if (st.easing === "pulse") {
+        if (t <= st.start_s + dur) {
+          const s = localU < 0.5 ? localU * 2 : (localU - 0.5) * 2;
+          const eased = s * s * (3 - 2 * s);
+          cur = fromVal + (toVal - fromVal) * (localU < 0.5 ? eased : 1 - eased);
+        } else {
+          cur = fromVal;
+        }
+      } else if (st.easing === "linear") {
+        cur = fromVal + (toVal - fromVal) * localU;
+      } else if (st.easing === "snap") {
+        const inv = 1 - localU;
+        cur = fromVal + (toVal - fromVal) * (1 - inv * inv * inv);
+      } else if (st.easing === "spring") {
+        const springU = localU >= 1 ? 1 : 1 - Math.exp(-6 * localU) * Math.cos(14 * localU);
+        cur = fromVal + (toVal - fromVal) * springU;
+      } else {
+        const eased = localU * localU * (3 - 2 * localU);
+        cur = fromVal + (toVal - fromVal) * eased;
+      }
     }
+    jointValues[j.id] = cur;
     propagateDrivenJoints(j.id);
   }
 }

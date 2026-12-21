@@ -1,5 +1,6 @@
 import { scopeKey, validRule } from "../src/utils/visibility.ts";
 import fs from "node:fs";
+import { catalogFor, digest, domain } from "./project-pins.mjs";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -94,7 +95,7 @@ function category(value) {
   );
   return parts.join("/");
 }
-function apply(state, board, cmd, account) {
+function apply(state, board, cmd, account, models) {
   const findGroup = (id) => {
     const project = board.projects.get(id);
     check(project, "Project no longer available.", 409);
@@ -189,6 +190,11 @@ function apply(state, board, cmd, account) {
       for (const k of cmd.assets) {
         const a = findAsset(k);
         const dest = (state.filing[k] ??= {});
+        if(cmd.reset||cmd.experiment||cmd.project&&cmd.project!==a.project||
+            cmd.category!==undefined&&cmd.category!==a.category){
+          const grants=state.projects[a.project]?.conventionGrants;
+          if(grants)for(const [key,value] of Object.entries(grants))if(value.asset===a.key)delete grants[key];
+        }
         if ((cmd.project && cmd.project !== a.project) || cmd.reset || cmd.experiment) {
           check(!a.assignment || a.assignment.done, "Finish or clear this assignment before moving it.");
           if (state.assignments) delete state.assignments[k];
@@ -214,6 +220,47 @@ function apply(state, board, cmd, account) {
       }
       break;
     }
+    case "scene-limits":
+    case "convention": {
+      const group=findGroup(cmd.project), asset=findAsset(cmd.asset), build=findBuild(asset);
+      check(models && !asset.experiment && asset.project===group.id && build.id===cmd.model,"Select a current project version.",409);
+      const info=retain(group.id);
+      const key=digest([asset.key,build.id]);
+      if(cmd.action==="convention" && cmd.enabled===false){
+        // A broken or missing file never prevents withdrawing a valid grant.
+        if(info.conventionGrants)delete info.conventionGrants[key];
+        break;
+      }
+      const catalog=catalogFor(group,models(),{force:true});
+      const scope=catalog.rows.get(build.id)?.scope;
+      check(scope?.complete && !scope.invalid,"Specify a single production scope for this model.");
+      const proof=catalog.proof(build.id);
+      check(proof===cmd.proof,"The model, assembly or project scope changed. Refresh before confirming.",409);
+      if(cmd.action==="scene-limits"){
+        check(cmd.limits && typeof cmd.limits==="object" && !Array.isArray(cmd.limits),"Choose scene limits.");
+        const limits={};
+        for(const [field,value] of Object.entries(cmd.limits)){
+          check(["tris","draws","vram","lod1","lod2"].includes(field) &&
+            Number.isFinite(value) && value>0 && value<=1e10 && (field==="vram"||Number.isSafeInteger(value)),
+            "Scene budgets must be positive numbers. Only texture memory allows fractions.");
+          limits[field]=value;
+        }
+        const scopeKey=digest(domain(scope));
+        if(Object.keys(limits).length)(info.sceneLimits??={})[scopeKey]=limits;
+        else if(info.sceneLimits)delete info.sceneLimits[scopeKey];
+        break;
+      }
+      const review=asset.decisions.find(d=>d.revision===rev(build));
+      const pin=catalog.pin(build.id), {p}=catalog.rows.get(build.id);
+      check(cmd.enabled===true && review?.verdict==="approved" && review.proof===proof &&
+        !failed(build) && !build.openPins && !!build.summary && !problems(build).length &&
+        p.geoReport?.passed===true && p.texReport?.passed===true && p.mechReport?.passed!==false &&
+        [p.geoReport,p.texReport].every(r=>r.glb_sha256===pin.glb),
+        "Approve this exact verified model and its dependencies before using it for conventions.",409);
+      (info.conventionGrants??={})[key]={authority:randomUUID(),model:build.id,asset:asset.key,
+        proof,scope,category:asset.category,approved:review.at,at:Date.now()};
+      break;
+    }
     case "review": {
       const a = findAsset(cmd.asset),
         p = findBuild(a);
@@ -234,6 +281,14 @@ function apply(state, board, cmd, account) {
         note: str(cmd.note, 2000, cmd.verdict === "changes"),
         actor: str(cmd.actor, 80, true),
       };
+      // Opaque view revisions remain valid for historical review and sharing.
+      // Conventions require a separate, byte-bound approval and explicit grant.
+      if(models && cmd.verdict==="approved"){
+        try { review.proof=catalogFor(findGroup(a.project),models(),{force:true}).proof(p.id); }
+        catch { /* A vote on an unverified build is never a convention source. */ }
+      }
+      const grants=state.projects[a.project]?.conventionGrants;
+      if(grants) delete grants[digest([a.key,p.id])];
       (state.decisions[a.key] ??= []).unshift(review);
       break;
     }
@@ -267,7 +322,12 @@ function apply(state, board, cmd, account) {
 function briefing(board, id, scope) {
   if (!id)
     return {
-      projects: board.groups.map((g) => ({ id: g.id, name: g.name, assets: g.assets.length, running: g.running })),
+      projects: board.groups.flatMap(g => {
+        if (!scope || scope==="all") return [{id:g.id,name:g.name,assets:g.assets.length,running:g.running}];
+        const assets=g.assets.filter(a=>a.build?.workspace===scope && !a.build.archived && !a.build.iteration?.archived);
+        return assets.length ? [{id:g.id,name:g.name,assets:assets.length,
+          running:assets.filter(a=>a.build.pipeline?.active).length}] : [];
+      }),
     };
   const p = board.projects.get(id);
   const members=scope ? board.assets.filter(a=>a.project===id) : [];
@@ -320,14 +380,15 @@ function briefing(board, id, scope) {
 
 // All edits use one local snapshot and optimistic concurrency. No generated
 // project, source, archived iteration or Git folder is ever changed here.
-export function projectSpace(dir, catalog) {
+export function projectSpace(dir, catalog, models, catalogEpoch) {
+  let last;
   const file = path.join(dir, "project-space.json");
   function read() {
     if (!fs.existsSync(file)) return emptySpace();
     const data = JSON.parse(fs.readFileSync(file, "utf8"));
     check(
       data.format === 1 && data.state && Number.isSafeInteger(data.state.revision),
-      "Invalid Companion project state.",
+      "Invalid Bluedraft project state.",
       500,
     );
     return data.state;
@@ -340,7 +401,7 @@ export function projectSpace(dir, catalog) {
     check(command && typeof command === "object", "Expected a project action.");
     const state = read();
     check(command.revision === state.revision, "Projects changed in another session. Refresh and retry.", 409);
-    const created = apply(state, view(state), command, account);
+    const created = apply(state, view(state), command, account, models);
     state.revision++;
     const tmp = file + "." + randomUUID() + ".tmp";
     try {
@@ -365,5 +426,14 @@ export function projectSpace(dir, catalog) {
         .map(rev),
     );
   }
-  return { read, write, board: (state = read()) => view(state), approved, brief: (id, scope) => briefing(view(read()), id, scope) };
+  // The discovery epoch changes on catalog refresh. External project edits
+  // are visible through the atomically replaced state file's inode/ctime.
+  function board(state) {
+    if(state || !catalogEpoch)return view(state??read());
+    const st=fs.statSync(file,{bigint:true,throwIfNoEntry:false});
+    const stamp=[catalogEpoch(),st?.dev,st?.ino,st?.ctimeNs,st?.size].join("/");
+    if(last?.stamp!==stamp)last={stamp,value:view(read())};
+    return last.value;
+  }
+  return {read,write,board,approved,brief:(id,scope)=>briefing(board(),id,scope)};
 }

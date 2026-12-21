@@ -1,6 +1,7 @@
 <template>
   <div class="stage-axes">
     <button
+      v-show="faces.length > 0"
       type="button"
       class="view-cube"
       :aria-label="tr('View cube')"
@@ -101,6 +102,7 @@ function sync(camera: PerspectiveCamera, target: Vector3, viewHeight: number, un
   const q = camera.quaternion;
   if (previous[0] !== q.x || previous[1] !== q.y || previous[2] !== q.z || previous[3] !== q.w) {
     q.toArray(previous);
+    camera.updateMatrixWorld();
     faces.value = surfaces(camera.matrixWorldInverse.elements);
   }
   const step = (2 * camera.position.distanceTo(target)) / (camera.projectionMatrix.elements[5] * viewHeight * unit);
@@ -122,7 +124,7 @@ defineExpose({ sync });
   gap: 2px;
   justify-items: center;
   user-select: none;
-  color: #425473;
+  color: var(--cube-axis, #425473);
 }
 .stage-axes button {
   color: inherit;
@@ -153,21 +155,21 @@ svg {
   filter: drop-shadow(0 4px 7px #12214018);
 }
 polygon {
-  stroke: #697a90;
-  fill: #eff4fa;
+  stroke: var(--cube-stroke, #697a90);
+  fill: var(--cube-face, #eff4fa);
   stroke-width: 1.35;
   transition: fill 0.13s;
 }
 .top polygon,
 .bottom polygon {
-  fill: #fff;
+  fill: var(--cube-top, #fff);
 }
 .side polygon,
 .left polygon {
-  fill: #ccdaed;
+  fill: var(--cube-side, #ccdaed);
 }
 text {
-  fill: #2e3d5a;
+  fill: var(--cube-text, #2e3d5a);
   font-family: var(--font-sans);
   font-weight: 720;
   pointer-events: none;

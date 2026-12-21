@@ -3,7 +3,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 export const CHECKPOINT_DIR = ".bluedraft-checkpoints";
-export const MAX_CHECKPOINTS_PER_PROJECT = 24;
+
 
 function readJsonSafe(p) {
   try {
@@ -42,7 +42,7 @@ export function parseProgressValue(raw, unit = "") {
 /**
  * Persist an immutable, content-addressed milestone checkpoint inside
  * `<projectDir>/.bluedraft-checkpoints/` independent of user iterations.
- * Deduplicates by SHA-256 and retains the latest MAX_CHECKPOINTS_PER_PROJECT entries.
+ * Deduplicates blobs by SHA-256. Preserve all referenced revisions for replay.
  */
 // Keep the checks with the chronological entry. A filename may be reused
 // many times and even the same GLB can be checked with different settings.
@@ -73,6 +73,7 @@ export function recordImmutableCheckpoint(projectDir, sourceFile, meta = {}, exi
   const ext = path.extname(absSrc).toLowerCase() || ".bin";
   const cpDir = path.join(absDir, CHECKPOINT_DIR);
   fs.mkdirSync(cpDir, { recursive: true });
+  if (fs.lstatSync(cpDir).isSymbolicLink()) throw Error("Invalid checkpoint directory");
   const fileName = `${shortHash}${ext}`;
   const destPath = path.join(cpDir, fileName);
   if (!fs.existsSync(destPath)) {
@@ -123,23 +124,10 @@ export function recordImmutableCheckpoint(projectDir, sourceFile, meta = {}, exi
     list.push(record);
   }
 
-  // Retain most recent MAX_CHECKPOINTS_PER_PROJECT checkpoints and prune unreferenced blobs.
-  const retained = list.slice(-MAX_CHECKPOINTS_PER_PROJECT);
-  const keepNames = new Set(retained.map((c) => path.basename(c.relPath)));
-  try {
-    for (const f of fs.readdirSync(cpDir)) {
-      if (!keepNames.has(f) && !f.endsWith(".tmp")) {
-        try {
-          fs.unlinkSync(path.join(cpDir, f));
-        } catch {
-          // ignore best-effort GC
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-
+  // Entries are cheap, blobs are content-addressed. Evicting by count
+  // silently broke replay on long builds and erased unrelated evidence.
+  const retained = list;
+  if (ext === ".glb") meta.captureBytes?.(buf);
   return { checkpoint: record, checkpoints: retained };
 }
 
@@ -378,11 +366,13 @@ export function buildScopedChecks({ blueprint, geoReport, dfmReport, texReport, 
   for (const diff of diffs || []) {
     if (!diff.report) continue;
     const iou = Number(diff.report.silhouette_iou);
-    const passed = Boolean(diff.report.passed ?? (Number.isFinite(iou) && iou >= 0.85));
+    const silhouettePassed = Number.isFinite(iou) ? iou >= 0.85 : Boolean(diff.report.passed);
+    const interiorNote =
+      silhouettePassed && diff.report.passed === false ? " · Interior surface edges differ" : "";
     checks.push({
       id: `diff_${diff.id}`,
       scope: "geo",
-      severity: passed ? "pass" : "advisory",
+      severity: silhouettePassed ? "pass" : "advisory",
       code: "silhouette_diff",
       title: `Silhouette diff · ${diff.label}`,
       partId: null,
@@ -390,8 +380,8 @@ export function buildScopedChecks({ blueprint, geoReport, dfmReport, texReport, 
       measured: Number.isFinite(iou) ? `IoU ${roundNum(iou, 3)}` : null,
       threshold: "≥ 0.850",
       unit: "IoU",
-      detail: `Edge F1 (2px) ${roundNum(diff.report.edge_f1_2px, 3) ?? "—"} · Chamfer ${roundNum(diff.report.chamfer_px, 2) ?? "—"} px`,
-      suggestion: passed ? null : `Inspect ${diff.label} Red/Blue edge overlay for silhouette drift`,
+      detail: `Edge F1 (2px) ${roundNum(diff.report.edge_f1_2px, 3) ?? "—"} · Chamfer ${roundNum(diff.report.chamfer_px, 2) ?? "—"} px${interiorNote}`,
+      suggestion: silhouettePassed ? null : `Inspect ${diff.label} Red/Blue edge overlay for silhouette drift`,
     });
   }
 

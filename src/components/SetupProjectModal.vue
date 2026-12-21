@@ -1,5 +1,5 @@
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="$emit('close')">
+  <dialog ref="dialog" :aria-label="tr('Link Workspace')" @cancel.prevent="$emit('close')" v-if="open" class="modal-backdrop" @click.self="$emit('close')">
     <div class="modal-card">
       <div class="modal-head">
         <div>
@@ -113,10 +113,14 @@
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount as beforeDialogClose, onMounted as onDialogOpen, useTemplateRef } from "vue";
+const dialogRef=useTemplateRef<HTMLDialogElement>("dialog");
+onDialogOpen(()=>dialogRef.value?.showModal());
+beforeDialogClose(()=>dialogRef.value?.close());
 import { tr } from "../i18n";
 import { ref } from "vue";
 import StudioIcon from "./StudioIcon.vue";

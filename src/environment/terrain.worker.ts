@@ -2,7 +2,7 @@ import { generate, type Kernel } from "./kernel.ts";
 import url from "./kernel.wasm?url";
 async function start() {
   const file = await fetch(url);
-  if (!file.ok) throw Error("Missing terrain kernel. Rebuild Companion with pnpm build:environment.");
+  if (!file.ok) throw Error("Missing terrain kernel. Rebuild Bluedraft with pnpm build:environment.");
   const module = await WebAssembly.instantiate(await file.arrayBuffer(), {});
   return module.instance.exports as unknown as Kernel;
 }

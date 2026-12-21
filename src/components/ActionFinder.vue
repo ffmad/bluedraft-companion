@@ -10,7 +10,7 @@ function shortcut(e: KeyboardEvent) {
     !isFind(e) ||
     e.defaultPrevented ||
     e.isComposing ||
-    document.querySelector("dialog[open]") ||
+    document.querySelector("dialog[open],.modal-backdrop,.media-lightbox,[role=dialog][aria-modal=true]") ||
     (e.target as HTMLElement)?.closest?.("input,textarea,select,[contenteditable=true]")
   )
     return;
@@ -31,7 +31,7 @@ const rows = computed(() => matches.value.slice(0, limit.value));
 const current = computed(() => rows.value[cursor.value]);
 const uid = "choose-" + useId();
 function open() {
-  if (!box.value || box.value.open) return;
+  if (!box.value || box.value.open || document.querySelector("dialog[open],.modal-backdrop")) return;
   emit("start");
   opened.value = true;
   cursor.value = 0;
@@ -198,7 +198,8 @@ function grow(e: Event) {
   padding: 7px;
 }
 .finder-list {
-  padding: 6px;
+  padding: 6px 6px 14px;
+  scroll-padding-bottom: 14px;
   max-height: min(420px, calc(100dvh - 92px));
   overflow: auto;
   overscroll-behavior: contain;

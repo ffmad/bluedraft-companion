@@ -26,7 +26,8 @@ const shelf = ref<"all" | "takes" | "linked" | "models">("all");
 const takePage = ref(6);
 const match = computed(() => sceneMatch(search.value));
 const text = (value: string) => match.value(value);
-const label = (p: ProjectSummary) => p.displayName || humanizeLabel(p.name);
+const prettySlug = (s: string) => humanizeLabel(s.replace(/(?<=[a-z])-(?=[a-z])/g, " "));
+const label = (p: ProjectSummary) => p.displayName || prettySlug(p.name);
 const sceneName = (id: string) => humanizeLabel(id.replace(/^scene:/, "").replaceAll("-", "_"));
 const scoped = computed(() => props.assets.filter((a) => !props.group || a.project === props.group));
 const candidates = computed(() =>
@@ -38,7 +39,7 @@ const candidates = computed(() =>
         a.build.primaryGlbUrl &&
         text(label(a.build) + " " + a.category + " " + a.build.id),
     )
-    .map((a) => a.build),
+    .map((a) => ({ build: a.build, subtitle: prettySlug((a.category || a.build.category || a.build.workspace || "").split("/").at(-1) || "") })),
 );
 const index = computed(
   () => new Map(scoped.value.flatMap((a) => [a.build, ...a.versions].map((v) => [v.id, v]))),
@@ -65,7 +66,7 @@ const shelves = computed(
       ...(!props.group && linked.value.length
         ? [{ id: "linked" as const, label: "Linked scenes", count: rooms.value.length }]
         : []),
-      { id: "models", label: "Models", count: candidates.value.length },
+      { id: "models", label: "Available in scenes", count: candidates.value.length },
     ] as const,
 );
 const showTakes = computed(() => shelf.value === "all" || shelf.value === "takes");
@@ -88,7 +89,7 @@ watch(shelves, (items) => {
 async function refresh() {
   const { signal } = controller;
   try {
-    rows.value = await listTakes();
+    rows.value = (await listTakes()).filter(t=>!t.collection);
   } catch {
     error.value = "Local takes are unavailable in this browser.";
   }
@@ -165,7 +166,7 @@ onBeforeUnmount(() => controller.abort());
           :placeholder="tr('Search scenes and models')"
           :aria-label="tr('Search scenes and models')"
       /></label>
-      <span><Icon name="lock" :size="15" />{{ tr("Takes stay in this browser") }}</span>
+      <span><Icon name="lock" :size="15" />{{ tr("Takes stay on this device") }}</span>
     </div>
     <div class="sc-shelves" role="group" :aria-label="tr('Scenes')">
       <button
@@ -263,7 +264,7 @@ onBeforeUnmount(() => controller.abort());
         <h2>{{ tr("Start with a model") }}</h2>
       </div>
       <div class="sc-grid">
-        <article v-for="p of candidates.slice(0, page)" :key="p.id">
+        <article v-for="{ build: p, subtitle } of candidates.slice(0, page)" :key="p.id">
           <button :data-project="p.id" @click="open(p.id)" :disabled="!!busy" class="sc-card" :title="label(p)">
             <div class="sc-thumb">
               <img v-if="image(p)" :src="image(p)" alt="" loading="lazy" /><Icon
@@ -277,7 +278,7 @@ onBeforeUnmount(() => controller.abort());
             </div>
             <div class="sc-title">
               <b>{{ label(p) }}</b
-              ><small>{{ p.workspace || p.category }}</small>
+              ><small>{{ subtitle }}</small>
             </div>
             <Icon class="sc-afford" name="scene" :size="18" />
           </button>

@@ -137,7 +137,7 @@ export async function runTool(binary, args, cwd, signal, env) {
         /* Report invalid tool output as a failed check. */
       }
     }
-    throw Object.assign(error(422, "Native check failed. Review the source with the Companion CLI."), {
+    throw Object.assign(error(422, "Native check failed. Review the source with the Bluedraft CLI."), {
       detail: stderr().trim().slice(-1000) || "No valid build result.",
     });
   } finally {
@@ -399,7 +399,7 @@ export function filmRoute({ dir = root(), build = nativeBuild } = {}) {
       if (req.method === "GET") {
         if (query.has("model")) {
           if (!hash.test(meta.model) || query.get("model") !== meta.model)
-            return send(409, { error: "Model changed. Refresh Companion." });
+            return send(409, { error: "Model changed. Refresh Bluedraft." });
           const model = await readFile(sourcePaths(dir, id).model(meta.model), 256 * 1024 * 1024);
           if (digest(model) !== meta.model) return send(409, { error: "Saved model changed. Prepare it again." });
           res.writeHead(200, {
@@ -442,7 +442,7 @@ export function filmRoute({ dir = root(), build = nativeBuild } = {}) {
         req.headers["transfer-encoding"] ||
         Number(req.headers["content-length"] || 0) !== 0
       )
-        throw error(403, "A local Companion action is required.");
+        throw error(403, "A local Bluedraft action is required.");
       if (req.headers["if-match"] !== meta.revision) throw error(409, "Prepared source changed. Reopen the film.");
       if (res.destroyed) return;
       if (active) throw error(409, "A live build is already running.");

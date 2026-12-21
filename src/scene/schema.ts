@@ -21,7 +21,7 @@ import { targetPoint, type Feature } from "./tracking.ts";
 import type { Actor } from "./actors";
 
 export const MAX_BYTES = 6 * 1024 * 1024;
-export const BAD_TAKE = "Invalid scene file. Choose a BlueDraft scene JSON.";
+export const BAD_TAKE = "Invalid scene file. Choose a Bluedraft scene JSON.";
 import { freeSpin } from "../../packages/viewer/performance.ts";
 function check(ok: unknown, msg = BAD_TAKE): asserts ok {
   if (!ok) throw Error(msg);
@@ -96,6 +96,7 @@ export function readReel(text: string, expected?: SourceRef): Reel {
     check(!ids.has(key) && (i === 0 ? key === "root" : /^[a-f0-9]{16}$/.test(key)));
     ids.add(key);
     return {
+      ...(i===0&&src.ringAdapter!==undefined&&flag(src.ringAdapter)?{ringAdapter:true}:{}),
       id: key,
       project: name(src.project, 500),
       asset: name(src.asset, 1024),

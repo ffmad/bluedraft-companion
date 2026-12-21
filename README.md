@@ -1,4 +1,10 @@
-# BlueDraft Companion
+# Bluedraft
+
+[Mac app and installer](native/mac/README.md) covers the Apple silicon preview, sign-in, photo and video input, and local packaging.
+
+The [local web app](http://127.0.0.1:4177/) opens the same creation screen as the Mac app. Click **Build with** to pick a tool and model. Use **Projects** to visit the [library](http://127.0.0.1:4177/?create=0) and **Create 3D** to return. Model controls require a local connection. On a Mac, select **Build with** and choose [Claude Code](native/mac/README.md#claude-code), [Antigravity](native/mac/README.md#antigravity) or [Grok Build](native/mac/README.md#grok-build). Install the client from the picker if needed. Sign in with the provider, then choose a model and its effort level.
+
+Choose **Review & create** to answer the [setup questions](native/mac/README.md#start-a-project) or **Generate now** to use the defaults. The Creation view records the provider, model and effort for the run. Approve the clay before the local bake, then inspect the result in Review.
 
 [Environments](ENVIRONMENTS.md) covers terrain editing, lighting, placing and driving a model, checking routes and exporting a Jolteon set.
 
@@ -21,7 +27,7 @@
 ## Features
 
 - **[Model navigation and scene animation](SCENES.md)**. Open **View → Product film** for a ten-second sequence, **Animate** to edit shots and motion, or **Scenes** to stage objects and walk through a linked room. Download a movie, still frame, animated GLB or editable scene file locally.
-- **Evidence marks.** In **Spatial review**, open a still image. Select the original from `refs/` when several references are available. Companion checks it against the saved capture. Click along visible edges, mark spans to keep open, or outline an unknown region or repeated pattern. For a plate, click both ends of one edge and a third point on the opposite edge. Choose **Finish mark** before starting another, select an existing mark to drag its points, then **Save marks**. Radius and spacing use the analyzed image resolution shown below the image. Saving changes the review revision, so regenerate any draft tied to its previous revision. A posed depth review shows counts of supported patches, openings, unknown areas and viewpoints. Image editing needs the local `bluedraft spatial mark` command.
+- **Evidence marks.** In **Spatial review**, open a still image. Select the original from `refs/` when several references are available. Bluedraft checks it against the saved capture. Click along visible edges, mark spans to keep open, or outline an unknown region or repeated pattern. For a plate, click both ends of one edge and a third point on the opposite edge. Choose **Finish mark** before starting another, select an existing mark to drag its points, then **Save marks**. Radius and spacing use the analyzed image resolution shown below the image. Saving changes the review revision, so regenerate any draft tied to its previous revision. A posed depth review shows counts of supported patches, openings, unknown areas and viewpoints. Image editing needs the local `bluedraft spatial mark` command.
 - **Local spatial review.** In Creation, open stage 1 and select **Spatial review**. Choose a still or clip in the project's `refs/` directory and press **Analyze locally**. The panel also opens any existing `spatial/interpretation.json` produced by the BlueDraft CLI. Review suggested timestamps, confirm scale and record the observed condition before modeling. The CLI needs the `interpret` command. Clips also need local FFmpeg. For calibrated depth, run `bluedraft interpret capture.json --out spatial` from the project directory. The three review files stay together under `spatial/`. Use a separate project or CLI output directory for a new capture.
 
 - **Interactive 3D Studio Stage (`Three.js` WebGPU):**
@@ -49,7 +55,7 @@
 
 ## Capture
 
-Open **Projects → Capture** on the Companion server. Use a build of BlueDraft with `spatial photo`, `spatial reconstruct-video` and `spatial fuse-depth`. Set `BLUEDRAFT_BIN` if the executable is outside PATH. FFmpeg and ffprobe provide video decoding and source previews. Camera access requires a secure browser context. File selection also works without camera access.
+Open **Projects → Capture** on the Bluedraft server. Use a build of BlueDraft with `spatial photo`, `spatial reconstruct-video` and `spatial fuse-depth`. Set `BLUEDRAFT_BIN` if the executable is outside PATH. FFmpeg and ffprobe provide video decoding and source previews. Camera access requires a secure browser context. File selection also works without camera access.
 
 - **Room** accepts a wide view and an optional close-up. Automatic matching leaves ambiguous objects unplaced. Tap the close-up to change the subject or the wide shot to override placement. Choose **Find object** to inspect a match. Move it onto a visible surface, turn or resize it and save its position in this browser. Original files stay unchanged.
 - **Object** uses a front view and an optional right profile. Photograph the same object at the same height and distance, moving the camera a quarter turn around it. Include its full outline and leave space around narrow openings. The full solver can use depth from both images and a profile texture where the side camera sees the surface. It keeps the simpler reconstruction if the views disagree. A known width anchors the object. **Rebuild a copy** keeps the previous version. The back of a single-view object is estimated.
@@ -61,7 +67,7 @@ Open **Projects → Capture** on the Companion server. Use a build of BlueDraft 
 - **Survey** lets you play or scrub the registered path, orbit and inspect the points, candidate planes and aligned reference. With local depth and a CLI supporting `spatial fuse-depth --surface`, the Mesh layer and **Download mesh** appear when independent views support continuous surfaces. The mesh and aligned reference are mutually exclusive. The camera path distinguishes tracked, fallback and interpolated poses. Earlier captures still open.
 - `survey.glb` retains relative scale and photographic lighting. Open edges mark missing coverage. Each node records its supporting frame indices and whether the geometry comes from video triangulation or includes depth estimates. `video.glb` retains the camera path and point evidence. A plane, a dense point layer and a partial mesh each have separate acceptance criteria.
 
-**Privacy.** Captures stay in `~/.bluedraft/captures` by default, separate from shared projects. Override with `BLUEDRAFT_CAPTURE_DIR` outside a discovery root. Original media are retained locally for rebuilds. Direct capture links contain a random access token. Anyone who can reach your Companion server and has that link can see derived outputs and photo previews. Keep private material on the loopback server. The browser remembers recent capture IDs and saved placements. **Export GLB** includes the current edits. **Open in Scenes** opens a local copy. **Original outputs** links to the initial geometry, metadata and optional editable layout.
+**Privacy.** Captures stay in `~/.bluedraft/captures` by default, separate from shared projects. Override with `BLUEDRAFT_CAPTURE_DIR` outside a discovery root. Original media are retained locally for rebuilds. Direct capture links contain a random access token. Anyone who can reach your Bluedraft server and has that link can see derived outputs and photo previews. Keep private material on the loopback server. The browser remembers recent capture IDs and saved placements. **Export GLB** includes the current edits. **Open in Scenes** opens a local copy. **Original outputs** links to the initial geometry, metadata and optional editable layout.
 
 **Optional depth model.** The offline adapter detects an existing local Depth Anything V2 Small Transformers snapshot or a directory configured with `BLUEDRAFT_DEPTH_DIR`. Use `BLUEDRAFT_DEPTH_PYTHON` to select an interpreter with PyTorch, Transformers, NumPy and Pillow. Otherwise the adapter tries an offline cached uv environment. It never downloads weights, packages or interpreters. The standard relative-depth Small configuration runs its local safetensors directly through PyTorch. Other configurations use the local Transformers implementation. Set `BLUEDRAFT_DEPTH_DIRECT=0` to force the reference implementation. Set `BLUEDRAFT_DEPTH=off` to disable inference. With no local model, the object uses its silhouette, the room remains a flat reference, and video still produces a geometric survey when tracking succeeds.
 
@@ -87,21 +93,42 @@ pnpm serve
 bluedraft-companion serve ~/Projects/my-device ~/Projects/my-vehicle --port 4177
 ```
 
-Open [Companion](http://127.0.0.1:4177) on this computer. Use Node 24, pnpm (tested with 12.14) and [BlueDraft](https://github.com/ffmad/bluedraft) 0.10.x for editing and tests. [Project compatibility](PROJECTS.md#tool-and-archive-versions) explains the checks for Core and Baker. The bundled models can be inspected without building any geometry. [BlueDraft Baker](https://github.com/ffmad/bluedraft-baker) handles texture baking. Python with NumPy and Pillow is optional for web previews and thumbnails. Companion can serve the original files directly.
+Open [Bluedraft](http://127.0.0.1:4177) on this computer. Use Node 24, pnpm (tested with 12.14) and [BlueDraft](https://github.com/ffmad/bluedraft) 0.10.x for editing and tests. [Project compatibility](PROJECTS.md#tool-and-archive-versions) explains the checks for Core and Baker. The bundled models can be inspected without building any geometry. [BlueDraft Baker](https://github.com/ffmad/bluedraft-baker) handles texture baking. Python with NumPy and Pillow is optional for web previews and thumbnails. Bluedraft can serve the original files directly.
 
 Keep the default loopback binding for local work. A LAN listener exposes editing and access to the project folders. Review the [source sharing rules](PROJECTS.md) before publishing.
 
 ---
 
-### AI-assisted builds
+### Build directly in Bluedraft
 
-The **New asset** brief includes [the agent workflow](plugin/rules/AGENTS.md). Use the returned project folder for the entire build. Agents should reuse supplied geometry, run BlueDraft’s native pipeline and confirm the result opens in Companion. Run `bluedraft build root.bp.toml --preflight --native-only --strict --json` with the actual root file. Resolve errors, then repeat without `--preflight`. Reuse Sculta `def` functions via `[build].geometry_libraries`. Report missing operations instead of writing a custom generator. For Antigravity, `bluedraft-companion install-plugin` links the bundled skill and rules.
+The [Mac app](native/mac/README.md) and the [local web app](http://127.0.0.1:4177/?create=1) share the composer and build service. Select **Build with**, a model and an effort where available. Add a prompt, photos or sampled video frames. Use **Review & create** to set the scope, select suggested Memory entries and choose a workflow.
+
+* **Full studio** is the default with a selected provider. It uses a project-scoped agent loop across Codex, Claude Code, Antigravity, Grok Build and the Gemini API. A text-only client can inspect check results, but needs a model with image input for photo or visual work. The host supplies relevant Studio skill guidance, local Design Brain library patterns, the selected Memory context, the native schema and Sculta reference. The agent may inspect the kit, query the blueprint and test changes through BlueDraft MCP. It can write editable native source or start with a measured Sculta assembly. Bluedraft runs strict native builds, bakes materials and renders a four-view comparison. The agent can correct mistakes and review each render. At the clay checkpoint you can request changes or approve the shape. The finish pass can update materials and drawings. The saved model and build report identify the provider, model, effort, tool activity and review.
+* **Quick study** asks for a compact plan in one call. Its simple geometry supports up to 32 parts. Full studio uses project budgets and provider context limits instead. Clients using the older API must explicitly send `workflow: "studio"` to opt into multiple calls.
+* **Privacy and cost**. Up to 12 model calls may be submitted per Full studio request. An adjustment or **Retry finish** starts another request. If clay uses the last call, Bluedraft asks before starting another allowance for the finish. It checks model access again before starting a build. A paused finish retains the approved clay and working recipe until you stop or close the builder. Submitted data can include the brief, selected Memory, photos, generated or existing project text, pins, relevant guidance, diagnostics and rendered views. The provider may charge for usage. The broker controls files, native tools and approvals. It never grants unrestricted shell access. An interrupted run can be restarted from the saved brief. Publishing is separate.
+
+#### Guided setup
+
+On the computer running Bluedraft, open **Create → Start with an idea**. Describe the model and add up to four photos. In **Review scope**, choose one subject, a whole scene or a style reference. You can leave details undecided. For a measured part, name the dimension and supply its unit. Choose the level of detail, intended use, moving parts, finish and any cutaway. Expand the photo options to specify what to keep or ignore. You can remember detail, use and finish for this workspace in the current browser. Only the Memory suggestions you select join the brief.
+
+**Review & build** saves a draft. Check the summary or use **Edit answers** to revise it in place before starting. A whole scene or style reference skips the single-object outline. You can return to a saved brief or a paused build from **Home → Waiting for you**. Each entry reopens its own version.
+
+* **Shape study** builds an editable block, cylinder or open vessel from the displayed dimensions. **Photo study** needs a confirmed outline. Check what the width refers to before applying a measurement. An ambiguous photo can stay in the brief as a reference.
+* For an existing design, **Build → Rebuild locally** (also under **More → Build model**) rebuilds unchanged source as a new version. To ask for edits, add a pin in **Review** and select **Request changes**.
+* Choose a design agent for free-form instructions and pin edits. Check the provider, inputs and possible cost. **Start build** opens Creation. At clay, inspect the shape, add a pin, request an adjustment on an agent build, or approve the shape to apply materials. Completion leaves visual review open. Publication is separate.
+* Other devices can follow a build. Start, stop and approve from the host using localhost. Reloading preserves a pending decision. A server restart interrupts active work. Reopen the saved brief or version to retry. **Use another agent** gives you the copyable instructions.
+
+Bluedraft detects the installed Codex CLI. Sign in on the host. Set `BLUEDRAFT_BUILD_AGENT` to an empty string to disable detection, `codex` to find the CLI, or an absolute path to a trusted adapter. An agent request can share project files, the brief, photos and open pins with its provider and incur costs. Each build needs consent. Sending an adjustment also shares your new instructions and pins.
+
+A custom adapter runs with the host user's permissions in a temporary working folder. It receives one JSON object on stdin (`schema: "bluedraft.build-request.v1"`, `name`, `root`, `brief`, `scope`, `photos`, `references` with subject and view labels, `objective`, optional approved `outline`, `pins`, `changes`). Emit only `{"files":[{"path":"root.bp.toml","text":"…"}]}` on stdout. Include the complete text of changed blueprint, Sculta and bake settings files. Preserve the root name. Bluedraft checks and builds the declarative files and handles approvals. Only use trusted projects and adapters.
+
+The **Start with an idea** brief includes [the agent workflow](plugin/rules/AGENTS.md). Use the returned project folder for the entire build. Agents should reuse supplied geometry, run BlueDraft’s native pipeline and confirm the result opens in Bluedraft. Run `bluedraft build root.bp.toml --preflight --native-only --strict --json` with the actual root file. Resolve errors, then repeat without `--preflight`. Reuse Sculta `def` functions via `[build].geometry_libraries`. Report missing operations instead of writing a custom generator. For Antigravity, `bluedraft-companion install-plugin` links the bundled skill and rules.
 
 ### Native asset production
 
-Use a registered Companion project folder. For new axis-aligned assemblies, check bluedraft schema for native [layout] support. Define palette and solids directly in the blueprint, attach to faces, fit patterns, and use avoid for clearances. Check shifts with bluedraft layout root.bp.toml. Keep explicit Sculta recipes and geometry libraries separate from [layout].
+Use a registered Bluedraft project folder. For new axis-aligned assemblies, check bluedraft schema for native [layout] support. Define palette and solids directly in the blueprint, attach to faces, fit patterns, and use avoid for clearances. Check shifts with bluedraft layout root.bp.toml. Keep explicit Sculta recipes and geometry libraries separate from [layout].
 
-For native layouts, automatic studio captures check visibility per rigid assembly. Companion joins compatible sibling triangles with identical transforms and materials in disposable render copies, then compares their bounds and triangle counts. The final animated GLB, Chrome, mesh and material verification retain the individual solids. A private source check uses its own temporary Brain index and Chrome profile.
+For native layouts, automatic studio captures check visibility per rigid assembly. Bluedraft joins compatible sibling triangles with identical transforms and materials in disposable render copies, then compares their bounds and triangle counts. The final animated GLB, Chrome, mesh and material verification retain the individual solids. A private source check uses its own temporary Brain index and Chrome profile.
 
 For explicit Sculta geometry, run `bluedraft kit --out kit.sculta` once and add `"kit.sculta"` to `[build].geometry_libraries`. Keep supplied geometry, parameters, pivots and constraints in the project. Use reusable Sculta functions for solids, frames, patterns and finishes.
 
@@ -170,8 +197,12 @@ pnpm build      # Production Vite bundle into dist/
 pnpm test       # Node built-in test runner (API, discovery, doctor, security, plugin schema)
 ```
 
-For the browser check, start Companion and run `pnpm verify` with a local Chrome or Chromium installation. Set `CHROME_EXE` to override the executable path.
+For the browser check, start Bluedraft and run `pnpm verify` with a local Chrome or Chromium installation. Set `CHROME_EXE` to override the executable path.
 
 ## License
 
 [GNU Affero General Public License v3.0](LICENSE)
+
+## Private Parts lab
+
+[Mark examples, study predictions, compare a new photo and withdraw local lessons](COMPONENTS.md).

@@ -20,7 +20,7 @@ const REBUILD_GRACE_SEC = 120;
 const REPO_SPECS = {
   companion: {
     id: "companion",
-    name: "BlueDraft Companion",
+    name: "Bluedraft",
     role: "Local 3D workbench, Design Brain & Studio publishing server",
     owner: "ffmad",
     repo: "bluedraft-companion",
@@ -518,7 +518,7 @@ export function evaluateComponentUpdate(spec, local, remote, opts = {}) {
   if (!remote || !remote.ok) {
     if (local.compatible === false) {
       base.status = "update-available";
-      base.reason = local.compatMessage || "Installed version is incompatible with Companion";
+      base.reason = local.compatMessage || "Installed version is incompatible with Bluedraft";
       return base;
     }
     if (local.rebuildNeeded) {
@@ -554,7 +554,7 @@ export function evaluateComponentUpdate(spec, local, remote, opts = {}) {
 
   if (local.compatible === false) {
     base.status = "update-available";
-    base.reason = local.compatMessage || "Installed version is incompatible with Companion";
+    base.reason = local.compatMessage || "Installed version is incompatible with Bluedraft";
   } else if (tagNewer) {
     base.status = "update-available";
     base.reason = `New release v${remoteVersion} available (installed v${local.version})`;
@@ -586,7 +586,7 @@ export function buildUpdateGuidance(components) {
   if (actionable.length === 0) {
     return {
       aiPrompt:
-        "Please check if my local BlueDraft Core and BlueDraft Companion repositories are up to date on main, rebuild if needed, and verify with `bluedraft --version` and `bluedraft-companion doctor`.",
+        "Please check if my local BlueDraft Core and Bluedraft app repositories are up to date on main, rebuild if needed, and verify with `bluedraft --version` and `bluedraft-companion doctor`.",
       shellCommands: "",
     };
   }
@@ -626,12 +626,12 @@ export function buildUpdateGuidance(components) {
       const dir = c.repoDir || COMPANION_ROOT;
       if (c.status === "rebuild-needed") {
         promptLines.push(
-          `- BlueDraft Companion (${fromTag}) in ${dir}: run \`npm run build\`, then restart \`bluedraft-companion serve\`.`
+          `- Bluedraft (${fromTag}) in ${dir}: run \`npm run build\`, then restart \`bluedraft-companion serve\`.`
         );
         shellLines.push(`cd "${dir}" && npm run build`);
       } else {
         promptLines.push(
-          `- BlueDraft Companion (${fromTag} → ${toTag}) in ${dir}: pull latest \`main\`, install dependencies if lockfile changed, run \`npm run build\`, and restart \`bluedraft-companion serve\`.`
+          `- Bluedraft (${fromTag} → ${toTag}) in ${dir}: pull latest \`main\`, install dependencies if lockfile changed, run \`npm run build\`, and restart \`bluedraft-companion serve\`.`
         );
         shellLines.push(`cd "${dir}" && git pull --ff-only origin main && pnpm install && npm run build`);
       }
@@ -961,7 +961,7 @@ export async function applyUpdates(opts = {}) {
             }
           }
           step.phase = "build";
-          step.message = "Building Companion UI bundle…";
+          step.message = "Building Bluedraft UI bundle…";
           emitProgress();
           const buildRes = await runCommand(pm, ["run", "build"], { cwd: repoDir, timeoutMs: 180_000 });
           step.output = [buildRes.stdout, buildRes.stderr].filter(Boolean).join("\n").slice(-1200);

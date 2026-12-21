@@ -47,7 +47,7 @@ export type Shot = StagePose & {
   turns: number;
 };
 export type ClipSetting = { name: string; start: number; speed: number; loop: boolean };
-export type SourceRef = { id: string; project: string; asset: string; revision: string };
+export type SourceRef = { ringAdapter?:boolean; id: string; project: string; asset: string; revision: string };
 export type Reel = {
   blur?: number;
   cues?: import("./actions.ts").Cue[];

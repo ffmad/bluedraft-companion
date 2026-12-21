@@ -73,7 +73,7 @@
                   <StudioIcon name="cube" :size="15" />
                   <strong>{{ tr('Open as local project') }}</strong>
                 </div>
-                <span>{{ tr('Downloads GLB, blueprint and source into your local Companion workspace to inspect or edit.') }}</span>
+                <span>{{ tr('Downloads GLB, blueprint and source into your local Bluedraft workspace to inspect or edit.') }}</span>
               </button>
 
               <button

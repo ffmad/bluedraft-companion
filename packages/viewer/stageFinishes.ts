@@ -1,7 +1,8 @@
+import { blueprintInk } from "./blueprintInk.ts";
 import type { Node, Material, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, Object3D } from "three/webgpu";
 import { float, materialColor, materialRoughness, vec4 } from "three/tsl";
 import { normalizeShaders, surfaceHint, type Settings } from "@bluedraft/brain/shaders.mjs";
-import { FinishLibrary, materialHint } from "./finish.ts";
+import { FinishLibrary, materialHint, type SurfaceMetadata } from "./finish.ts";
 import { upgradeStandardToNodeMaterial } from "./stageFur.ts";
 
 type Binding = { mesh: Mesh; source: Mesh["material"]; applied: Mesh["material"] };
@@ -19,22 +20,28 @@ export class StageFinishes {
     this.library.apply(this.settings);
   }
 
-  mount(root: Object3D) {
+  mount(root: Object3D, resolveHint?: (mesh: Mesh, src: Material) => SurfaceMetadata | undefined) {
     this.dispose();
     const variants = new Map<Material,Map<string,MeshStandardNodeMaterial>>();
     const shade = (mesh:Mesh, src:Material) => {
       if (!(src as MeshStandardMaterial).isMeshStandardMaterial || "isNodeMaterial" in src ||
           src.userData.bdFur || src.userData.bdFurCard) return src;
-      const hint = materialHint(mesh, src);
+      const ink = blueprintInk(root,mesh,src as MeshStandardMaterial);
+      if (ink) { this.materials.add(ink); return ink; }
+      const meta = resolveHint?.(mesh, src);
+      const hint = materialHint(mesh, src, meta);
       const id = surfaceHint(hint);
       if (!id || (id === "response" && !hint.projected)) return src;
       const choices = variants.get(src) ?? new Map<string,MeshStandardNodeMaterial>();
       const existing = choices.get(id);
-      if (existing) return existing;
+      if (existing) {
+        this.library.record(hint);
+        return existing;
+      }
       const mat = upgradeStandardToNodeMaterial(src);
       mat.colorNode = materialColor.rgb;
       mat.roughnessNode = materialRoughness;
-      this.library.attach(mesh, src, mat, float(1));
+      this.library.attach(mesh, src, mat, float(1), meta);
       // Base texture alpha is distinct from material opacity and alphaMap.
       // Three r187 types declare materialColor as vec3 even when a texture
       // supplies a fourth component. Only read it when that map exists.

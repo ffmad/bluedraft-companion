@@ -16,7 +16,7 @@ import {
 
 const COMP_SPEC = {
   id: "companion",
-  name: "BlueDraft Companion",
+  name: "Bluedraft",
   role: "Local 3D workbench",
   owner: "ffmad",
   repo: "bluedraft-companion",
@@ -113,7 +113,7 @@ test("buildUpdateGuidance tailors AI prompt strictly to outdated components", ()
   const onlyComp = buildUpdateGuidance([
     {
       id: "companion",
-      name: "BlueDraft Companion",
+      name: "Bluedraft",
       status: "update-available",
       installedVersion: "0.2.0",
       installedShortSha: "1111111",
@@ -134,7 +134,7 @@ test("buildUpdateGuidance tailors AI prompt strictly to outdated components", ()
       repoUrl: "https://github.com/ffmad/bluedraft",
     },
   ]);
-  assert.match(onlyComp.aiPrompt, /BlueDraft Companion/);
+  assert.match(onlyComp.aiPrompt, /Bluedraft/);
   assert.match(onlyComp.aiPrompt, /\/work\/bluedraft-companion/);
   assert.doesNotMatch(onlyComp.aiPrompt, /BlueDraft Core \(/);
   assert.match(onlyComp.shellCommands, /npm run build/);
@@ -177,7 +177,7 @@ test("checkForUpdates caches by local fingerprint and auto-invalidates when loca
     assert.equal(forced.cached, false);
     assert.equal(remoteCalls, 4);
 
-    // After user's AI updates Companion to remoteCompSha, fingerprint changes -> auto-invalidates cache -> up to date!
+    // After user's AI updates Bluedraft to remoteCompSha, fingerprint changes -> auto-invalidates cache -> up to date!
     localCompSha = remoteCompSha;
     const afterUpdate = await checkForUpdates({ cachePath, detectLocals, probeRemote, isAncestor: () => false, now: 30_000 });
     assert.equal(afterUpdate.cached, false);
@@ -213,7 +213,7 @@ test("applyUpdates pulls and rebuilds clean main repos, skips dirty or non-main 
     components: [
       {
         id: "companion",
-        name: "BlueDraft Companion",
+        name: "Bluedraft",
         status: "update-available",
         branch: "main",
         dirty: false,

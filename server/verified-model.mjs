@@ -47,5 +47,5 @@ export async function waitForStudioModel(cdp, projectId, expectedUrl, timeoutMs 
     await new Promise(resolve => setTimeout(resolve, 60));
   } while (Date.now() < deadline);
   throw new Error(`Studio did not mount ${expectedUrl || projectId}: ${state?.model?.error ||
-    JSON.stringify(state)}. Check the project and rebuild the Companion frontend if its bridge is missing.`);
+    JSON.stringify(state)}. Check the project and rebuild the Bluedraft frontend if its bridge is missing.`);
 }

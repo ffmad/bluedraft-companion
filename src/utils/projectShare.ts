@@ -37,7 +37,7 @@ export async function snapshot(name: string, models: { a: Asset; build: ProjectS
     "body{margin:4%;font:16px system-ui;color:#202630}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:24px}article{break-inside:avoid}img{width:100%;max-height:55vh;object-fit:contain;background:#15181b;border-radius:15px}p{color:#535964}",
   );
   add(doc.body, "h1", name);
-  add(doc.body, "p", "BlueDraft · Approved previews · " + new Date().toLocaleString());
+  add(doc.body, "p", "Bluedraft · Approved previews · " + new Date().toLocaleString());
   const main = add(doc.body, "main");
   let missing = 0;
   for (const { a, build: p } of models) {

@@ -12,7 +12,7 @@ export function basename(title: string) {
       .normalize("NFKC")
       .replace(/[^\p{L}\p{N}_-]+/gu, "-")
       .replace(/^-+|-+$/g, "")
-      .slice(0, 80) || "BlueDraft"
+      .slice(0, 80) || "Bluedraft"
   );
 }
 export function download(file: Blob, name: string) {

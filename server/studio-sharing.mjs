@@ -120,7 +120,7 @@ export function studioSharing({
       visibility: rule.visibility,
       allowDownload: false,
       allowFork: false,
-      tagline: "Published from BlueDraft Companion",
+      tagline: "Published from Bluedraft",
     };
     const result = await uploadStudioBundle({
       proj,

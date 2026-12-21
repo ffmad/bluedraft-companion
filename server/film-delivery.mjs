@@ -180,7 +180,7 @@ async function produce(cdp, dir, opts, report) {
       await check();
       await wait(60);
     }
-    throw Error("Companion did not reach the requested state.");
+    throw Error("Bluedraft did not reach the requested state.");
   };
   await send("Page.enable");
   await send("Runtime.enable");
@@ -276,7 +276,7 @@ async function produce(cdp, dir, opts, report) {
     !Number.isFinite(length) ||
     (opts.replay ? Math.abs(extra - build.build_to_ready_ms / 1000) > 0.034 : extra !== 0)
   )
-    throw Error("The installed Companion did not select this edit.");
+    throw Error("The installed Bluedraft did not select this edit.");
   await click(".save-film");
   const video = await collect(dir, ".mp4", check);
   report.click_to_video_ms = elapsed(started);

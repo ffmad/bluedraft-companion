@@ -112,7 +112,7 @@ onMounted(() => dialog.value?.showModal());
         }}<template v-if="counts.others"> · {{ counts.others }} {{ tr("with separate settings") }}</template>
       </p>
       <p v-if="!scope.asset && board.uploadCounts.get(target)">
-        {{ tr("Assets uploaded from Companion") }} · {{ board.uploadCounts.get(target) }}
+        {{ tr("Assets uploaded from Bluedraft") }} · {{ board.uploadCounts.get(target) }}
       </p>
       <section>
         <h3>{{ tr("Visibility") }}</h3>
@@ -198,7 +198,7 @@ onMounted(() => dialog.value?.showModal());
       <p class="note">
         {{
           tr(
-            "Saving affects future uploads only. Existing Studio copies and access to this Companion server stay unchanged.",
+            "Saving affects future uploads only. Existing Studio copies and access to this Bluedraft server stay unchanged.",
           )
         }}
       </p>

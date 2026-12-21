@@ -1,7 +1,7 @@
 import { computed, ref, type Ref } from "vue";
 import type { InspectorTab } from "../types";
 
-export type PanelSection = "details" | "brain" | "doctor";
+export type PanelSection = "details" | "brain" | "doctor" | "files";
 type CanvasTab = Exclude<InspectorTab, PanelSection>;
 type View = "model" | "blueprint" | "creation" | "review";
 

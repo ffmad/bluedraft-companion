@@ -1,5 +1,5 @@
 import { humanizeLabel } from "../utils/format";
-import { LoadingManager } from "three";
+import { LoadingManager, type Object3D } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { decode } from "@bluedraft/project-runtime/blueprint.ts";
@@ -7,6 +7,7 @@ import type { ProjectManifest, ProjectSummary, SolvedBlueprint, GlbEntry } from 
 import { primaryBuildAsset } from "../utils/creation";
 import { type SourceRef, uid } from "./timeline";
 export interface Source {
+  surfaceHints?: Record<string,string>;
   look?: import("@bluedraft/brain/shaders.mjs").Settings;
   ref: SourceRef;
   name: string;
@@ -29,6 +30,7 @@ export function projectSource(p: ProjectManifest, asset?: GlbEntry, id = "root")
     name: p.displayName || humanizeLabel(p.name),
     blueprint: p.blueprint,
     look:p.look,
+    surfaceHints:p.surfaceHints,
     url: g.url,
   };
 }
@@ -52,6 +54,9 @@ export function assertSameSource(a: SourceRef, b: SourceRef) {
   if (!sameAsset(a, b))
     throw Error("The source revision has changed. Reopen the same model or start a fresh take.");
 }
+// Retain the exact bytes only for assemblies with fitted pivots. The weak
+// reference expires with the stage actor, including after a version switch.
+export const fittedSource=new WeakMap<Object3D,{bytes:ArrayBuffer;indices:WeakMap<Object3D,number>}>();
 export class LocalLibrary {
   cache = new Map<string, Source>();
   constructor(
@@ -109,6 +114,15 @@ export class LocalLibrary {
     });
     const loader = new GLTFLoader(manager);
     loader.setMeshoptDecoder(MeshoptDecoder);
-    return loader.parseAsync(bytes, "");
+    const gltf=await loader.parseAsync(bytes, "");
+    const indices=new WeakMap<Object3D,number>();
+    let fitted=false;
+    gltf.scene.traverse(n=>{
+      if(!Array.isArray(n.userData.pivot_mm))return;
+      const index=gltf.parser.associations.get(n)?.nodes;
+      if(index!=null){indices.set(n,index);fitted=true}
+    });
+    if(fitted)fittedSource.set(gltf.scene,{bytes,indices});
+    return gltf;
   }
 }

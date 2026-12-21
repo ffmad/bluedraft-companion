@@ -9,6 +9,7 @@ import {
   buildSpace,
   emptySpace,
   elapsed,
+  elapsedHuman,
   folders,
   progress,
   projectTree,
@@ -179,10 +180,30 @@ test("No inferred progress percentage or fabricated completion. Activity conside
   const now = Date.parse("2026-01-04T08:04:00Z");
   assert.equal(status(p, now), "No heartbeat");
   assert.equal(elapsed(p, now), "00:03");
+  assert.equal(elapsedHuman(p, now), "3s");
+  assert.equal(elapsedHuman(make("d1", { pipeline: { totalDurationSec: 555 } }), now), "9m 15s");
+  assert.equal(elapsedHuman(make("d2", { pipeline: { totalDurationSec: 180 } }), now), "3m");
+  assert.equal(elapsedHuman(make("d3", { pipeline: { totalDurationSec: 3900 } }), now), "1h 5m");
   p.pipeline.progress = { done: 3, total: 4, unit: "frames" };
   assert.equal(progress(p).fraction, 0.75);
   assert.equal(progress(p).label, "3 / 4 frames");
   assert.equal(b.runs.length, 1);
+
+  const staged = make("live-staged", {
+    pipeline: {
+      active: true,
+      currentStage: 1,
+      stages: [
+        { id: 1, key: "concept", label: "Concept & Trace", state: "running" },
+        { id: 2, key: "blueprint", label: "Blueprint", state: "pending" },
+        { id: 3, key: "geometry", label: "Geometry", state: "pending" },
+        { id: 4, key: "look_motion", label: "Look & Motion", state: "pending" },
+        { id: 5, key: "verify", label: "Verify & Renders", state: "pending" },
+      ],
+    },
+  });
+  assert.equal(progress(staged).label, "Stage 1 / 5");
+  assert.equal(progress(staged).fraction, 0);
 });
 
 test("Identity survives slug collisions but the build changes with the model", () => {
@@ -255,3 +276,16 @@ test("Brain members, active revisions and dependencies stay within workspace eve
   assert.throws(()=>space.brief("ws-internal","live"),{status:404});
 });
 
+
+test("Home distinguishes saved briefs, live work and native clay approval from unrelated pauses",async()=>{
+  const {nextBuildStep}=await import("../src/utils/projectSpace.ts");
+  const p={pipeline:{currentStage:1,status:"queued"}};
+  assert.equal(status(p,0),"Brief saved");
+  assert.equal(nextBuildStep(p),"Review & build");
+  p.pipeline={currentStage:3,status:"paused"};
+  assert.equal(nextBuildStep(p),"");
+  p.pipeline.producer="companion-build";
+  assert.equal(nextBuildStep(p),"Review clay");
+  p.pipeline.active=true;
+  assert.equal(nextBuildStep(p),"Watch build");
+});

@@ -132,7 +132,7 @@ export async function requestCapture(suffix: string, init: RequestInit = {}): Pr
   }
   const result = await response.json().catch(() => null);
   if (!response.ok || !result || typeof result.id !== "string" || !validId(result.id)) {
-    throw new Error(result?.error || "Capture is unavailable. Check the local Companion server.");
+    throw new Error(result?.error || "Capture is unavailable. Check the local Bluedraft server.");
   }
   return result;
 }

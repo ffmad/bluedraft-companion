@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -27,13 +27,18 @@ export async function setupDepth(dest = defaultDepthHelper()) {
   const sources = ["DepthImage.swift", "DepthService.swift", "NativeDepth.swift"].map((name) =>
     fileURLToPath(new URL("../native/depth/" + name, import.meta.url)),
   );
-  const tmp = dest + "." + randomUUID();
+  // Mach-O embeds the output basename in the ad-hoc signature. Keep it
+  // stable across reinstalls so equivalent helpers can reopen the same
+  // project-local lessons. The containing directory remains unique.
+  const work = await fs.mkdtemp(path.join(dir, ".native-"));
+  const tmp = path.join(work, "bd-depth");
   try {
     await run("/usr/bin/xcrun", ["swiftc", "-O", ...sources, "-o", tmp], { timeout: 180000 });
     await fs.chmod(tmp, 0o700);
     const { stdout } = await run(tmp, ["--info"], { timeout: 10000 });
     const info = JSON.parse(stdout);
     if (
+      info.patches !== "BDPZ" ||
       info.format !== "bluedraft.depth.v1" ||
       info.output !== "relative-inverse-f32le" ||
       info.model !== "depth-anything-v2-small" ||
@@ -51,5 +56,6 @@ export async function setupDepth(dest = defaultDepthHelper()) {
     return { installed: dest, ...info, digest, sha256 };
   } finally {
     await fs.rm(tmp, { force: true });
+    await fs.rmdir(work);
   }
 }

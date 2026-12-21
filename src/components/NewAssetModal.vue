@@ -1,13 +1,13 @@
 <template>
-  <div v-if="open" class="modal-backdrop" @click.self="$emit('close')">
+  <dialog ref="dialog" :aria-label="tr(createdResult ? 'Review & build' : scoping ? 'What should we build?' : 'Start with an idea')" @cancel.prevent="$emit('close')" v-if="open" class="modal-backdrop" @click.self="$emit('close')">
     <div class="modal-card" style="max-width: 580px;">
       <div class="modal-head">
         <div>
           <div style="font-weight: 700; font-size: 14.5px; color: var(--text-main);">
-            {{ tr('Start with an idea') }}
+            {{ tr(createdResult ? 'Review & build' : scoping ? 'What should we build?' : 'Start with an idea') }}
           </div>
           <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-            {{ tr('Hand these instructions to your AI agent.') }}
+            {{ tr(createdResult ? '3 of 3 · Brief saved on this computer' : scoping ? '2 of 3 · Design choices' : '1 of 3 · Idea and references') }}
           </div>
         </div>
         <button class="btn icon-only" :aria-label="tr('Close')" @click="$emit('close')">
@@ -15,19 +15,82 @@
         </button>
       </div>
 
+      <div class="step-indicator" aria-hidden="true"><i class="passed"/><i :class="{passed:scoping}"/><i :class="{passed:!!createdResult}"/></div>
       <div class="modal-body">
         <template v-if="!createdResult">
-          <p v-if="destination">{{tr("Project")}} · {{destination.name}}</p>
-          <div class="form-grid">
+          <p v-if="destination && !scoping">{{tr("Workspace")}} · {{destination.name}}</p>
+          <div v-show="!scoping" class="form-grid">
             <label class="form-field">
-              <span class="stat-label">{{ tr('Project name') }}</span>
+              <span class="stat-label">{{ tr('Model name') }}</span>
               <input
-                v-model="name"
+                v-model="name" maxlength="55"
                 class="text-input"
-                :placeholder="tr('Project name')"
+                :placeholder="tr('Model name')"
               />
             </label>
 
+            <label class="form-field">
+              <span class="stat-label">{{ tr('Describe your idea') }}</span>
+              <textarea
+                v-model="description" autofocus
+                class="text-input"
+                rows="3" maxlength="2400"
+                style="resize: vertical; font-family: inherit;"
+                :placeholder="tr('What are you imagining?')"
+              />
+            </label>
+
+            <!-- Reference Image Upload Zone -->
+            <div class="form-field">
+              <span class="stat-label">{{ tr('Reference images') }}</span>
+              <label v-if="uploadedRefs.length < 4" class="upload-dropzone" :class="{dragging}" @dragover.prevent="dragging=true" @dragleave="dragging=false" @drop.prevent="dropFiles">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  class="upload-input" :aria-label="tr('Reference images')"
+                  @change="onPickFiles"
+                />
+                <StudioIcon name="upload" :size="16" style="color: var(--cyan);" />
+                <span>{{ tr('Choose or drop up to four images') }}</span>
+              </label>
+              <p v-if="uploadedRefs.length" class="role-note">{{ tr("Label what each photo shows. Leave the angle unknown if unsure.") }}</p>
+              <div v-for="(img, idx) in uploadedRefs" :key="idx" class="ref-role">
+                <img :src="img.dataUrl" :alt="img.name" />
+                <input class="text-input" :aria-label="tr('Subject') + ' ' + (idx+1)" maxlength="96"
+                  v-model="img.subject" :placeholder="tr('Subject or part')" />
+                <select class="text-input" :aria-label="tr('View') + ' ' + (idx+1)" v-model="img.view">
+                  <option v-for="(label, key) in views" :key="key" :value="key">{{ tr(label) }}</option>
+                </select>
+                <button type="button" class="btn icon-only" :aria-label="tr('Remove') + ' ' + img.name"
+                  @click="uploadedRefs.splice(idx, 1)"><StudioIcon name="x" :size="12" /></button>
+              </div>
+            </div>
+            <fieldset class="objective-picker">
+              <legend class="stat-label">{{ tr("Design goal") }}</legend>
+              <div>
+                <button v-for="(label, key) in goals" :key="key" type="button"
+                  :aria-pressed="objective === key" @click="chooseGoal(key)">{{ tr(label) }}</button>
+              </div>
+              <p v-if="objective === 'exact_replica'">{{ tr("Cite the source for each measurement. Flag unknown details before building.") }}</p>
+              <label><input type="checkbox" v-model="discover" />{{ tr("Suggest related designs from this library") }}</label>
+              <label v-if="discover" class="asset-require">
+                <span>{{ tr("Required terms") }}</span>
+                <input type="text" class="text-input" v-model="requireText" maxlength="360" :placeholder="tr('Model or part IDs, comma separated')" />
+              </label>
+              <label v-if="discover && uploadedRefs.length">
+                <input type="checkbox" v-model="photoCheck" />{{tr("Compare photos and include construction checks in the agent brief")}}
+              </label>
+              <p v-if="discover && photoCheck && uploadedRefs.some(p=>p.selection||p.libraryOrigin||p.parent)">
+                {{tr("Your reviewed outlines and source fingerprints stay with this brief. Results are checked again on request.")}}
+              </p>
+              <template v-if="discover && photoCheck && uploadedRefs.length>1">
+                <p>{{tr("Give different angles the same subject name. Unnamed photos are checked separately.")}}</p>
+                <button type="button" class="btn" v-if="canGroup" @click="groupSubject">{{tr("Group as angles of one subject")}}</button>
+              </template>
+            </fieldset>
+            <details class="destination">
+              <summary>{{tr("Save to")}} · {{workspace || 'live'}} / {{taxonomy || tr('Folder')}}</summary>
             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
               <label class="form-field">
                 <span class="stat-label">{{ tr('Workspace') }}</span>
@@ -52,105 +115,43 @@
               </button>
             </div>
 
-            <label class="form-field">
-              <span class="stat-label">{{ tr('Describe your idea') }}</span>
-              <textarea
-                v-model="description"
-                class="text-input"
-                rows="3"
-                style="resize: vertical; font-family: inherit;"
-                :placeholder="tr('Describe the scale, materials and moving parts.')"
-              />
-            </label>
-
-            <fieldset class="objective-picker">
-              <legend class="stat-label">{{ tr("Design goal") }}</legend>
-              <div>
-                <button v-for="(label, key) in goals" :key="key" type="button"
-                  :aria-pressed="objective === key" @click="chooseGoal(key)">{{ tr(label) }}</button>
-              </div>
-              <p v-if="objective === 'exact_replica'">{{ tr("Cite the source for each measurement. Flag unknown details before building.") }}</p>
-              <label><input type="checkbox" v-model="discover" />{{ tr("Suggest related designs from this library") }}</label>
-              <label v-if="discover" class="asset-require">
-                <span>{{ tr("Required terms") }}</span>
-                <input type="text" class="text-input" v-model="requireText" maxlength="360" :placeholder="tr('Model or part IDs, comma separated')" />
-              </label>
-              <label v-if="discover && uploadedRefs.length">
-                <input type="checkbox" v-model="photoCheck" />{{tr("Compare photos and include construction checks in the agent brief")}}
-              </label>
-              <p v-if="discover && photoCheck && uploadedRefs.some(p=>p.selection||p.libraryOrigin||p.parent)">
-                {{tr("Your reviewed outlines and source fingerprints stay with this brief. Results are checked again on request.")}}
-              </p>
-              <template v-if="discover && photoCheck && uploadedRefs.length>1">
-                <p>{{tr("Give different angles the same subject name. Unnamed photos are checked separately.")}}</p>
-                <button type="button" class="btn" v-if="canGroup" @click="groupSubject">{{tr("Group as angles of one subject")}}</button>
-              </template>
-            </fieldset>
-            <!-- Reference Image Upload Zone -->
-            <div class="form-field">
-              <span class="stat-label">{{ tr('Reference images') }}</span>
-              <label v-if="uploadedRefs.length < 4" class="upload-dropzone">
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  multiple
-                  style="display: none;"
-                  @change="onPickFiles"
-                />
-                <StudioIcon name="upload" :size="16" style="color: var(--cyan);" />
-                <span>{{ tr('Add up to four images') }}</span>
-              </label>
-              <p v-if="uploadedRefs.length" class="role-note">{{ tr("Label what each photo shows. Leave the angle unknown if unsure.") }}</p>
-              <div v-for="(img, idx) in uploadedRefs" :key="idx" class="ref-role">
-                <img :src="img.dataUrl" :alt="img.name" />
-                <input class="text-input" :aria-label="tr('Subject') + ' ' + (idx+1)" maxlength="96"
-                  v-model="img.subject" :placeholder="tr('Subject or part')" />
-                <select class="text-input" :aria-label="tr('View') + ' ' + (idx+1)" v-model="img.view">
-                  <option v-for="(label, key) in views" :key="key" :value="key">{{ tr(label) }}</option>
-                </select>
-                <button type="button" class="btn icon-only" :aria-label="tr('Remove') + ' ' + img.name"
-                  @click="uploadedRefs.splice(idx, 1)"><StudioIcon name="x" :size="12" /></button>
-              </div>
-            </div>
+            </details>
           </div>
 
-          <div v-if="errorMsg" class="list-card fail" style="margin-top: 10px;">
+          <div v-if="scoping" class="form-grid choices-page">
+            <div class="scope-context">
+              <strong>{{ name }}</strong>
+              <p v-if="defaultsLoaded">{{tr("Using your last detail, use and finish for this workspace.")}} <button class="btn" @click="resetDefaults">{{tr("Reset")}}</button></p>
+              <template v-if="preferences.length">
+                <p>{{tr("From workspace memory · include in this brief?")}}</p>
+                <label class="scope-check" v-for="pref in preferences" :key="pref.id">
+                  <input type="checkbox" v-model="accepted" :value="pref.summary"/> {{pref.summary}}
+                </label>
+              </template>
+            </div>
+            <DesignQuestions @references="switchStep(false)" v-model="scope" :exact="objective==='exact_replica'"
+              :photos="uploadedRefs.map(img=>({url:img.dataUrl,label:img.subject || img.name}))"/>
+            <label class="scope-check"><input type="checkbox" v-model="remember"/>{{tr("Remember detail, use and finish for this workspace on this browser")}}</label>
+            <p class="role-note">{{tr("Review saves the brief locally. You choose when to start building.")}}</p>
+          </div>
+          <div v-if="errorMsg" class="list-card fail" role="alert" style="margin-top: 10px;">
             <div class="list-card-detail" style="color: var(--red);">{{ errorMsg }}</div>
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;">
-            <button class="btn" @click="$emit('close')">{{ tr('Cancel') }}</button>
-            <button
-              class="btn primary"
-              :disabled="submitting || reading || !name.trim()"
-              @click="createAsset"
-            >
-              <StudioIcon name="plus" :size="13" />
-              {{ tr(submitting ? "Creating…" : "Create brief") }}
-            </button>
-          </div>
         </template>
 
-        <!-- Created Success State with 1-Click Copy Agent Prompt + Watch Live -->
         <template v-else>
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
-            <span class="pill pass">{{ tr('Brief ready') }}</span>
-            <button class="btn primary" @click="copyPrompt">
-              <StudioIcon name="copy" :size="13" />
-              {{ tr(copied ? "Copied" : "Copy instructions") }}
-            </button>
-          </div>
-
+          <BuildOptions v-if="createdResult.project" :id="createdResult.project.id" @watch="followBuild" @revised="onRevised"/>
           <div class="brief-review">
-            <strong>{{ tr(goals[objective]) }}</strong>
-            <div v-for="(r, idx) in createdResult.references" :key="r.file" class="ref-summary">
-              <img :src="uploadedRefs[idx]?.dataUrl" alt="" />
-              <span>{{ r.subject === 'unknown' ? tr('Unknown subject') : r.subject }}</span>
-              <small>{{ tr(views[r.view]) }}</small>
-            </div>
-            <p v-if="createdResult.references.some(r => r.view === 'unknown' || r.subject === 'unknown')">
-              {{ tr("Unassigned references stay unverified. Upload order never determines the camera.") }}
-            </p>
+            <details v-if="createdResult.references.length">
+              <summary>{{tr("References")}} · {{createdResult.references.length}}</summary>
+              <div v-for="(r, idx) in createdResult.references" :key="r.file" class="ref-summary">
+                <img :src="uploadedRefs[idx]?.dataUrl" alt="" />
+                <span>{{ r.subject === 'unknown' ? tr('Unknown subject') : r.subject }}</span>
+                <small>{{ tr(views[r.view]) }}</small>
+              </div>
+              <p>{{ tr("Unassigned references stay unverified. Upload order never determines the camera.") }}</p>
+            </details>
             <details v-for="group in createdResult.photoReviews" :key="group.indices[0]" open>
               <summary>{{tr("Photo comparison")}} · {{group.indices.map(i=>i+1).join(" + ")}}</summary>
               <PhotoResults :result="group.result" readonly compact />
@@ -163,31 +164,94 @@
               </details>
             </template>
           </div>
-          <div class="stat-label" style="margin-bottom: 5px;">
-            {{ tr('Hand these instructions to your AI agent.') }}
-          </div>
-          <textarea readonly class="prompt-box" :value="createdResult.agentPrompt" />
-
-          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;">
-            <button class="btn" @click="resetAndClose">{{ tr('Done') }}</button>
-            <button
-              v-if="createdResult.project?.id"
-              class="btn primary"
-              @click="openCreated"
-            >
-              <span>{{ tr('Watch Live 3D') }}</span>
-              <StudioIcon name="arrow-right" :size="13" />
-            </button>
+          <details class="brief-copy">
+            <summary>{{tr("Use another agent")}}</summary>
+            <textarea readonly class="prompt-box" :value="createdResult.agentPrompt" :aria-label="tr('Instructions')"/>
+            <button class="btn" @click="copyPrompt"><StudioIcon name="copy" :size="13"/>{{ tr(copied ? "Copied" : "Copy instructions") }}</button>
+          </details>
+          <div class="brief-links">
+            <button class="btn" @click="resetAndClose">{{ tr('Close') }}</button>
+            <button v-if="createdResult.project?.id" class="btn" @click="openCreated">{{ tr('Open brief') }}<StudioIcon name="arrow-right" :size="13"/></button>
           </div>
         </template>
       </div>
+      <div v-if="!createdResult" class="brief-actions">
+        <button class="btn" :disabled="submitting" @click="scoping ? switchStep(false) : $emit('close')">{{tr(scoping?"Back":"Cancel")}}</button>
+        <button v-if="!scoping" class="btn primary" :disabled="reading || !name.trim()" @click="switchStep(true)">
+          {{tr("Review scope")}} <StudioIcon name="arrow-right" :size="15"/>
+        </button>
+        <button v-else class="btn primary" :disabled="submitting || reading || !name.trim() || !validScope(scope)" @click="createAsset">
+          {{tr(submitting?"Saving…":"Review & build")}}
+        </button>
+      </div>
     </div>
-  </div>
+  </dialog>
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount as beforeDialogClose, onMounted as onDialogOpen, useTemplateRef } from "vue";
+const dialogRef=useTemplateRef<HTMLDialogElement>("dialog");
+onDialogOpen(()=>dialogRef.value?.showModal());
+beforeDialogClose(()=>dialogRef.value?.close());
 import { tr } from "../i18n";
-import { computed, defineAsyncComponent, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, ref, watch } from "vue";
+import BuildOptions from "./BuildOptions.vue";
+import DesignQuestions from "./DesignQuestions.vue";
+import { designTitle, initialScope, normalizedScope, validScope, prepareIntake } from "../utils/designScope";
+const scope = ref(initialScope());
+const scoping = ref(false);
+const preferences = ref<{id:string;summary:string}[]>([]);
+const accepted=ref<string[]>([]);
+const defaultsLoaded=ref(false),remember=ref(false);
+let lastWorkspace="", revision=0;
+function preferenceKey(){
+  return "bd:scope:v1:"+JSON.stringify([props.destination?.id||props.photoBrief?.spaceProject||"",workspace.value.trim()||"live"]);
+}
+function resetDefaults(){
+  const {detail,purpose,finish}=initialScope();
+  Object.assign(scope.value,{detail,purpose,finish});
+  defaultsLoaded.value=false;remember.value=false;
+}
+async function loadDefaults(){
+  const current=++revision, key=preferenceKey();
+  preferences.value=[];
+  if(lastWorkspace!==key){
+    lastWorkspace=key; accepted.value=[];
+    resetDefaults();
+    try{
+      const item=JSON.parse(localStorage.getItem(key)||"null");
+      if(item){
+        const {detail,purpose,finish}=normalizedScope({...initialScope(),detail:item.detail,purpose:item.purpose,finish:item.finish},false);
+        Object.assign(scope.value,{detail,purpose,finish});
+        defaultsLoaded.value=remember.value=true;
+      }
+    }catch{ /* Browser storage is optional. */ }
+  }
+  try{
+    const r=await fetch("/api/brain/brief",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({query:name.value+" "+description.value,scope:workspace.value.trim()||"live",spaceProject:props.destination?.id||props.photoBrief?.spaceProject,
+        objective:objective.value,discover:false,taxonomy:taxonomy.value.split("/").filter(Boolean)})});
+    if(!r.ok)return;
+    const data=await r.json();
+    if(current===revision && scoping.value && !submitting.value){
+      preferences.value=(data.assumedDefaults||[]).filter((p:{confidence:string;summary:string})=>
+        ["confirmed_by_user","verified"].includes(p.confidence) && p.summary?.length<=700).slice(0,3);
+      accepted.value=accepted.value.filter(item=>preferences.value.some(p=>p.summary===item));
+    }
+  }catch{ /* The brief is usable with no Design Brain. */ }
+}
+function followBuild(id:string,run:string) {
+  emit("close");
+  emit("watch",id,run);
+}
+async function switchStep(next: boolean) {
+  scoping.value = next;
+  if(next)void loadDefaults();
+  errorMsg.value = "";
+  await nextTick();
+  dialogRef.value?.querySelector<HTMLElement>(next ? ".scope-questions button[aria-pressed=true]" : "[autofocus]")?.focus();
+  dialogRef.value?.querySelector(".modal-body")?.scrollTo(0, 0);
+}
 import type { Results } from "../brain/photos";
 const PhotoResults=defineAsyncComponent(()=>import("../brain/PhotoResults.vue"));
 import StudioIcon from "./StudioIcon.vue";
@@ -205,6 +269,7 @@ const emit = defineEmits<{
   (e: "close"): void;
   (e: "created", payload: { catalog: CatalogResponse; project: ProjectSummary | null }): void;
   (e: "open-project", id: string): void;
+  (e: "watch", id:string,run:string):void;
 }>();
 
 const categoryPresets = [
@@ -229,10 +294,16 @@ const photoCheck = ref(!!props.photoBrief);
 const requireText = ref("");
 function chooseGoal(key: keyof typeof goals) {
   objective.value = key;
+  if(key==="exact_replica"&&scope.value.photoTarget==="style")scope.value.photoTarget="unknown";
   discover.value = key !== "original_design";
 }
 type Reference = {subject: string; view: keyof typeof views};
 const uploadedRefs = ref<Array<Reference & { name: string; dataUrl: string; libraryOrigin?:string; selection?:unknown; parent?:unknown }>>([]);
+const generatedName=computed(()=>designTitle(description.value)||(uploadedRefs.value.length?tr("Photo study"):""));
+watch(generatedName,(suggestion,previous)=>{
+  if(!name.value.trim()||name.value===previous)name.value=suggestion;
+});
+
 const canGroup = computed(() =>
   uploadedRefs.value.some(r => !r.subject.trim()) &&
   !uploadedRefs.value.some(r => r.subject.trim().toLowerCase() === "unknown") &&
@@ -277,13 +348,17 @@ watch(
   { immediate: true }
 );
 
+function onRevised(line:string) {
+  // Keep the optional copyable instructions in sync with the saved answers.
+  if(createdResult.value)createdResult.value.agentPrompt=createdResult.value.agentPrompt.replace(/^Design requirements .*$/m,()=>line);
+}
 function compressImageToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Read failed"));
     reader.onload = () => {
       const img = new Image();
-      img.onerror = () => resolve(String(reader.result || ""));
+      img.onerror = () => reject(Error("Invalid image"));
       img.onload = () => {
         const maxDim = 1280;
         const scale = Math.min(1, maxDim / Math.max(img.width, img.height, 1));
@@ -300,27 +375,45 @@ function compressImageToDataUrl(file: File): Promise<string> {
   });
 }
 
+const dragging=ref(false);
 async function onPickFiles(ev: Event) {
   const input = ev.target as HTMLInputElement;
-  if (reading.value) return;
+  await addImages(Array.from(input.files||[]));
+  input.value="";
+}
+function dropFiles(ev: DragEvent){
+  dragging.value=false;
+  void addImages(Array.from(ev.dataTransfer?.files||[]));
+}
+async function addImages(files: File[]){
+  if (reading.value || submitting.value) return;
   reading.value = true;
-  const files = Array.from(input.files || []).slice(0, 4 - uploadedRefs.value.length);
-  for (const f of files) {
-    try {
-      const dataUrl = await compressImageToDataUrl(f);
-      uploadedRefs.value.push({ name: f.name, dataUrl, subject: "", view: "unknown" });
-    } catch {
-      // skip invalid file
+  errorMsg.value="";
+  try{
+    for(const f of files){
+      if(uploadedRefs.value.length>=4){
+        errorMsg.value=tr("Only the first four images were added.");
+        break;
+      }
+      try{
+        if(!["image/jpeg","image/png","image/webp"].includes(f.type))throw Error();
+        const dataUrl = await compressImageToDataUrl(f);
+        uploadedRefs.value.push({name:f.name,dataUrl,subject:"",view:"unknown"});
+      } catch {
+        errorMsg.value=tr("Couldn’t read an image. Use a JPG, PNG or WebP file.");
+      }
     }
+  } finally {
+    reading.value = false;
   }
-  reading.value = false;
-  input.value = "";
 }
 
 async function createAsset() {
   submitting.value = true;
   errorMsg.value = "";
   try {
+    const answers=prepareIntake({idea:description.value,memory:accepted.value.filter(text=>preferences.value.some(p=>p.summary===text))},
+      scope.value,uploadedRefs.value.length>0);
     const res = await fetch("/api/projects/create", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -332,7 +425,7 @@ async function createAsset() {
           .split("/")
           .map((s) => s.trim())
           .filter(Boolean),
-        description: description.value.trim(),
+        description: answers.brief, intake:answers.intake, designScope:answers.designScope,
         objective: objective.value, discover: discover.value,
         requiredTerms:discover.value?requireText.value.split(",").map(s=>s.trim()).filter(Boolean):undefined,
         refs: uploadedRefs.value,
@@ -344,7 +437,15 @@ async function createAsset() {
       errorMsg.value = data.error || "Failed to create live brief";
       return;
     }
+    try{
+      const {detail,purpose,finish}=scope.value;
+      if(remember.value)localStorage.setItem(preferenceKey(),JSON.stringify({detail,purpose,finish}));
+      else localStorage.removeItem(preferenceKey());
+    }catch{ /* Preferences are optional. */ }
     createdResult.value = data;
+    await nextTick();
+    dialogRef.value?.querySelector<HTMLElement>(".modal-head button")?.focus();
+    dialogRef.value?.querySelector(".modal-body")?.scrollTo(0, 0);
     emit("created", { catalog: data.catalog, project: data.project });
   } catch (err) {
     errorMsg.value = String(err);
@@ -381,9 +482,27 @@ function openCreated() {
 </script>
 
 <style scoped>
+.scope-context{font-size:13px;overflow-wrap:anywhere}
+.scope-context p{margin:4px 0;color:var(--text-muted)}
+.brief-links{margin-top:18px;display:flex;gap:8px;justify-content:end}
+.brief-copy{font-size:13px}.brief-copy summary{cursor:pointer;color:var(--cyan)}
+.brief-copy textarea{width:100%;box-sizing:border-box;margin:8px 0}
+
+.step-indicator{display:flex;flex:none;gap:3px}
+.step-indicator i{flex:1;height:3px;background:var(--border-subtle)}
+.step-indicator .passed{background:var(--cyan)}
+.upload-dropzone.dragging{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 9%,transparent)}
+.scope-check,.brief-actions {display:flex;align-items:center;gap:8px;font-size:13px}
+.scope-check{min-height:42px;cursor:pointer}
+.scope-check input{accent-color:var(--cyan);margin:0;width:17px;height:17px;flex:none}
+.choices-page{gap:7px}
+.choices-page>.scope-check{border-top:1px solid var(--border-subtle);color:var(--text-muted);padding-top:6px}
+.brief-actions {justify-content:flex-end;flex:none;border-top:1px solid var(--border-subtle);padding:10px 16px}
+.brief-actions button {min-height:44px}
+
 .objective-picker{margin:0;padding:0;min-width:0;border:0}
 .objective-picker div{display:flex;gap:3px;background:var(--bg-root);padding:3px;border-radius:9px}
-.objective-picker button{flex:1;min-height:36px;padding:5px;font-size:12px;color:var(--text-main);border-radius:7px;background:none;border:0;cursor:pointer}
+.objective-picker button{flex:1;min-height:44px;padding:5px;font-size:12px;color:var(--text-main);border-radius:7px;background:none;border:0;cursor:pointer}
 .objective-picker button[aria-pressed=true]{color:var(--bg-root);background:var(--cyan);font-weight:650}
 .objective-picker label{display:flex;gap:7px;align-items:center;font-size:12px;margin-top:7px;cursor:pointer}
 .objective-picker input{accent-color:var(--cyan)}

@@ -2,7 +2,7 @@
 // concept references shared by multiple iterations, so cannot stand in for
 // visual evidence. No GLB is changed, uploaded, or saved while comparing.
 import {
-  AgXToneMapping,
+  NeutralToneMapping,
   Box3,
   Color,
   DirectionalLight,
@@ -20,6 +20,8 @@ import {
 import { createWebGPU, initWebGPU } from "./gpu";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { embeddedImages } from "./embeddedImages";
 import type { ProjectSummary as Build } from "../types";
 
 const angles = { Studio: [1.15, 0.72, 1.4], Front: [0, 0, 1], Side: [1, 0, 0], Top: [0, 1, 0] };
@@ -51,11 +53,11 @@ async function model(p: Build, signal: AbortSignal) {
     if (!/^(blob:|data:)/.test(u)) throw Error("External model assets are disabled");
     return u;
   });
-  const gltf = await new GLTFLoader(manager).parseAsync(await res.arrayBuffer(), "");
+  const gltf = await new GLTFLoader(manager).register(embeddedImages).setMeshoptDecoder(MeshoptDecoder).parseAsync(await res.arrayBuffer(), "");
   return gltf.scene;
 }
 
-export async function renderBuilds(builds: Build[], angle: Angle, signal: AbortSignal) {
+export async function renderBuilds(builds: Build[], angle: Angle, signal: AbortSignal, focus?:string) {
   const roots: Object3D[] = [];
   let renderer: WebGPURenderer | undefined;
   let disposeEnv: (() => void) | undefined;
@@ -66,13 +68,13 @@ export async function renderBuilds(builds: Build[], angle: Angle, signal: AbortS
     }
     signal.throwIfAborted();
     const scene = new Scene();
-    scene.background = new Color(0x252934);
+    scene.background = new Color(0x3e475c);
     const canvas = document.createElement("canvas");
     renderer = createWebGPU({ canvas, antialias: true, alpha: false });
     await initWebGPU(renderer);
     signal.throwIfAborted();
     renderer.setSize(1024, 640, false);
-    renderer.toneMapping = AgXToneMapping;
+    renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = 1.12;
     const env = new RoomEnvironment(),
       pmrem = new PMREMGenerator(renderer);
@@ -85,8 +87,10 @@ export async function renderBuilds(builds: Build[], angle: Angle, signal: AbortS
     scene.environment = lightMap.texture;
     scene.environmentIntensity = 0.8;
     const sun = new DirectionalLight(0xfff1d1, 2.0);
-    sun.position.set(3, 7, 4);
-    scene.add(sun, new HemisphereLight(0xdbeaff, 0x504c4b, 1));
+    sun.position.set(-3, 5, 4);
+    const rim=new DirectionalLight(0xb6d6ff,1.65);
+    rim.position.set(3,4,-4);
+    scene.add(sun,rim, new HemisphereLight(0xdbeaff, 0x504c4b, 1));
     const camera = new OrthographicCamera();
     if (angle === "Top") camera.up.set(0, 0, -1);
     const eye = new Vector3(...angles[angle]).normalize();
@@ -95,29 +99,52 @@ export async function renderBuilds(builds: Build[], angle: Angle, signal: AbortS
     camera.updateMatrixWorld();
     // Match projection, scale and lighting for the whole pair. Center each
     // model independently so an origin change does not obscure a comparison.
-    const bounds = new Box3();
+    const bounds = new Box3(), framing = new Box3();
     for (const root of roots) {
       const box = new Box3().setFromObject(root);
       if (box.isEmpty()) throw Error("Empty model");
       const center = box.getCenter(new Vector3());
       root.position.sub(center);
-      root.updateMatrixWorld();
+      root.updateMatrixWorld(true);
       bounds.union(box.translate(center.negate()).applyMatrix4(camera.matrixWorldInverse));
+      if(focus){
+        // Use one crop for the pair. Centering parts independently would hide motion.
+        const hits:Object3D[]=[];
+        root.traverseVisible(o=>{if(o.name===focus)hits.push(o)});
+        if(hits.length!==1)throw Error("Ambiguous part");
+        const part=new Box3(),point=new Vector3();
+        hits[0].traverseVisible(obj=>{
+          if(!(obj instanceof Mesh))return;
+          if("isInstancedMesh" in obj || "isSkinnedMesh" in obj){
+            part.union(new Box3().setFromObject(obj,true).applyMatrix4(camera.matrixWorldInverse));
+            return;
+          }
+          for(let i=0;i<obj.geometry.attributes.position.count;i++){
+            obj.getVertexPosition(i,point);
+            part.expandByPoint(point.applyMatrix4(obj.matrixWorld).applyMatrix4(camera.matrixWorldInverse));
+          }
+        });
+        if(part.isEmpty())throw Error("No surface for this part");
+        framing.union(part);
+      }
     }
-    const size = bounds.getSize(new Vector3());
-    const height = 1.06 * Math.max(size.y, size.x / 1.6);
-    const depth = Math.max(height, size.z);
+    if(!focus)framing.copy(bounds);
+    const size = framing.getSize(new Vector3());
+    const height = (focus?1.13:1.06) * Math.max(size.y, size.x / 1.6);
+    const depth = Math.max(height, bounds.getSize(new Vector3()).z);
     if (!Number.isFinite(height) || !height) throw Error("Invalid bounds");
     camera.position.copy(eye).multiplyScalar(depth * 2);
-    camera.left = -height * 0.8;
-    camera.right = height * 0.8;
-    camera.top = height / 2;
-    camera.bottom = -height / 2;
+    const center=framing.getCenter(new Vector3());
+    camera.left = center.x - height * 0.8;
+    camera.right = center.x + height * 0.8;
+    camera.top = center.y + height / 2;
+    camera.bottom = center.y - height / 2;
     camera.near = depth / 1000;
     camera.far = depth * 4;
     camera.updateProjectionMatrix();
     return roots.map((root) => {
       scene.add(root);
+      renderer!.inspector.nodeFrame.update();
       renderer!.render(scene, camera);
       scene.remove(root);
       return canvas.toDataURL("image/jpeg", 0.93);

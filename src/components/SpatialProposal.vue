@@ -24,7 +24,7 @@
     </div>
     <p v-if="blocked" role="status">{{ tr("Leave this review unresolved or change the answer before applying.") }}</p>
     <div class="decision">
-      <button type="button" :disabled="busy" @click="$emit('cancel')">{{tr("Back to drawing")}}</button>
+      <button type="button" :disabled="busy" @click="$emit('cancel')">{{dismissLabel || tr("Back to drawing")}}</button>
       <button type="button" class="apply" :disabled="busy || blocked || missing" @click="$emit('apply',{...answers})">{{tr("Apply decisions")}}</button>
     </div>
   </div>
@@ -50,7 +50,7 @@ export type Offer = {
     side_depth_measured?: boolean | null;
   };
 };
-const props=defineProps<{proposal:Offer;url:string;size:Point;busy:boolean}>();
+const props=defineProps<{proposal:Offer;url:string;size:Point;busy:boolean;dismissLabel?:string}>();
 defineEmits<{cancel:[];apply:[Record<string,string>]}>();
 const labels={yes:"Yes",no:"No",unknown:"Unknown"};
 const answers=reactive<Record<string,string>>({});

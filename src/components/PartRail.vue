@@ -13,7 +13,7 @@ const p = defineProps<{
   text: string;
   rest: number;
 }>();
-const emit = defineEmits<{ set: [n: number]; begin: []; end: [] }>();
+const emit = defineEmits<{ set: [n: number]; begin: []; end: [accepted:boolean] }>();
 const screen = shallowRef<Rail | null>(null);
 const dragging = ref(false);
 const root = ref<SVGSVGElement>();
@@ -80,7 +80,7 @@ function end(e?: PointerEvent) {
   dragging.value = false;
   if (!e || e.type === "pointercancel") emit("set", v);
   root.value?.releasePointerCapture(id);
-  emit("end");
+  emit("end",e?.type==="pointerup");
 }
 function adjust(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey) return;

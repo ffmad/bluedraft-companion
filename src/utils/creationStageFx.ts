@@ -55,8 +55,9 @@ export function buildTraceRigGroup(
       }
     }
     if (pts3.length >= 3) {
-      const geo = new THREE.BufferGeometry().setFromPoints(pts3);
-      const loop = new THREE.LineLoop(geo, contourMat);
+      const closed = [...pts3, pts3[0].clone()];
+      const geo = new THREE.BufferGeometry().setFromPoints(closed);
+      const loop = new THREE.Line(geo, contourMat);
       loop.raycast = () => {};
       group.add(loop);
     }

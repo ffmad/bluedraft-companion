@@ -404,7 +404,7 @@ function download() {
     (short.value && mode.value !== "still" ? "-highlights" : "") +
     (withLog.value ? "-replay" : "") +
     (props.renderer.info.custom ? "-my-mix" : "") +
-    "-BlueDraft" +
+    "-Bluedraft" +
     ext;
   a.href = movie;
   a.click();

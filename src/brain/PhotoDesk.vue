@@ -403,7 +403,7 @@ function create() {
           <h2>{{ tr(asset ? "Study a reference" : "Photo search") }}</h2>
           <p class="pd-hint">
             <Icon name="lock" :size="14" />{{
-              tr("Photos are compared on this Companion host. Searches aren’t saved.")
+              tr("Photos are compared on this Bluedraft host. Searches aren’t saved.")
             }}
           </p>
         </div>

@@ -156,10 +156,10 @@
 }
 .nav-nudge button {
   border: 0;
-  background: var(--cyan-soft);
-  color: var(--cyan);
-  font: inherit;
-  padding: 7px 11px;
+  background: color-mix(in srgb, var(--cyan) 22%, var(--bg-panel));
+  color: var(--text-main);
+  font: 600 12.5px var(--font-sans);
+  padding: 7px 12px;
   border-radius: 11px;
 }
 @keyframes viewport-nudge {
@@ -172,6 +172,45 @@
     opacity: 1;
   }
 }
+.studio-shell .model-view .sim-telemetry-pill {
+  position: absolute;
+  left: 50%;
+  bottom: calc(146px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 12px;
+  width: max-content;
+  max-width: calc(100% - 48px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--view-border);
+  background: var(--view-glass);
+  box-shadow: var(--view-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.studio-shell .model-view .sim-telemetry-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.studio-shell .model-view .sim-telemetry-k {
+  color: var(--text-dim);
+  text-transform: uppercase;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+}
+.studio-shell .model-view .sim-telemetry-v {
+  color: var(--cyan);
+  font-weight: 700;
+}
 .model-view .action-capsule,
 .studio-shell .model-view .part-inspect-bar,
 .model-view .floating-sheet {
@@ -179,6 +218,17 @@
   background: var(--view-glass);
   box-shadow: var(--view-shadow);
   border-radius: 18px;
+}
+.studio-shell .model-view .capsule-btn.has-live-sim {
+  position: relative;
+}
+.studio-shell .model-view .live-sim-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px color-mix(in srgb, #10b981 24%, transparent);
+  flex-shrink: 0;
 }
 .studio-shell .model-view .action-capsule {
   max-width: 100%;
@@ -316,6 +366,42 @@
   .model-view .nav-nudge {
     font-size: 12px;
     bottom: calc(86px + env(safe-area-inset-bottom, 0px));
+  }
+  .studio-shell .model-view .sim-telemetry-pill {
+    bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@container orbit (max-width:520px) {
+  .studio-shell .model-view .floating-bottom-dock {
+    width: calc(100% - 16px);
+  }
+  .studio-shell .model-view .action-capsule {
+    width: 100%;
+    padding: 5px;
+  }
+  .studio-shell .model-view .capsule-nav-group {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .studio-shell .model-view .capsule-btn,
+  .studio-shell .model-view .capsule-btn.action-primary {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-direction: column;
+    gap: 3px;
+    padding: 6px 3px;
+    min-height: 44px;
+    font-size: 10.5px;
+    line-height: 1.1;
+  }
+  .studio-shell .model-view .capsule-btn:not(:has(span)) {
+    flex: 0 0 38px;
+  }
+  .studio-shell .model-view .capsule-btn svg,
+  .studio-shell .model-view .capsule-btn.action-primary svg {
+    width: 16px;
+    height: 16px;
   }
 }
 @container orbit (max-width:470px) {
@@ -502,7 +588,7 @@
   }
 }
 @container orbit (min-width:800px) or ((min-width:600px) and (max-height:460px)) {
-  .model-view .floating-bottom-dock:not(.is-explode-active):has(.floating-sheet) {
+  .model-view .floating-bottom-dock:not(.is-explode-active):not(.screen-focus-dock):has(.floating-sheet) {
     --tool-w: clamp(302px, 29cqw, 350px);
     position: absolute;
     inset: 0;
@@ -511,21 +597,21 @@
     transition: none;
     display: block;
   }
-  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .floating-sheet {
+  .studio-shell .model-view .floating-bottom-dock:not(.screen-focus-dock):has(.floating-sheet) .floating-sheet {
     position: absolute;
     right: 18px;
     top: 76px;
     width: var(--tool-w);
     max-height: calc(100% - 94px);
   }
-  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .action-capsule {
+  .studio-shell .model-view .floating-bottom-dock:not(.screen-focus-dock):has(.floating-sheet) .action-capsule {
     position: absolute;
     bottom: 21px;
     left: calc((100% - var(--tool-w) - 18px) / 2);
     transform: translateX(-50%);
     max-width: calc(100% - var(--tool-w) - 42px);
   }
-  .model-view:has(.floating-sheet) .camera-dock .nav-zoom {
+  .model-view:has(.floating-bottom-dock:not(.screen-focus-dock) .floating-sheet) .camera-dock .nav-zoom {
     display: none;
   }
 }
@@ -547,18 +633,18 @@
   }
 }
 @container orbit (min-width:600px) and (max-height:460px) {
-  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) {
+  .studio-shell .model-view .floating-bottom-dock:not(.screen-focus-dock):has(.floating-sheet) {
     --tool-w: clamp(252px, 37cqw, 310px);
   }
-  .studio-shell .model-view .floating-bottom-dock:has(.floating-sheet) .floating-sheet {
+  .studio-shell .model-view .floating-bottom-dock:not(.screen-focus-dock):has(.floating-sheet) .floating-sheet {
     top: 9px;
     max-height: calc(100% - 18px);
     right: 9px;
   }
-  .studio-shell .model-view:has(.floating-sheet) .camera-dock {
+  .studio-shell .model-view:has(.floating-bottom-dock:not(.screen-focus-dock) .floating-sheet) .camera-dock {
     right: calc(clamp(252px, 37cqw, 310px) + 18px);
   }
-  .model-view:has(.floating-sheet) .camera-dock .choose-view span {
+  .model-view:has(.floating-bottom-dock:not(.screen-focus-dock) .floating-sheet) .camera-dock .choose-view span {
     display: none;
   }
 }
@@ -751,6 +837,45 @@
   border-radius: 50%;
   box-shadow: 0 0 0 3px #ed3f4524;
 }
+.studio-shell .model-launch .model-pose-strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 46px;
+  padding: 4px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text-main) 10%, transparent);
+  box-shadow:
+    0 3px 16px #121b2c0c,
+    0 1px 3px #121b2c08;
+  backdrop-filter: blur(12px);
+}
+.studio-shell .model-launch .model-pose-btn {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: 560 12.5px/1 var(--font-sans);
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 10px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.studio-shell .model-launch .model-pose-btn:hover {
+  color: var(--text-main);
+  background: color-mix(in srgb, var(--text-main) 7%, transparent);
+}
+.studio-shell .model-launch .model-pose-btn.active {
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 14%, transparent);
+}
+@container workspace (max-width:1080px) {
+  .studio-shell .model-launch .model-pose-strip {
+    display: none;
+  }
+}
 @container workspace (max-width:830px) {
   .studio-shell .model-launch .arm-take {
     display: none;
@@ -760,9 +885,14 @@
     left: 10px;
   }
 }
-.orbit-area:has(.part-inspect-bar:not([style*="display: none"]), .recorder) .arm-take,
-.project-workbench:has(.docked-parts) .arm-take {
+.orbit-area:has(.part-inspect-bar:not([style*="display: none"]), .recorder) :is(.arm-take, .model-pose-strip),
+.project-workbench:has(.docked-parts) :is(.arm-take, .model-pose-strip) {
   display: none;
+}
+@media (max-width: 1120px) {
+  .studio-shell .model-launch .model-pose-strip {
+    display: none;
+  }
 }
 @media (max-width: 910px) {
   .studio-shell .model-launch .arm-take {
@@ -1025,7 +1155,7 @@
 .studio-shell .orbit-area:has(.model-view:not(.backdrop-paper)) .model-launch,
 .studio-shell
   .model-view:not(.backdrop-paper)
-  :is(.action-capsule, .camera-dock, .part-inspect-bar, .floating-sheet) {
+  :is(.action-capsule, .camera-dock, .part-inspect-bar, .floating-sheet, .sim-telemetry-pill) {
   --bg-panel: #171c25;
   --bg-elev: #232c3a;
   --bg-card: #303848;
@@ -1048,7 +1178,7 @@
   color: var(--text-main);
   color-scheme: dark;
 }
-.studio-shell .orbit-area:has(.model-view:not(.backdrop-paper)) .model-launch :is(.parts-launch, .arm-take) {
+.studio-shell .orbit-area:has(.model-view:not(.backdrop-paper)) .model-launch :is(.parts-launch, .arm-take, .model-pose-strip) {
   color: var(--text-main);
   background: #171c25e6;
   border-color: #ffffff21;

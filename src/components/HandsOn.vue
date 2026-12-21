@@ -40,7 +40,7 @@
       </g>
     </svg>
     <header ref="head" class="hands-top">
-      <span class="live-name" v-if="slot"><StudioIcon name="cube" :size="21" />BlueDraft</span>
+      <span class="live-name" v-if="slot"><StudioIcon name="cube" :size="21" />Bluedraft</span>
       <button v-else type="button" class="return" @click="emit('close')" :aria-label="tr('Back to film')">
         <StudioIcon name="arrow-left" :size="19" /><span>{{ tr("Back to film") }}</span>
       </button>

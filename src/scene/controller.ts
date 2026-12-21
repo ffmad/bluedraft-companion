@@ -469,7 +469,7 @@ export function useScene(
       Object.keys(d.clips).length || actors.value.some((a) => a.screens) ? k.frame : 0,
     ]);
   }
-  function poster(d: Reel, k = d.shots[0]) {
+  function poster(d: Reel, k = d.shots[0], deferPaint = false) {
     const before = thumbs.value[k.id];
     const stamp = visualID(d, k);
     if (before && lastPrints.get(k.id) === stamp) return before;
@@ -501,13 +501,16 @@ export function useScene(
       report(e);
       return before;
     } finally {
-      if (!flight) paint();
+      if (!deferPaint && !flight) paint();
     }
   }
   function prints() {
     window.clearTimeout(refresh);
+    cancelAnimationFrame(thumbing);
+    thumbing = 0;
     if (disposed || !reel.value) return;
-    const work = () => {
+    const step = () => {
+      thumbing = 0;
       const d = reel.value,
         s = stage.value;
       if (disposed || !d || !s || fatal.value) return;
@@ -528,11 +531,27 @@ export function useScene(
           lastPrints.delete(id);
         }
       }
-      const next = order.find((k) => lastPrints.get(k.id) !== visualID(d, k));
-      if (next && poster(d, next) && lastPrints.get(next.id) === visualID(d, next))
-        refresh = window.setTimeout(work, playing.value ? 130 : 32);
+      const pending = order.filter((k) => lastPrints.get(k.id) !== visualID(d, k));
+      if (!pending.length) return;
+      const next = pending[0];
+      const more = pending.length > 1;
+      const captured = poster(d, next, more);
+      if (captured && lastPrints.get(next.id) === visualID(d, next) && more) {
+        if (playing.value) {
+          if (!flight) paint();
+          refresh = window.setTimeout(() => {
+            thumbing = requestAnimationFrame(step);
+          }, 120);
+        } else {
+          thumbing = requestAnimationFrame(step);
+        }
+      } else if (!flight) {
+        paint();
+      }
     };
-    refresh = window.setTimeout(work, 135);
+    refresh = window.setTimeout(() => {
+      thumbing = requestAnimationFrame(step);
+    }, 45);
   }
   function pause() {
     cancelAnimationFrame(ticker);
@@ -1186,6 +1205,7 @@ export function useScene(
     stopFlight();
     cancelAnimationFrame(ticker);
     cancelAnimationFrame(draw);
+    cancelAnimationFrame(thumbing);
     clearTimeout(notification);
     clearTimeout(refresh);
     resized?.disconnect();

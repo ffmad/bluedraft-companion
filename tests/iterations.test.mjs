@@ -20,8 +20,8 @@ async function sandbox(t) {
     brainDir: join(root, "brain"), liveDir: live, projectsDir: join(root, "projects"),
     seedBrain: false, includeRegisteredWorkspaces: false, watch: false,
   };
-  async function start() {
-    const host = createStudioServer(options);
+  async function start(watch = false) {
+    const host = createStudioServer({ ...options, watch, allowAutoUpdate:false });
     const { server } = host;
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
     const close = () => new Promise(resolve => server.listening ? server.close(resolve) : resolve());
@@ -224,4 +224,70 @@ test("a managed import reopens its evidence without adopting the sender's local 
   assert.equal(review.evidenceError, "");
   assert.equal(review.evidence.sha256, source.files.find(f => f.path === "evidence.json").sha256);
   assert.equal((await request("portable/" + saved.id)).revision, source.revision);
+});
+
+test("two Companions share new history immediately, even without an open event stream", async t => {
+  const { start } = await sandbox(t);
+  const writer = await start(), reader = await start();
+  assert.equal((await reader.request("catalog")).series.length, 0);
+  const fork = (host, id, label, clean = false) =>
+    host.request("projects/" + id + "/iterations", { label, clean }, 201);
+  const second = await fork(writer, espresso, "Second");
+  const library = await reader.request("catalog");
+  assert.equal(library.projects.find(p => p.projectId === espresso)?.id, second.id);
+  assert.equal((await reader.request("project/" + second.id)).id, second.id);
+  const third = await fork(reader, second.id, "Third");
+  assert.equal((await writer.request("project/" + third.id)).id, third.id);
+  assert.deepEqual((await writer.request("catalog")).series[0].iterations.map(p => p.number), [3, 2, 1]);
+  assert.equal((await writer.request("project/" + second.id)).id, second.id);
+  const fourth = await fork(writer, third.id, "Fourth", true);
+  assert.equal((await reader.request("projects")).find(p => p.projectId === espresso)?.id, fourth.id);
+});
+
+test("an open version picker learns of a sibling without reloading the pinned build", async t => {
+  const { start } = await sandbox(t);
+  const writer = await start(), reader = await start(true);
+  const abort = new AbortController();
+  try {
+    const events = await fetch("http://127.0.0.1:" + reader.port + "/api/events?project=" + espresso,
+      { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(6500)]) });
+    const stream = events.body.pipeThrough(new TextDecoderStream()).getReader();
+    const greeting = await stream.read();
+    assert.match(greeting.value, /"type":"connected"/);
+    const second = await writer.request("projects/" + espresso + "/iterations", { label: "Sibling" }, 201);
+    let messages = "";
+    while (!messages.includes('"type":"iterations_changed"')) {
+      const next = await stream.read();
+      assert.equal(next.done, false);
+      messages += next.value;
+    }
+    assert.doesNotMatch(messages, /"type":"reload"/);
+    assert.equal((await reader.request("catalog")).series[0].iterations[0].id, second.id);
+  } finally { abort.abort(); }
+});
+
+test("an inferred sibling cannot take an archived version number or hide later iterations", async t => {
+  const { live, start } = await sandbox(t);
+  const base = join(live, "lamp");
+  const name = "Work lamp";
+  writeLiveStageFile(base, { name, iteration: { projectId: "lamp", title: name, number: 1 } });
+  const server = await start();
+  const fork = id => server.request("projects/" + id + "/iterations", { clean: true }, 201);
+  const second = await fork("lamp");
+  const third = await fork(second.id);
+  const copy = join(live, "lamp-v2");
+  writeLiveStageFile(copy, { name: name + " V2" });
+  await writeFile(join(copy, "blueprint.json"), JSON.stringify({ name: name + " V2", parts: [] }));
+  server.refreshProjects();
+  for (const label of [null, name + " V2"]) {
+    await writeFile(join(copy, "bluedraft.meta.json"), JSON.stringify({displayName:label}));
+    const catalog = await server.request("catalog?refresh=1");
+    const group = catalog.series.find(g => g.projectId === "lamp");
+    assert.deepEqual(group?.iterations.map(it=>it.id), [third.id, second.id, "lamp"]);
+    assert.equal(catalog.projects.find(p=>p.id==="lamp-v2")?.projectId, "lamp-v2");
+    assert.equal((await server.request("project/lamp-v2")).dir, copy);
+  }
+  // An explicit conflict still requires a decision. Never resolve it by name.
+  await writeFile(join(copy, "iteration.json"), JSON.stringify({projectId:"lamp", number:2, title:name}));
+  assert.equal((await server.request("catalog?refresh=1")).series.some(g=>g.projectId==="lamp"),false);
 });

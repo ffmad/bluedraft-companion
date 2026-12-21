@@ -15,6 +15,7 @@ import {
   type CameraPose,
   type ViewFace,
 } from "../../packages/viewer/cameraPath.ts";
+import { ringAdapter } from "./hanger.ts";
 import { Actor, createActors, dimensions, disposeTree } from "./actors";
 import { makeStudio } from "./light";
 import { framePoints, shotDirection, corners } from "./framing";
@@ -177,7 +178,10 @@ export class SceneStage {
   }
   pickSubject(x: number, y: number) {
     if (!this.aim(x, y)) return;
-    const hit = this.ray.intersectObjects([...this.meshes.keys()], false)[0];
+    const hit = this.ray.intersectObjects([...this.meshes.keys()], false).find(h=>{
+      for(let n:T.Object3D|null=h.object;n;n=n.parent)if(!n.visible)return false
+      return true
+    });
     if (!hit) return;
     const actor = this.find(this.meshes.get(hit.object)!);
     if (!actor) return;
@@ -297,7 +301,12 @@ export class SceneStage {
     if (this.canvas.width !== w || this.canvas.height !== h) this.renderer.setSize(w, h, false);
   }
   draw(reel: Reel, frame: number, clean = false, pose = sample(reel, frame), windowAspect?: number) {
+    // Advance WebGPU nodeFrame once per logical draw so skinned meshes, lights,
+    // and shadows never stay cached on an earlier pose during seeks or offline export.
+    this.renderer.inspector.nodeFrame.update();
     this.pose(directed(reel, frame, pose.objects), reel.clips, frame);
+    const primary=this.actors.get("root");
+    if(primary)ringAdapter(primary.root,!!reel.sources[0]?.ringAdapter);
     for (const actor of this.items) actor.screens?.draw(reel, frame);
     if (reel.track) pose = { ...pose, camera: this.resolveCamera(pose.camera, reel.track) };
     this.controls.enablePan = !reel.track;
@@ -345,7 +354,10 @@ export class SceneStage {
   }
   pick(e: PointerEvent) {
     this.pointer(e);
-    const hit = this.ray.intersectObjects([...this.meshes.keys()], false)[0];
+    const hit = this.ray.intersectObjects([...this.meshes.keys()], false).find(h=>{
+      for(let n:T.Object3D|null=h.object;n;n=n.parent)if(!n.visible)return false
+      return true
+    });
     if (!hit) return null;
     return { id: this.meshes.get(hit.object)!, point: hit.point, hit };
   }

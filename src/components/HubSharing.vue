@@ -91,7 +91,7 @@ function link(revisionId: string) {
       <p class="small">
         {{
           tr(
-            "For teammates who already have access to this Companion server. The link opens the full app with their existing access.",
+            "For teammates who already have access to this Bluedraft server. The link opens the full app with their existing access.",
           )
         }}
       </p>

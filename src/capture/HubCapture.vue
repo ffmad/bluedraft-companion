@@ -266,7 +266,7 @@ async function submit(p?: CapturePayload) {
       <p class="privacy">
         {{
           tr(
-            "Your images and video stay on this Companion server. Captures are kept out of shared projects. Hidden geometry and distances are estimates.",
+            "Your images and video stay on this Bluedraft server. Captures are kept out of shared projects. Hidden geometry and distances are estimates.",
           )
         }}
       </p>

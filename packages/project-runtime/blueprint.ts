@@ -82,7 +82,7 @@ export function saveFile(bytes: Blob, name: string) {
   a.href = URL.createObjectURL(bytes);
   a.download = name;
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 
 // A draft may need to be rescued after a concurrent edit or a disconnected
@@ -100,6 +100,11 @@ export async function snapshot(current: ProjectPackage | null, edits: Record<str
     let binary = "";
     for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     map.set(path, { path, sha256: await hash(bytes), data: btoa(binary) });
+  }
+  // A finished GLB is evidence for exactly one source revision.
+  if (current && Object.keys(edits || {}).some(key =>
+      current.files.find(f=>f.path===key)?.sha256 !== map.get(key)?.sha256)) {
+    for (const key of map.keys()) if (key.startsWith("presentation/finish-")) map.delete(key);
   }
   const files = Array.from(map.values()).sort((a, b) => (a.path < b.path ? -1 : 1));
   const root = current?.root || "main.bp.toml";

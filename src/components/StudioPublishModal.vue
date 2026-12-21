@@ -290,7 +290,7 @@
                 <label v-if="form.allowDownload" class="sh-switch-row">
                   <div>
                     <strong>Allow reuse in projects</strong>
-                    <small>Enables &ldquo;Use in my project&rdquo; for scenes &amp; Companion imports</small>
+                    <small>Enables &ldquo;Use in my project&rdquo; for scenes &amp; Bluedraft imports</small>
                   </div>
                   <input v-model="form.allowFork" type="checkbox" class="sh-toggle" />
                 </label>
@@ -652,7 +652,7 @@ watch(
       form.domain = inferred.domain;
       form.category = inferred.category;
       const niceName = prettyProjectTitle(props.project);
-      const niceTagline = props.project.notes || `${niceName} — 3D blueprint published from BlueDraft Companion`;
+      const niceTagline = props.project.notes || `${niceName} — 3D blueprint published from Bluedraft`;
       defaultNameForProject.value = niceName;
       defaultTaglineForProject.value = niceTagline;
       form.name = niceName;

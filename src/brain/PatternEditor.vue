@@ -365,7 +365,7 @@ onMounted(load);
         </p>
         <p class="pd-hint">
           <Icon name="lock" :size="14" />
-          {{ tr("Saving keeps small previews and visual features on this Companion host.") }}
+          {{ tr("Saving keeps small previews and visual features on this Bluedraft host.") }}
         </p>
         <p role="alert" v-if="error" class="pd-error">{{ error }}</p>
         <div v-if="confirm">

@@ -105,7 +105,7 @@ export function renderSource(
   const { sun, haze, ev, back } = environmentLight(d, withSky);
   // No strings from a recipe or a project ID are interpolated into the DSL.
   return [
-    "# BlueDraft environment. Coordinates in metres, Z up.",
+    "# Bluedraft environment. Coordinates in metres, Z up.",
     "# Each GLB carries its point and spot lights with their scene transforms.",
     "clear_lights()",
     'site = import("site.glb", as="site")',

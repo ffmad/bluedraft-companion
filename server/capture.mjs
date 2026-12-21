@@ -32,6 +32,7 @@ const outputs = new Set([
   "photo.json",
   "reference.png",
   "scene.bp.toml",
+  "understanding.json",
 ]);
 const route = /^\/api\/capture(?:\/([0-9a-f]{32})(?:\/([a-z.]+|source\/(?:primary|detail|side)))?)?$/;
 const privateFile = { mode: 0o600, flag: "wx" };
@@ -55,6 +56,7 @@ const problems = new Map([
   ["insufficient_motion", "Too little change in viewpoint. Walk around the object so another side comes into view. Keep the whole object in frame."],
   ["unstable_tracking", "Tracking was lost. Move more slowly, keep the object in focus and avoid changing the zoom."],
   ["inconsistent_views", "The views disagree. Keep the object still and visible throughout one continuous camera move."],
+  ["relative_motion", "The subject moved relative to the scene. Keep the object still while moving the camera smoothly around it."],
   ["no_surface", "Too few views agree on the surface. Record a wider arc in even light and keep the outline clear."],
   ["clip_length", "Trim the video to 2 minutes or less."],
   ["engine", "A recent BlueDraft executable is required. Install or update BlueDraft and try again."],
@@ -249,7 +251,7 @@ async function rebuild(dir, previous, changes) {
   return { files, options: validate({ ...options, ...changes }) };
 }
 
-async function build(req, root, previous, run, transfer) {
+async function build(req, root, previous, run, transfer, extra = {}) {
   const sideUpdate = previous && req.headers["content-type"]?.startsWith("multipart/form-data");
   const payload = await body(req, !previous || sideUpdate);
   if (!previous && payload.has("study") && !await transfer?.redeem(payload))
@@ -266,7 +268,7 @@ async function build(req, root, previous, run, transfer) {
     await fs.writeFile(path.join(dir, ".inputs.json"), JSON.stringify(inputs), privateFile);
     let result;
     try {
-      result = await run({ dir, ...paths, options: inputs.options });
+      result = await run({ dir, ...paths, options: inputs.options, brain: extra.brain || null, brainScope: extra.brainScope || null });
     } catch (error) {
       const message = problems.get(error?.captureProblem);
       if (message) throw new CaptureError(422, message);
@@ -445,7 +447,7 @@ async function serve(req, res, dir, name) {
   await pipeline(packet ? Readable.from([packet]) : file.createReadStream({start:0}), encoder, res);
 }
 
-export async function captureRoute(req, res, { store, run, warm, transfer, pathname }) {
+export async function captureRoute(req, res, { store, run, warm, transfer, pathname, brain = null, brainScope = null }) {
   if (pathname !== "/api/capture" && !pathname.startsWith("/api/capture/")) return false;
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
@@ -484,13 +486,13 @@ export async function captureRoute(req, res, { store, run, warm, transfer, pathn
         if (!error.status) throw error;
         throw new CaptureError(error.status,error.message);
       }
-    } else if (create) json(res, 200, await build(req, root, dir, run, transfer));
+    } else if (create) json(res, 200, await build(req, root, dir, run, transfer, { brain, brainScope }));
     else await serve(req, res, dir, name);
   } catch (error) {
     req.resume();
     if (res.headersSent) res.destroy();
     else if (error?.code === "ENOSPC" || error?.code === "EDQUOT" || error?.captureProblem === "storage")
-      json(res, 507, { error: "Insufficient storage on the Companion computer. Free some disk space and retry." });
+      json(res, 507, { error: "Insufficient storage on the Bluedraft computer. Free some disk space and retry." });
     else if (error instanceof CaptureError) json(res, error.status, { error: error.message });
     else json(res, 500, { error: "Local capture processing failed. Check the media and try again." });
   }

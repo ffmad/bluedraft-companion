@@ -1,4 +1,4 @@
-import type { FinishLibrary } from "../shaders/finish.ts";
+import type { FinishLibrary, SurfaceMetadata } from "../../packages/viewer/finish.ts";
 import * as THREE from "three/webgpu";
 import {
   Fn,
@@ -173,7 +173,14 @@ function contourColorNode(p: THREE.Node<"vec3">, stripe: THREE.Node<"float">, cl
 
 /** Isolated TSL extension. Keep glTF IOR, alpha, clearcoat, tangent frames,
  * normal maps and skinning in the renderer's stock physical node material. */
-function coat(src: THREE.Material, clock: Clock, part: PartParams, mesh: THREE.Mesh, library?: FinishLibrary): THREE.Material {
+function coat(
+  src: THREE.Material,
+  clock: Clock,
+  part: PartParams,
+  mesh: THREE.Mesh,
+  library?: FinishLibrary,
+  resolveHint?: (mesh: THREE.Mesh, src: THREE.Material) => SurfaceMetadata | undefined,
+): THREE.Material {
   const isPhys = Boolean(
     (src as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial ||
       (src as THREE.MeshPhysicalNodeMaterial).isMeshPhysicalNodeMaterial,
@@ -219,7 +226,7 @@ function coat(src: THREE.Material, clock: Clock, part: PartParams, mesh: THREE.M
     mat.metalnessNode = mix(mix(float(0.13), float(0.0), clock.bdPaper), baseMetal, satin);
     mat.roughnessNode = mix(mix(float(0.36), float(0.86), clock.bdPaper), max(float(0.115), baseRough), satin);
 
-    library?.attach(mesh, src, mat, satin);
+    library?.attach(mesh, src, mat, satin, resolveHint?.(mesh, src));
 
     // Blend surface normal map in smoothly as material satin sweeps across.
     if (mat.normalMap) {
@@ -363,10 +370,18 @@ function draft(mesh: THREE.Mesh, clock: Clock, part: PartParams) {
   return line;
 }
 
-export function stagePart(mesh: THREE.Mesh, clock: Clock, cue: Cue, scale: number, draw = true, library?: FinishLibrary) {
+export function stagePart(
+  mesh: THREE.Mesh,
+  clock: Clock,
+  cue: Cue,
+  scale: number,
+  draw = true,
+  library?: FinishLibrary,
+  resolveHint?: (mesh: THREE.Mesh, src: THREE.Material) => SurfaceMetadata | undefined,
+) {
   const part = parameters(cue);
   const src = mesh.material;
-  const materials = (Array.isArray(src) ? src : [src]).map((m) => coat(m, clock, part, mesh, library));
+  const materials = (Array.isArray(src) ? src : [src]).map((m) => coat(m, clock, part, mesh, library, resolveHint));
   mesh.material = Array.isArray(src) ? materials : materials[0];
   const line = draw ? draft(mesh, clock, part) : null;
   part.bdContour.value = line ? 0 : 1;

@@ -5,7 +5,7 @@ import type { CatalogTreeNode, ProjectIteration, ProjectSeries, ProjectSummary }
 export function parseIteration(raw: unknown): ProjectIteration | false | undefined {
   if (raw == null) return undefined;
   if (!raw || typeof raw !== "object") return false;
-  const { projectId, number, title, label, originalId, originalName, parentId, parentRevision, sourceRevision, layoutOnly } = raw as ProjectIteration;
+  const { projectId, number, title, label, originalId, originalName, parentId, parentRevision, parentHistory, sourceRevision, layoutOnly } = raw as ProjectIteration;
   if (typeof projectId !== "string" || !/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(projectId) ||
       !Number.isSafeInteger(number) || number < 1) return false;
   return {
@@ -16,8 +16,10 @@ export function parseIteration(raw: unknown): ProjectIteration | false | undefin
     ...(originalId === projectId && typeof originalName === "string" && { originalName }),
     ...(typeof parentId === "string" && { parentId }),
     ...(typeof parentRevision === "string" && { parentRevision }),
+    ...(typeof parentHistory === "string" && /^[0-9a-f]{64}$/.test(parentHistory) && { parentHistory }),
     ...(typeof sourceRevision === "string" && { sourceRevision }),
     ...(layoutOnly === true && { layoutOnly }),
+    ...((raw as ProjectIteration).embeddedFinish === true && {embeddedFinish:true}),
   };
 }
 

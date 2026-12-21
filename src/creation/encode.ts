@@ -29,7 +29,7 @@ export async function encodeFilm({ frame, render, audio, signal, progress, edit 
   ]);
   if (!avc)
     throw Error(
-      "H.264 export is unavailable in this browser. Open Companion on localhost in a browser with video encoding.",
+      "H.264 export is unavailable in this browser. Open Bluedraft on localhost in a browser with video encoding.",
     );
   if (!aac) throw Error("AAC encoding is unavailable here. Turn off the soundtrack to save a silent MP4.");
   signal.throwIfAborted();

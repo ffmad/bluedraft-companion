@@ -41,8 +41,12 @@ async function copy(src, dest, size) {
   }
   await copyFile(src, dest, constants.COPYFILE_FICLONE);
 }
+export async function cloneOrCopyFile(src, dest, size = null) {
+  const bytes = size ?? (await stat(src)).size;
+  return copy(src, dest, bytes);
+}
 const system = [platform(), arch(), release(), cpus()[0]?.model, endianness()];
-const stages = ["raw", "finish", "movie"];
+const stages = ["raw", "raw-geo", "finish", "movie"];
 
 export async function encoderStamp() {
   for (const root of (process.env.PATH ?? "").split(delimiter)) {
@@ -60,16 +64,70 @@ export async function encoderStamp() {
   throw Error("Cannot fingerprint ffmpeg on PATH");
 }
 
-export function rawStamp(assets, mount, worker, air) {
+export function rawStamp(assets, mount, worker, air, options = {}) {
   if (!digest.test(worker?.binary_sha256)) throw Error("Shot cache requires a full renderer SHA-256");
-  return keyOf({ contract: "stateless-shot-v1", system, assets, mount, worker, air: !!air });
+  const {
+    output_format = "rgba8",
+    temporal = false,
+    pan_group = null,
+    seed = null,
+  } = options || {};
+  return keyOf({
+    contract: "stateless-shot-v2",
+    system,
+    assets,
+    mount,
+    worker,
+    air: !!air,
+    backend: worker?.backend ?? "unknown",
+    output_format,
+    temporal: Boolean(temporal),
+    pan_group,
+    seed,
+  });
 }
 
 export function frameKey(stamp, frame) {
-  // Hash actual evaluated values without epsilon comparisons. Ignore the
-  // destination, never the seed, sampling, clock, mask or strict flags.
-  const { out, ...request } = frame;
-  return keyOf([stamp, request]);
+  // Hash actual evaluated values without epsilon comparisons. Strip destination
+  // paths, NEVER the output format (rgba8 vs exr), seed, sampling, clock,
+  // temporal neighbours, pan group, mask, or strict flags.
+  const { out, exr_out, depth_out, mask_out, ...request } = frame;
+  const explicitFormat = request.output_format;
+  const inferredFormat =
+    explicitFormat ??
+    (exr_out || (typeof out === "string" && /\.exr$/i.test(out)) ? "exr" : "rgba8");
+  const normalized = {
+    ...request,
+    output_format: inferredFormat,
+    ...(exr_out !== undefined ? { has_exr_out: Boolean(exr_out) } : {}),
+    ...(depth_out !== undefined ? { has_depth_out: Boolean(depth_out) } : {}),
+    ...(mask_out !== undefined ? { has_mask_out: Boolean(mask_out) } : {}),
+  };
+  return keyOf([stamp, normalized]);
+}
+
+/**
+ * Compute a strict, stateless geometry-plate key independent of frame index and weather `clock_s`.
+ * Used ONLY to reuse identical raw beauty/depth/mask plates across held frames or weather-only
+ * re-renders while the air/weather finisher still runs with each frame's distinct `clock_s` & weather.
+ * Returns null if the frame is non-strict or uses temporal accumulation.
+ */
+export function rawGeometryKey(stamp, frame) {
+  if (!stamp || !frame || frame.strict === false || frame.temporal === true) return null;
+  const { out, exr_out, depth_out, mask_out, frame: _frameIdx, clock_s: _clockS, ...request } = frame;
+  const explicitFormat = request.output_format;
+  const inferredFormat =
+    explicitFormat ??
+    (exr_out || (typeof out === "string" && /\.exr$/i.test(out)) ? "exr" : "rgba8");
+  const normalized = {
+    contract: "raw-geometry-v1",
+    ...request,
+    output_format: inferredFormat,
+    ...(exr_out !== undefined ? { has_exr_out: Boolean(exr_out) } : {}),
+    ...(depth_out !== undefined ? { has_depth_out: Boolean(depth_out) } : {}),
+    ...(mask_out !== undefined ? { has_mask_out: Boolean(mask_out) } : {}),
+  };
+  return keyOf([stamp, normalized]);
 }
 
 export function finishKey(stamp, f, response) {
@@ -121,7 +179,7 @@ export async function openShotCache(root, input, mb = 3072) {
   // Evict only entries created here. A name resembling a hash or a
   // temporary folder is insufficient evidence of ownership.
   const marker = ".companion-shot";
-  const entryFiles = new Set([marker, "entry.json", "png", "out", "mask_out", "depth_out", "video"]);
+  const entryFiles = new Set([marker, "entry.json", "png", "out", "exr_out", "mask_out", "depth_out", "video"]);
   async function inspect(path) {
     try {
       const dir = await lstat(path);
@@ -157,6 +215,7 @@ export async function openShotCache(root, input, mb = 3072) {
   // Hints only. Entries can be evicted, replaced or corrupt between this
   // initial listing and the verified copy. They never authorize reuse.
   const initialRaw = new Set();
+  const initialRawGeo = new Set();
   async function prune(index = false) {
     const all = [];
     let used = 0;
@@ -175,6 +234,7 @@ export async function openShotCache(root, input, mb = 3072) {
           continue;
         }
         if (index && stage === "raw" && !temp) initialRaw.add(d.name);
+        if (index && stage === "raw-geo" && !temp) initialRawGeo.add(d.name);
         stats[stage].entries++;
         all.push({ ...entry, stage });
         used += entry.bytes;
@@ -196,6 +256,7 @@ export async function openShotCache(root, input, mb = 3072) {
   await prune(true);
   return {
     likelyRaw: (key) => initialRaw.has(key),
+    likelyRawGeo: (key) => initialRawGeo.has(key),
     stats,
     prune,
     async get(stage, key, files, validate) {

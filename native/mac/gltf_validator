@@ -1,0 +1,13 @@
+#!/usr/bin/env node
+// The Khronos JS build uses the same validator without Rosetta or a Dart runtime.
+import fs from "node:fs";
+import path from "node:path";
+import validator from "gltf-validator";
+if(process.argv.includes("--version")){
+  console.log("gltf_validator "+validator.version());
+}else{
+  const file=process.argv.at(-1);
+  validator.validateBytes(new Uint8Array(fs.readFileSync(file)),{uri:path.basename(file),maxIssues:500})
+    .then(report=>{console.log(JSON.stringify(report));process.exitCode=report.issues.numErrors?1:0})
+    .catch(()=>{console.error("Could not validate GLB");process.exitCode=1});
+}

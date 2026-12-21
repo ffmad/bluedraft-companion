@@ -234,7 +234,7 @@ test("finished builds expose Creation on the card, viewport and detail panel, an
   };
   for (const open of [true, false]) {
     const dock = await render("InspectorDock", { open, current: "doctor" });
-    for (const name of ["Details", "Brain", "Tools"]) assert.ok(dock.includes('aria-label="' + name + '"'));
+    for (const name of ["Details", "Memory", "Files", "Tools"]) assert.ok(dock.includes('aria-label="' + name + '"'));
     assert.ok(dock.includes('aria-label="' + (open ? "Collapse" : "Expand") + ' inspector"'));
     assert.ok(dock.includes('aria-expanded="' + open + '"'));
     assert.equal((dock.match(/aria-pressed="true"/g) || []).length, open ? 1 : 0);
@@ -585,6 +585,7 @@ test("scoped SSE isolates projects & same-project runs and replays missed events
   refreshProjects("beta/live_stage.json");
   const betaNotice = await s1.readFrames(1);
   assert.equal(betaNotice[0].type, "other_runs");
+  assert.equal(betaNotice[0].historyChanged, undefined);
   assert.equal(betaNotice[0].activeRuns.some((r) => r.projectId === "beta"), true);
 
   // 3. Same project (alpha), matching run-1 -> delivers reload
@@ -600,7 +601,17 @@ test("scoped SSE isolates projects & same-project runs and replays missed events
   refreshProjects("alpha/live_stage.json");
   const r2Notice = await s1.readFrames(1);
   assert.equal(r2Notice[0].type, "other_runs");
+  assert.equal(r2Notice[0].historyChanged, true);
   assert.equal(r2Notice[0].activeRuns.some((r) => r.projectId === "alpha" && r.runId === "run-2"), true);
+  // A second run may finish within the watcher debounce window. A pinned
+  // viewer still needs the new history without receiving its playback events.
+  writeLiveStageFile(dirA, { name: "Alpha", runId: "run-2", stage: 5, phase: "verify", status: "done", message: "Complete" });
+  refreshProjects("alpha/live_stage.json");
+  const [finished] = await s1.readFrames(1);
+  assert.equal(finished.type, "other_runs");
+  assert.equal(finished.historyChanged, true);
+  assert.ok(!finished.activeRuns.some(r => r.projectId === "alpha"));
+  assert.equal(finished.projectRuns, undefined);
   await s1.close();
 
   // 5. While disconnected, emit one more run-1 update and one beta update, then reconnect with Last-Event-ID
@@ -984,4 +995,26 @@ test("Live selection does not flash a child or an intermediate root over an asse
   p.glbs=[{name:"cafe.glb"}];
   p.pipeline.active=false;
   assert.equal(primaryBuildAsset(p).name,"cafe.glb");
+});
+
+test("Skip-bake Stage 3 completion never marks Stage 4 or 5 as done ahead of live_stage.json", (t) => {
+  const { folder, load } = sample(t, [
+    event(0, 1, "concept", "running"),
+    event(5, 2, "blueprint", "running"),
+    event(10, 3, "geometry", "running"),
+    event(12, 3, "geometry", "done"),
+  ]);
+  writeFileSync(join(folder, "part_raw.glb"), "raw");
+  writeFileSync(join(folder, "part_animated.glb"), "unbaked-anim");
+  writeFileSync(
+    join(folder, "verify_tex.json"),
+    JSON.stringify({ passed: true, p0_count: 0, p1_count: 0, estimated_vram_mb: 0, texture_count: 0, draw_calls: 4 }),
+  );
+  const { pipeline } = load();
+  assert.equal(pipeline.stages.length, 5);
+  assert.equal(pipeline.stages.find((s) => s.id === 3)?.state, "done");
+  assert.equal(pipeline.stages.find((s) => s.id === 4)?.state, "pending");
+  assert.equal(pipeline.stages.find((s) => s.id === 5)?.state, "pending");
+  assert.equal(pipeline.stages.find((s) => s.id === 4)?.provenance, "pending");
+  assert.equal(pipeline.stages.find((s) => s.id === 5)?.provenance, "pending");
 });

@@ -182,7 +182,7 @@ export function inspectSet(opt, archive, still) {
   });
   check(
     names.every((name) => files[name]?.length),
-    "Incomplete set. Check layer selection and Companion version.",
+    "Incomplete set. Check layer selection and Bluedraft version.",
   );
   check(
     still.length > 24 &&
@@ -412,7 +412,7 @@ export async function exportEnvironment(opt) {
   const begin = performance.now();
   await assertNew(opt.out);
   const catalog = await probeServer(opt.base);
-  check(catalog, "Start the local Companion server first.");
+  check(catalog, "Start the local Bluedraft server first.");
   const project = [...catalog.projects, ...(catalog.iterations ?? [])].find(
     (p) => p.id === opt.id && p.tags?.includes("environment") && !p.archived,
   );

@@ -24,6 +24,9 @@ const props = defineProps<{
   draft: string;
   origin: string;
   scope?: string;
+  saveVersion?: (doc:Environment)=>Promise<void>;
+  focusObject?: string;
+  protectedCopy?: boolean;
 }>();
 const emit = defineEmits<{ exit: []; save: [id: string] }>();
 const shell = ref<HTMLDialogElement>(),
@@ -217,6 +220,7 @@ async function fork() {
   saveID.value = "";
   reservedID = "";
   lastSaved = "";
+  detachedCopy.value = true;
   Object.assign(doc, duplicateSite(doc));
   change("views");
   finish();
@@ -293,6 +297,17 @@ watch(
           ?.querySelector("[aria-current=true]")
           ?.scrollIntoView({ block: "nearest", inline: "nearest" }),
       );
+    if (props.protectedCopy) notify("Locked scene · Any edits stay in a separate local copy.");
+    const model = props.focusObject && v?.models.active.get(props.focusObject);
+    if(model && v && !r && !bookmark.camera) {
+      const [x,y,z] = model.position;
+      const scale = model.cfg.scale;
+      const height = model.size.y*scale;
+      const size = Math.max(height,model.size.x*scale,model.size.z*scale);
+      const distance = Math.max(0.65,size*Math.max(1.6,1.45/v.cam.aspect));
+      v.view({label:"Selected asset",eye:[x+distance*.43,y+height*.55+distance*.42,z+distance],
+        target:[x,y+height*.46,z],fov:46},true);
+    }
     if (!r || !v) return;
     const j = v.journey;
     if (!j.who || r.at < j.start || r.at > j.end) {
@@ -512,14 +527,38 @@ function download() {
   }
   saveFile(new Blob([encodeDocument(data)], { type: "application/json" }), slug(doc.title) + ".bdenv.json");
 }
+const savingVersion = ref(false);
+const detachedCopy = ref(false);
 async function exit() {
-  if (busy.value) return;
+  if (busy.value || savingVersion.value) return;
   clearTimeout(auto);
   if (transient) {
     finish();
     if (view.value?.building) {
       notify("Finishing the last edit…");
       return;
+    }
+  }
+  if (props.saveVersion && !detachedCopy.value && version.value) {
+    savingVersion.value = true;
+    try {
+      await save();
+      const point = revisions.current;
+      await props.saveVersion(copy(point.doc));
+      if (point.key !== revisions.current.key) {
+        notify("Saved a version. Finish the latest edit to leave.");
+        return;
+      }
+      lastSaved = point.key;
+    } catch (e) {
+      // The working copy remains in Environments for recovery after a conflict.
+      error.value = message(e) + (saveID.value && lastSaved===revisions.current.key
+        ? " Your local draft is in Environments. Use Back again to leave it there."
+        : " Download a copy before leaving.");
+      detachedCopy.value = true;
+      return;
+    } finally {
+      savingVersion.value = false;
     }
   }
   if (!(await save()) && saveState.value === "Unsaved") {
@@ -608,7 +647,7 @@ onBeforeUnmount(() => {
     <template v-if="!clean">
       <header class="site-head">
         <div class="site-file">
-          <button class="square" aria-label="Back to environments" title="Environments" @click="exit">
+          <button class="square" :aria-label="saveVersion && !detachedCopy ? 'Save and return to project' : 'Back to environments'" :disabled="savingVersion" :title="saveVersion && !detachedCopy?'Save and return to project':'Environments'" @click="exit">
             <Icon name="arrow-left" :size="18" />
           </button>
           <span class="separator"></span>
@@ -624,7 +663,7 @@ onBeforeUnmount(() => {
           />
           <button v-else class="site-title" @click="editName" title="Rename environment">
             <strong>{{ doc.title }}</strong
-            ><small><Icon name="lock" :size="11" /> {{ saveState }}</small>
+            ><small><Icon v-if="protectedCopy||!saveVersion" name="lock" :size="11" /> {{ protectedCopy?'Locked · local copy':savingVersion?'Saving version…':saveVersion&&!detachedCopy?(version?'Save version on exit':'Project scene'):saveState }}</small>
           </button>
           <div class="edits">
             <button class="square" aria-label="Undo" title="Undo" :disabled="!canUndo" @click="history(true)">

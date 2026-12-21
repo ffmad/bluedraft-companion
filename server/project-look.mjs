@@ -7,7 +7,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
-import { lookFile, projectLook } from "@bluedraft/brain/shaders.mjs";
+import { lookFile, projectLook, surfaceHint } from "@bluedraft/brain/shaders.mjs";
 
 const digest = bytes => crypto.createHash("sha256").update(bytes).digest("hex");
 function location(project,store) {
@@ -69,4 +69,61 @@ export async function renderLookModel(project,body,cli) {
     const {applied, unsupported}=JSON.parse(stdout);
     return {bytes:await fs.promises.readFile(dst), count:applied.length, unsupported};
   } finally { await fs.promises.rm(folder,{recursive:true,force:true}); }
+}
+
+// A baked atlas may have one material name for dozens of different finishes.
+// Route only exact part IDs. Do not expose the recipe, asset paths or images.
+const presetEffects=new Map([
+  ["breccia","stone"],["breccia-cut","stone"],["weathered-flagstone","stone"],
+  ["ash-glaze","glaze"],["ink-velvet","nap"],["old-brass","metal"],["honey-oak","timber"]
+]);
+// Internal only. Never let an HTTP progress payload choose a folder to read.
+// Snapshots are small and bind styling to one immutable, verified GLB.
+export const recordedFinish=Symbol("companion.finish");
+export function snapshotFinish(dir) {
+  const project={dir,canDelete:true};
+  const {look,lookError}=readLook(project);
+  if(lookError)return;
+  const hints=surfaceHints(project)??{};
+  if(!look&&!Object.keys(hints).length||Object.keys(hints).length>512)return;
+  return {look,hints};
+}
+export function surfaceHints(project,archive){
+  const read=name=>{
+    if(archive){
+      const entry=archive.files.find(f=>f.path===name);
+      if(!entry || entry.data.length>426668)return {};
+      return JSON.parse(Buffer.from(entry.data,"base64"));
+    }
+    const file=path.join(project.dir,name);
+    const stat=fs.lstatSync(file,{throwIfNoEntry:false});
+    if(!stat?.isFile()||stat.size>320000||stat.nlink!==1)return {};
+    return JSON.parse(fs.readFileSync(file,"utf8"));
+  };
+  // Natural, disabled and unsaved looks still need every available control.
+  // The bake determines which surfaces exist. The look only changes their gains.
+  try{
+    if(!archive && project.iteration?.embeddedFinish && project.iteration.layoutOnly)
+      return read(".preview-hints.json");
+    const {part_styles,styles}=read("bake_config.json");
+    if(!part_styles||!styles)return;
+    const recipes=read("studio.surfaces.json");
+    const pairs=[];
+    for(const [part,id] of Object.entries(part_styles)){
+      if(!/^[A-Za-z]\w{0,90}$/.test(part)||typeof id!=="string"||!Object.hasOwn(styles,id))continue;
+      const style=styles[id];
+      if(!style||style.transmission||style.alpha_mode&&style.alpha_mode!=="OPAQUE")continue;
+      // Light-emitting parts keep their authored response, even if their
+      // names or metallic base also suggest a surface preset.
+      const emission=style.emissive;
+      if(style.emissive_strength>0 ||
+        (Array.isArray(emission) && emission.some(channel=>channel>0)) ||
+        (typeof emission==="string" && !/^#?0{6}$/.test(emission)))continue;
+      const dir=style.plate?.dir;
+      const preset=typeof dir==="string"&&Object.hasOwn(recipes,dir)?recipes[dir]?.preset:null;
+      const effect=presetEffects.get(preset)??surfaceHint({material:id,part,metalness:style.metallic});
+      if(effect)pairs.push([part,effect]);
+    }
+    if(pairs.length)return Object.fromEntries(pairs);
+  }catch{ /* An incomplete or unfamiliar recipe provides no hints. */ }
 }

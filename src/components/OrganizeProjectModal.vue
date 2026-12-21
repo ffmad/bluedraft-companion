@@ -1,5 +1,5 @@
 <template>
-  <div v-if="project" class="modal-backdrop" @click.self="$emit('close')">
+  <dialog ref="dialog" :aria-label="tr('Organize')" @cancel.prevent="$emit('close')" v-if="project" class="modal-backdrop" @click.self="$emit('close')">
     <div class="modal-card" style="max-width: 520px;">
       <div class="modal-head">
         <div>
@@ -131,10 +131,14 @@
         </div>
       </div>
     </div>
-  </div>
+  </dialog>
 </template>
 
 <script setup lang="ts">
+import { onBeforeUnmount as beforeDialogClose, onMounted as onDialogOpen, useTemplateRef } from "vue";
+const dialogRef=useTemplateRef<HTMLDialogElement>("dialog");
+onDialogOpen(()=>dialogRef.value?.showModal());
+beforeDialogClose(()=>dialogRef.value?.close());
 import { tr } from "../i18n";
 import { computed, reactive, ref, watch } from "vue";
 import StudioIcon from "./StudioIcon.vue";

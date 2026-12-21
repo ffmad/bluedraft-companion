@@ -53,3 +53,18 @@ export function relevantNotes(pages: BrainPage[], project: ProjectManifest | nul
     .slice(0, 3)
     .map((x) => x.page);
 }
+
+// Only direct project identity may navigate. Keywords can suggest related notes,
+// but a similarly named model in another workspace is never a backlink.
+export function contextualNotes(pages: BrainPage[], project: ProjectManifest, part: string | null, opened?: string | null) {
+  const top = relevantNotes(pages, project, part).filter(p => p.type !== "project" || p.id === project.brainPageId);
+  const local = pages.filter(p => p.id === project.brainPageId || p.id === opened ||
+    (p.type !== "project" && p.scope === project.workspace));
+  return Array.from(new Set([...top, ...local]));
+}
+export function noteModel(note: BrainPage | undefined, project: ProjectManifest | null, library: import("../types").ProjectSummary[]) {
+  if (note?.type !== "project") return;
+  if (note.id === project?.brainPageId) return project;
+  const matches = library.filter(p => note.id === (p.brainPageId || p.workspace+"/projects/"+(p.projectId || p.id)));
+  return matches.length === 1 ? matches[0] : undefined;
+}

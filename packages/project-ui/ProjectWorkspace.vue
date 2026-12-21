@@ -10,9 +10,9 @@
       @keydown.stop
     >
       <header>
-        <strong>{{ slug ? title : projectName || title || "BlueDraft Projects" }}</strong
+        <strong>{{ slug ? title : projectName || title || "Bluedraft Projects" }}</strong
         ><small
-          >{{ slug ? "Studio" : "Companion" }} · {{ pkg?.revision.slice(0, 10) || tr("New project")
+          >{{ slug ? "Studio" : "Bluedraft" }} · {{ pkg?.revision.slice(0, 10) || tr("New project")
           }}{{ dirty ? " •" : "" }}</small
         >
         <div class="grow"></div>
@@ -36,12 +36,12 @@
           <div class="bar workspace-top">
             <select class="stage-pages" :aria-label="tr('Workspace view')" :value="drawing?'drawing':(registrySnapshot&&showSnapshot)?'linked':'model'"
               @change="pickStage(($event.target as HTMLSelectElement).value)">
-              <option v-if="registrySnapshot" value="linked">{{tr("Linked scene")}}</option>
+              <option v-if="registrySnapshot" value="linked">{{tr(result?.finishPath ? "Finished model" : "Linked scene")}}</option>
               <option value="model">{{tr("3D assembly")}}</option>
               <option value="drawing">{{tr("Drawing")}}</option>
             </select>
             <button v-if="registrySnapshot" :class="{ chosen: !drawing && showSnapshot }"
-              @click="drawing = false; showSnapshot = true">{{ tr('Linked scene') }}</button>
+              @click="drawing = false; showSnapshot = true">{{tr(result?.finishPath ? "Finished model" : "Linked scene")}}</button>
             <button :class="{ chosen: !drawing && !(registrySnapshot && showSnapshot) }"
               @click="drawing = false; showSnapshot = false">{{ tr('3D assembly') }}</button>
             <button :class="{ chosen: drawing }" @click="drawing = true">{{ tr('Drawing') }}</button>
@@ -68,6 +68,7 @@
                 :model="(showSnapshot && registrySnapshot) || result.model"
                 :look="look"
                 :lighting="result?.blueprint?.lighting"
+                :category="result?.blueprint?.category"
                 :units="result?.blueprint?.units"
                 :view-key="JSON.stringify([sourceId||localId||'local',pkg?.revision,showSnapshot&&!!registrySnapshot])"
                 :composable="!!animate && !slug && !busy && !dirty && report?.revision === pkg?.revision && !animating?.value"
@@ -86,7 +87,13 @@
               <button v-if="!busy" @click="example">{{ tr('Try worktable') }}</button>
             </div>
           </div>
-          <div class="bar checks" v-if="report">
+          <div class="preview-save" v-if="imported && !slug && !showEditor && report && !sourceId && canIterate && !localId?.startsWith('scene:')">
+            <div><strong>{{ tr('Project preview') }}</strong>
+              <small>{{tr(result?.finishPath?'Save a local copy to inspect the model and its materials.':'This file includes the blueprint layout.')}}</small>
+            </div>
+            <button class="primary" :disabled="busy || !source" @click="build(true)">{{ tr(busy?'Saving…':'Save project') }}</button>
+          </div>
+          <div class="bar checks" v-else-if="report">
             <span :class="report.constraints ? 'good' : 'bad'"
               >{{ tr('Constraints') }} {{ tr(report.constraints ? "passed" : "failed") }}</span
             >
@@ -304,7 +311,7 @@ const props = defineProps<{
   headers?: () => Record<string, string>;
 }>();
 const emit = defineEmits<{ close: []; iteration: [saved: { id: string; warning?: string }] }>();
-const showEditor=ref(true);
+const showEditor=ref(!props.initialFile || !!props.slug || !props.canIterate);
 let layoutChosen=false;
 function toggleEditor(){layoutChosen=true;showEditor.value=!showEditor.value}
 function startTake(view?:ViewTake){
@@ -389,7 +396,10 @@ const showSnapshot = ref(true);
 // the solver result, affect a release, or remain visible after layout edits.
 const registrySnapshot = computed(() => {
   const p = pkg.value;
-  if (!p || dirty.value || report.value?.revision !== p.revision || p.root !== "scene.bp.toml") return;
+  if (!p || dirty.value || report.value?.revision !== p.revision) return;
+  if (!props.slug && result.value?.finishPath)
+    return p.files.find(f=>f.path===result.value.finishPath)?.data;
+  if (p.root !== "scene.bp.toml") return;
   if (p.files.filter(f => isBlueprint(f.path)).length !== 1 || !p.files.some(f => f.path === "registry/scene.lock.json")) return;
   const sha = p.files.find(f => f.path === p.root)?.sha256;
   return p.files.find(f => f.path === "registry/preview-" + sha + ".glb")?.data;
@@ -552,7 +562,9 @@ async function run(save = false, detail = false, restore?: string) {
       }
       await sync();
     }
-    state.value = save ? "Saved on this device" : "Layout · local preview";
+    state.value = save ? "Saved on this device" : d.result.finishPath ?
+      "Embedded finish · geometry unchecked" : d.result.geo ? "Geometry built" :
+      imported.value && !registrySnapshot.value ? "Source only · showing the blueprint layout" : "Layout · local preview";
   }
   if (report.value && !report.value.constraints)
     error.value =
@@ -620,7 +632,14 @@ async function importArchive(file:File){
 async function download() {
   try {
     const draft = dirty.value || !pkg.value;
-    const copy = draft ? await snapshot(pkg.value, edits(), localEngine.value) : pkg.value!;
+    let copy = draft ? await snapshot(pkg.value, edits(), localEngine.value) : pkg.value!;
+    if(!draft && sourceId.value && !props.slug && copy.revision===baseRevision.value && !registrySnapshot.value) {
+      try {
+        copy=await request("/"+encodeURIComponent(sourceId.value)+"?finish=1&revision="+copy.revision);
+      } catch(err:any){
+        if(!window.confirm(err.message+"\n\nDownload source only?"))return;
+      }
+    }
     saveFile(
       new Blob([JSON.stringify(copy)], { type: "application/json" }),
       copy.root.replace(/\.bp\.toml$/, draft ? "-draft.bdproject" : ".bdproject"),
@@ -734,7 +753,7 @@ async function sendDraft() {
   await task(async () => {
     if (!pkg.value || dirty.value) throw Error("Preview before copying");
     const status = await (await fetch("/api/studio/status")).json();
-    if (!status.connected) throw Error("Connect your Studio account in Companion before copying.");
+    if (!status.connected) throw Error("Connect your Studio account in Bluedraft before copying.");
     const { studioUrl, handle } = status;
     if (
       !window.confirm(
@@ -1087,7 +1106,8 @@ footer {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
   gap: 8px;
-  max-height: 144px;
+  max-height: 192px;
+  padding: 2px 4px 6px 0;
   overflow: auto;
   flex-shrink: 0;
 }
@@ -1203,6 +1223,12 @@ footer {
 }
 .bdp main.view-wide{grid-template-columns:minmax(0,1fr);grid-template-rows:100%}
 .stage{container:board / size}
+.preview-save{flex:none;display:flex;align-items:center;justify-content:center;gap:clamp(12px,4vw,42px);padding:16px 20px calc(16px + env(safe-area-inset-bottom));border-top:1px solid var(--border-subtle,#324458)}
+.bdp .preview-save strong,.preview-save small{display:block;max-width:none;white-space:normal}
+.preview-save small{margin-top:3px;line-height:1.35;font-size:13px}
+.bdp .preview-save button{min-height:44px;white-space:nowrap;flex:none;padding:9px 17px}
+@media(max-width:500px){.bdp .preview-save{padding-inline:14px}.bdp .preview-save strong{font-size:15px}.bdp .preview-save small{font-size:12px}}
+@media(max-height:530px){.bdp .preview-save{padding:4px 12px}.bdp .preview-save small{display:none}}
 .sidebar-switch{display:inline-flex;gap:6px;align-items:center;justify-content:center}
 .bdp .sidebar-switch[aria-pressed=true]{color:var(--cyan,#a6ceff);background:var(--cyan-soft,#233654)}
 @container board (max-width:900px){.build-note,.sidebar-switch span{display:none}.workspace-top{flex-wrap:nowrap;gap:4px}.workspace-top button{display:flex;align-items:center;justify-content:center;min-height:36px}}

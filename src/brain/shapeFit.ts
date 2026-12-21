@@ -109,7 +109,7 @@ function readMesh(mem: ArrayBuffer, ptr: number, info: FitInfo): Estimate {
 }
 
 export function inspectShape(api: PairApi, source: Frame, side?: Frame, initial?: Volume): ShapeStudy {
-  if (typeof api.reserve_pair !== "function") throw Error("Reload Companion to update the shape solver.");
+  if (typeof api.reserve_pair !== "function") throw Error("Reload Bluedraft to update the shape solver.");
   if (!!side !== !!initial) throw Error("Check the front view first.");
   function valid(image: Frame) {
     const { width: w, height: h } = image;

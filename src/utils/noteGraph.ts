@@ -4,8 +4,10 @@ export type Vertex = { id: string; title: string; page?: BrainPage; x: number; y
 export function graphLabel(title: string) {
   return (
     title
-      .replace(/^(?:(?:Material|Mechanism) Pattern|Defect Lesson|Product Architecture|Mechanical Standard):\s*/i, "")
-      .replaceAll("_", " ") || title
+      .replace(/^(?:(?:Material|Mechanism) Pattern|Defect Lesson|Product Architecture|Mechanical Standard|Workspace):\s*/i, "")
+      .replace(/^BlueDraft\s+Pure-Rust\s+/i, "")
+      .replaceAll("_", " ")
+      .replaceAll("->", "→") || title
   );
 }
 export function noteGraph(pages: BrainPage[], focus?: string) {
@@ -36,25 +38,44 @@ export function noteGraph(pages: BrainPage[], focus?: string) {
         .map((id) => nodes.get(id)!),
     );
   } else {
-    // Keep connected notes together. Separate components have no invented links.
-    const seen = new Set<string>();
-    for (const node of [...nodes.values()].sort((a, b) => b.links.size - a.links.size || a.id.localeCompare(b.id))) {
-      if (seen.has(node.id)) continue;
-      const queue = [node];
-      seen.add(node.id);
-      for (const v of queue) {
-        ordered.push(v);
-        for (const next of v.links)
-          if (!seen.has(next)) {
-            seen.add(next);
-            queue.push(nodes.get(next)!);
-          }
-      }
+    // Group cleanly by semantic note band (Projects -> Patterns -> Lessons -> Preferences/Other)
+    // ordered by link degree inside each band so clusters read clearly instead of a tangled grid.
+    const bandOrder: Record<string, number> = {
+      project: 0,
+      pattern: 1,
+      lesson: 2,
+      preference: 3,
+      workspace: 3,
+      question: 3,
+    };
+    const allNodes = [...nodes.values()].sort(
+      (a, b) =>
+        (bandOrder[a.page?.type || ""] ?? 4) - (bandOrder[b.page?.type || ""] ?? 4) ||
+        b.links.size - a.links.size ||
+        a.id.localeCompare(b.id),
+    );
+    ordered.push(...allNodes);
+  }
+  // Disambiguate colliding short prefixes (e.g. multiple "NASDA 05 satellite ..." notes) by keeping tail context
+  const prefixCounts = new Map<string, number>();
+  for (const n of ordered) {
+    const key = graphLabel(n.title).slice(0, 12).toLowerCase();
+    prefixCounts.set(key, (prefixCounts.get(key) || 0) + 1);
+  }
+  for (const n of ordered) {
+    const lbl = graphLabel(n.title);
+    const key = lbl.slice(0, 12).toLowerCase();
+    if ((prefixCounts.get(key) || 0) > 1 && lbl.length > 15) {
+      const tail = n.id.split("/").at(-1)?.replace(/[-_]+/g, " ") || "";
+      const typeTag = n.page?.type ? ` (${n.page.type.slice(0, 4)})` : "";
+      const shortHead = lbl.split(/\s+/).slice(0, 2).join(" ");
+      const tailWord = tail.split(/\s+/).slice(-1)[0] || "";
+      n.title = tailWord && !shortHead.toLowerCase().includes(tailWord.toLowerCase())
+        ? `${shortHead} · ${tailWord}`
+        : `${shortHead}${typeTag}`;
     }
   }
   const shown = new Set(ordered.map((n) => n.id));
-  const cols = Math.max(1, Math.ceil(Math.sqrt(ordered.length)));
-  const rows = Math.ceil(ordered.length / cols);
   if (center && ordered.length <= 13) {
     center.x = 315;
     center.y = 225;
@@ -64,17 +85,45 @@ export function noteGraph(pages: BrainPage[], focus?: string) {
       n.x = center.x + radius * 186 * Math.cos(angle);
       n.y = center.y + radius * 128 * Math.sin(angle);
     });
-  } else {
-    ordered.forEach((n, i) => {
-      const row = Math.floor(i / cols);
-      n.x = 85 + (row % 2 ? cols - 1 - (i % cols) : i % cols) * 166 + (row % 2) * 40;
-      n.y = 56 + row * 108;
-    });
+    return {
+      nodes: ordered,
+      edges: edges.filter((e) => shown.has(e.from.id) && shown.has(e.to.id)),
+      width: 630,
+      height: 450,
+    };
+  }
+  const cols = Math.max(1, Math.min(10, Math.ceil(Math.sqrt(ordered.length) * 1.15)));
+  let curY = 58;
+  let lastBand = -1;
+  let col = 0;
+  let maxRowWidth = cols;
+  const bandOf = (n: Vertex) =>
+    ({ project: 0, pattern: 1, lesson: 2, preference: 3, workspace: 3, question: 3 } as Record<string, number>)[
+      n.page?.type || ""
+    ] ?? 4;
+  for (const n of ordered) {
+    const b = bandOf(n);
+    if (lastBand !== -1 && b !== lastBand) {
+      if (col > 0) {
+        curY += 94;
+        col = 0;
+      }
+      curY += 22; // visual breathing band gap between note types
+    }
+    if (col >= cols) {
+      curY += 94;
+      col = 0;
+    }
+    n.x = 114 + col * 184 + (Math.floor(curY / 94) % 2) * 22;
+    n.y = curY;
+    col++;
+    maxRowWidth = Math.max(maxRowWidth, col);
+    lastBand = b;
   }
   return {
     nodes: ordered,
     edges: edges.filter((e) => shown.has(e.from.id) && shown.has(e.to.id)),
-    width: center && ordered.length <= 13 ? 630 : cols * 166 + 44,
-    height: center && ordered.length <= 13 ? 450 : rows * 108 + 18,
+    width: maxRowWidth * 184 + 124,
+    height: curY + 62,
   };
 }

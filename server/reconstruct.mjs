@@ -10,6 +10,39 @@ import { exportVideoScene, alignVideoReference, playbackTrack, referenceFrame } 
 import { selectSurveyKeyframes } from "./survey-views.mjs";
 import { withShape } from "./shape-local.mjs";
 import { LocalDepth, metalConfig } from "./depth-local.mjs";
+import { sharp } from "./structure.mjs";
+import { understandView, buildBlueprintToml } from "./brain-understand.mjs";
+import { openBrainEncoder, extractFirstFrame, readFrame, fingerprint, saveOutline } from "./brain-frame.mjs";
+import { evaluateMotionSafety } from "./brain-capture.mjs";
+import { createConsumerReceipt } from "@bluedraft/brain";
+
+const videoCliCapsCache = new Map();
+async function getVideoCliCaps() {
+  const bin = process.env.BLUEDRAFT_BIN || "bluedraft";
+  let key = bin;
+  try {
+    const st = await fs.stat(bin);
+    key = `${bin}:${st.mtimeMs}:${st.size}`;
+  } catch {}
+  if (videoCliCapsCache.has(key)) return videoCliCapsCache.get(key);
+  let caps = { objectMask: false, checkSubject: false, checkOutlines: false, videoFirstFrame: false };
+  try {
+    const [rv, sp] = await Promise.all([
+      exec(bin, ["spatial", "reconstruct-video", "--help"], { timeout: 5000 }).catch(() => ({ stdout: "" })),
+      exec(bin, ["spatial", "--help"], { timeout: 5000 }).catch(() => ({ stdout: "" })),
+    ]);
+    const rvText = `${rv.stdout || ""}${rv.stderr || ""}`;
+    const spText = `${sp.stdout || ""}${sp.stderr || ""}`;
+    caps = {
+      objectMask: rvText.includes("--object-mask"),
+      checkSubject: rvText.includes("--check-subject"),
+      checkOutlines: rvText.includes("--check-outlines"),
+      videoFirstFrame: spText.includes("video-first-frame"),
+    };
+  } catch {}
+  videoCliCapsCache.set(key, caps);
+  return caps;
+}
 const exec = promisify(execFile);
 const worker = new LocalDepth();
 const estimator = fileURLToPath(new URL("./offline_depth.py", import.meta.url));
@@ -206,7 +239,7 @@ async function surveyReference(dir, data, object, focus, result) {
 async function objectSummary(dir, object, metrics) {
   const { frames_decoded, frames_pnp, recovery } = metrics ?? {};
   if (object?.status === "rejected") {
-    const reasons = ["unclear_subject", "insufficient_motion", "unstable_tracking", "inconsistent_views", "no_surface"];
+    const reasons = ["unclear_subject", "insufficient_motion", "unstable_tracking", "inconsistent_views", "relative_motion", "no_surface"];
     throw problem(reasons.includes(object.reason) ? object.reason : "object_video");
   }
   if (object?.status !== "ok") throw problem("engine");
@@ -254,7 +287,7 @@ async function objectSummary(dir, object, metrics) {
     ...(["higher_angle", "opposite_side", "underside"].includes(next_view) ? { next_view } : {}),
   };
 }
-export async function runCapture({ dir, primary, detail, side, options }) {
+export async function runCapture({ dir, primary, detail, side, options, structure, componentDepth, brain = null, brainScope = null }) {
   const start = performance.now();
   const { kind, widthMm, seed, detailSeed, placement, thickness } = options;
   const read = async (file) => JSON.parse(await fs.readFile(path.join(dir, file), "utf8"));
@@ -262,7 +295,73 @@ export async function runCapture({ dir, primary, detail, side, options }) {
   let room = kind === "room" ? primary : null;
   let sparse, fov, survey;
   const objectVideo = kind === "object-video";
+  const brainFirstEnabled = process.env.BLUEDRAFT_BRAIN_FIRST !== "off";
+  let effectiveVideoSeed = seed;
+  let brainMaskFile = null;
+  let videoBrainPlan = null;
+  let cliCaps = { objectMask: false, checkSubject: false, checkOutlines: false, videoFirstFrame: false };
   if (kind === "video" || objectVideo) {
+    // Brain-First pre-geometry understanding for object-video captures:
+    // Understand candidate regions & components on frame 0 (+ checkpoints when supported) BEFORE 3D SfM!
+    const primaryStat = await fs.stat(primary).catch(() => null);
+    const isRealMediaFile = Boolean(primaryStat?.isFile() && primaryStat.size >= 1024);
+    if (objectVideo && isRealMediaFile) {
+      cliCaps = await getVideoCliCaps();
+    }
+    if (objectVideo && isRealMediaFile && brainFirstEnabled && process.env.BLUEDRAFT_DEPTH !== "off") {
+      let enc = null;
+      try {
+        enc = await openBrainEncoder("auto");
+        const frame0 = await extractFirstFrame(primary, seed || null, cliCaps.videoFirstFrame, {
+          useFfmpegOnly: !cliCaps.videoFirstFrame,
+        });
+        const fp0 = await fingerprint(frame0);
+        const ckSlice = (frame0.checkpoints || []).slice(0, 2);
+        const [field0, ...ckFields] = await Promise.all([
+          enc.describe(frame0, true),
+          ...ckSlice.map((ck) => enc.describe(ck, false)),
+        ]);
+        const u0 = understandView({
+          frame: frame0,
+          field: field0,
+          modality: "video",
+          checkpoints: ckSlice.map((ck, i) => ({ frame: ck, field: ckFields[i] })),
+          brain,
+          scope: brainScope,
+          useLibrary: true,
+          origin: frame0.source,
+          print: fp0.print,
+          crop: fp0.crop,
+          manualPoint: seed || null,
+        });
+        if (!effectiveVideoSeed && Array.isArray(u0.seed)) effectiveVideoSeed = u0.seed;
+        if (cliCaps.objectMask && u0.mask && u0.maskHash) {
+          brainMaskFile = await saveOutline(dir, frame0, { mask: u0.mask, hash: u0.maskHash });
+        }
+        videoBrainPlan = u0.understanding.component_plan || null;
+        await fs.writeFile(path.join(dir, "understanding.json"), JSON.stringify(u0.understanding, null, 2), { mode: 0o600 });
+        const bpToml = buildBlueprintToml({ name: "Brain-First Video Draft", understanding: u0.understanding });
+        if (bpToml) await fs.writeFile(path.join(dir, "scene.bp.toml"), bpToml, { mode: 0o600 });
+        result.brainUnderstanding = {
+          schema: u0.understanding.schema,
+          mode: u0.understanding.brain_mode,
+          seed: u0.seed,
+          maskPassedToCli: Boolean(brainMaskFile),
+          checkpointsUsed: ckSlice.length,
+          partsCount: u0.understanding.parts?.length || 0,
+          supportDetachments: u0.understanding.pre_geometry_decisions?.support_detachments || 0,
+          subjectIntentNeeded: Boolean(u0.understanding.subject?.subject_intent_needed),
+          competingCandidates: u0.understanding.pre_lock_candidates?.competing_candidates || [],
+          layoutProposalStatus: u0.understanding.layout_proposal?.status || "abstain",
+          planId: videoBrainPlan?.plan_id || null,
+          planDigest: videoBrainPlan?.plan_digest || null,
+        };
+      } catch {
+        // Never block local capture when optional neural encoder/depth is unavailable
+      } finally {
+        enc?.close?.();
+      }
+    }
     // Fit the sample clock to the native solver's bounded decode budget.
     let length = 0;
     try {
@@ -292,12 +391,57 @@ export async function runCapture({ dir, primary, detail, side, options }) {
     const args = ["reconstruct-video", primary, "--out", dir, "--fps", fps];
     if (objectVideo) {
       args.push("--object");
-      if (seed) args.push("--object-seed", seed.join(","));
+      if (effectiveVideoSeed) args.push("--object-seed", effectiveVideoSeed.join(","));
+      if (brainMaskFile && cliCaps.objectMask) args.push("--object-mask", brainMaskFile);
+      if (cliCaps.checkSubject) args.push("--check-subject");
     }
     await engine(args, objectVideo ? "object_video" : "video");
     if (objectVideo) {
       const data = await read("video.json").catch(() => null);
       result.objectVideo = await objectSummary(dir, data?.object, data?.metrics);
+      const hasSubjectCheck = Boolean(data?.object?.subject_check);
+      const safety = evaluateMotionSafety(data);
+      const actualChecks = [
+        ...(result.brainUnderstanding ? ["frame0_brain_plan"] : []),
+        ...(brainMaskFile ? ["brain_object_mask"] : []),
+        "reconstruct_video",
+        ...(hasSubjectCheck ? ["check_subject", "evaluate_motion_safety"] : []),
+      ];
+      if (videoBrainPlan) {
+        result.brainReceipt = createConsumerReceipt({
+          consumer: "video-capture",
+          plan: videoBrainPlan,
+          appliedIds: (videoBrainPlan.entities || []).map((e) => e.id),
+          rejectedIds: [],
+          geometryDeltas: [],
+          actualChecks,
+        });
+      }
+      if (hasSubjectCheck) {
+        result.brainUnderstanding = {
+          ...(result.brainUnderstanding || {}),
+          motionSafety: { safe: safety.safe, verified: safety.safe, status: safety.status, reason: safety.reason, vetoes: safety.vetoes || [] },
+          actualChecks,
+        };
+        if (!safety.safe) {
+          throw problem(safety.reason === "relative_motion" ? "relative_motion" : "object_video", {
+            ...(data.object || {}),
+            motion_safety: safety,
+          });
+        }
+      } else {
+        if (options.requireVerifiedMotion === true) {
+          throw problem("object_video", {
+            ...(data?.object || {}),
+            motion_safety: { safe: false, verified: false, status: "unknown", reason: "subject_check_missing_in_cli" },
+          });
+        }
+        result.brainUnderstanding = {
+          ...(result.brainUnderstanding || {}),
+          motionSafety: { safe: false, verified: false, status: "unverified_preview", reason: "subject_check_missing_in_cli" },
+          actualChecks,
+        };
+      }
     }
   }
   if (kind === "video") {
@@ -361,8 +505,112 @@ export async function runCapture({ dir, primary, detail, side, options }) {
       if (fov) args.push("--fov", String(fov));
       pairs.push([room, path.join(dir, "room.dpt")]);
     }
+    // Only a local owner can pass the in-process hook. No request flag,
+    // serialized decision or photograph is authority to read private memory.
+    const enabled = typeof structure === "function" && kind === "object" && object &&
+      !side && !focus && thickness == null && !process.env.BLUEDRAFT_SHAPE_HELPER;
+    const autoBrainFirstPhoto =
+      brainFirstEnabled &&
+      !enabled &&
+      kind === "object" &&
+      object &&
+      !side &&
+      !room &&
+      process.env.BLUEDRAFT_DEPTH !== "off" &&
+      !process.env.BLUEDRAFT_SHAPE_HELPER;
+    let temporary, proposal, brainCutoutUsed = false;
+    const rawObjectArg = args[3];
     try {
-      result.depth ??= await predict(pairs, result);
+      if (enabled) {
+        // Trusted local builds may collect spatial evidence from the same
+        // inference. No capture options or HTTP field can authorize this.
+        const prepare = typeof componentDepth === "function" && pairs.length === 1
+          ? componentDepth(object, pairs[0][1])
+          : predict(pairs, result);
+        const [inference, plan] = await Promise.allSettled([prepare, structure(object)]);
+        if (inference.status === "rejected") throw inference.reason;
+        if (plan.status === "rejected") throw plan.reason;
+        const measured = typeof inference.value === "object";
+        result.depth = measured ? "local" : inference.value;
+        if (measured) result.depthBackend = "metal";
+        proposal = await plan.value(result, measured ? inference.value : undefined);
+        result.structure = proposal.receipt;
+        if (proposal.cutout || proposal.compact) {
+          temporary = await fs.mkdtemp(path.join(dir, ".projection-"));
+          if (proposal.compact) {
+            const hint = path.join(temporary, "estimate.bdp");
+            await fs.writeFile(hint, proposal.compact, { flag: "wx", mode: 0o600 });
+            args.push("--shape-prior", hint);
+          }
+          if (proposal.cutout) {
+            const file = path.join(temporary, "proposal.png");
+            await fs.writeFile(file, proposal.cutout, { flag: "wx", mode: 0o600 });
+            args[3] = file;
+          }
+        }
+        if (proposal.scale !== 1) args.push("--thickness", String(proposal.scale));
+      } else if (autoBrainFirstPhoto) {
+        // Brain-First photo object understanding BEFORE geometry generation:
+        // Run upstream multi-region selection + executable motifs + optional consented partMemory!
+        let enc = null;
+        try {
+          enc = await openBrainEncoder("auto");
+          const rawBytes = await fs.readFile(object);
+          const oriented = sharp(rawBytes).rotate().removeAlpha().toColourspace("srgb");
+          const normPng = await oriented.clone().png({ compressionLevel: 1 }).toBuffer();
+          const frame = await readFrame(normPng);
+          const fp = await fingerprint(frame);
+          const field = await enc.describe(frame, true);
+          if (field?.dpt) {
+            await fs.writeFile(pairs[0][1], field.dpt, { mode: 0o600 });
+            result.depth = "local";
+            result.depthBackend = enc.backend;
+          } else {
+            result.depth ??= await predict(pairs, result);
+          }
+          const u = understandView({
+            frame,
+            field,
+            modality: "photo",
+            brain,
+            scope: brainScope,
+            useLibrary: true,
+            origin: frame.source,
+            print: fp.print,
+            crop: fp.crop,
+            manualPoint: focus || null,
+          });
+          await fs.writeFile(path.join(dir, "understanding.json"), JSON.stringify(u.understanding, null, 2), { mode: 0o600 });
+          const bpToml = buildBlueprintToml({ name: "Brain-First Photo Draft", understanding: u.understanding });
+          if (bpToml) await fs.writeFile(path.join(dir, "scene.bp.toml"), bpToml, { mode: 0o600 });
+          result.brainUnderstanding = {
+            schema: u.understanding.schema,
+            mode: u.understanding.brain_mode,
+            seed: u.seed,
+            maskSha256: u.maskHash,
+            partsCount: u.understanding.parts?.length || 0,
+            supportDetachments: u.understanding.pre_geometry_decisions?.support_detachments || 0,
+            subjectIntentNeeded: Boolean(u.understanding.subject?.subject_intent_needed),
+            competingCandidates: u.understanding.pre_lock_candidates?.competing_candidates || [],
+            layoutProposalStatus: u.understanding.layout_proposal?.status || "abstain",
+          };
+          if (u.mask && u.ratio >= 0.01 && u.ratio <= 0.92) {
+            temporary = await fs.mkdtemp(path.join(dir, ".brain-cutout-"));
+            const cutFile = path.join(temporary, "brain_cutout.png");
+            const cutout = await sharp(frame.rgb, { raw: { width: frame.width, height: frame.height, channels: 3 } })
+              .joinChannel(Buffer.from(u.mask), { raw: { width: frame.width, height: frame.height, channels: 1 } })
+              .png({ compressionLevel: 1 })
+              .toBuffer();
+            await fs.writeFile(cutFile, cutout, { flag: "wx", mode: 0o600 });
+            args[3] = cutFile;
+            brainCutoutUsed = true;
+          }
+        } catch {
+          result.depth ??= await predict(pairs, result);
+        } finally {
+          enc?.close?.();
+        }
+      } else result.depth ??= await predict(pairs, result);
       if (result.depth === "local") {
         for (const [, file] of pairs) args.push("--" + path.basename(file, ".dpt") + "-depth", file);
         if (sparse) args.push("--sparse-depth", sparse);
@@ -373,17 +621,33 @@ export async function runCapture({ dir, primary, detail, side, options }) {
           if (await predict([[side, field]], result, "sideDepthBackend") === "local") args.push("--side-depth", field);
         }
       }
-      if (kind === "object" && object && !side && process.env.BLUEDRAFT_SHAPE_HELPER) {
+      if (kind === "object" && object && !side && (process.env.BLUEDRAFT_SHAPE_HELPER || proposal?.estimate)) {
         const depth = result.depth === "local" ? path.join(dir, "object.dpt") : undefined;
-        await withShape({ dir, image: object, focus, depth, engine, report: result },
+        await withShape({ dir, image: args[3], focus, depth, engine, report: result, estimate: proposal?.estimate },
           prior => engine(prior ? [...args, "--shape-prior", prior] : args, "subject"));
+      } else if (brainCutoutUsed) {
+        try {
+          await engine(args, "subject");
+        } catch {
+          // Safe fallback to raw photo if spatial photo refuses the Brain cutout
+          args[3] = rawObjectArg;
+          await engine(args, "subject");
+          if (result.brainUnderstanding) result.brainUnderstanding.fallbackToRawPhoto = true;
+        }
       } else {
         await engine(args, "subject");
       }
     } finally {
+      if (temporary) await fs.rm(temporary, { recursive: true, force: true });
       for (const [, file] of pairs) await fs.unlink(file).catch(() => {});
     }
     result.photo = await read("photo.json");
+    if (result.structure) {
+      const record = result.structure;
+      record.applied = ["loft", "separate", "revolve", "sections"].includes(record.operation)
+        ? result.photo.object?.fit?.shape_field?.status === "applied"
+        : record.operation !== "retain" || record.componentBoundary === true;
+    }
     if (room && kind === "video") {
       await fs.copyFile(room, path.join(dir, "reference.png"));
       result.video.combined = await alignVideoReference(dir, survey, result.video.primaryFrame, result.photo);

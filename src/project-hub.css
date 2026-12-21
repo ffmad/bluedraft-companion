@@ -93,6 +93,11 @@
     border-radius: 8px;
     padding: 10px 12px;
   }
+  input:where(:not(.libraryTools *))::placeholder,
+  textarea::placeholder {
+    color: #9aa6b8;
+    opacity: 1;
+  }
   input[type="checkbox"] {
     accent-color: var(--lilac);
     width: 16px;
@@ -146,7 +151,7 @@
     margin-left: -2px;
   }
   nav {
-    padding: 21px 12px;
+    padding: 21px 12px 26px;
     overflow: auto;
     flex: 1;
   }
@@ -527,6 +532,44 @@
     background: var(--mint);
     border-radius: 10px;
     display: block;
+  }
+  .stage-bar {
+    display: flex;
+    gap: 4px;
+    margin-top: 9px;
+    height: 5px;
+  }
+  .stage-bar i {
+    flex: 1;
+    height: 100%;
+    border-radius: 99px;
+    background: #353940;
+    display: block;
+    position: relative;
+    overflow: hidden;
+  }
+  .stage-bar i.done {
+    background: var(--mint);
+  }
+  .stage-bar i.error {
+    background: #fb7185;
+  }
+  .stage-bar i.running,
+  .stage-bar i.current {
+    background: linear-gradient(90deg, #38bdf8, #67efba, #38bdf8);
+    background-size: 200% 100%;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.55);
+    animation: hubStagePulse 1.6s ease-in-out infinite;
+  }
+  .run-msg {
+    margin-top: 6px;
+    color: #9ba3b2;
+    font-size: 11.5px;
+  }
+  @keyframes hubStagePulse {
+    0% { background-position: 0% 50%; opacity: 0.72; }
+    50% { background-position: 100% 50%; opacity: 1; }
+    100% { background-position: 0% 50%; opacity: 0.72; }
   }
   .num {
     font-size: 12px;
@@ -1406,6 +1449,13 @@
   }
   & select {
     max-width: 100%;
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 32px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%239aa2b1' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 14px 14px;
   }
   & .group {
     margin-top: 18px;
@@ -1718,9 +1768,21 @@
   & .review,
   & .chip,
   & .pill:not(.orange, .mint) {
-    background: var(--tile);
+    background-color: var(--tile);
     border-color: var(--line);
     color: var(--txt);
+  }
+  & input::placeholder,
+  & textarea::placeholder {
+    color: #5b6472;
+    opacity: 1;
+  }
+  & select,
+  & .lab select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%235b6472' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 14px 14px;
   }
   & .nav.sel,
   & .chip.on,
@@ -1955,5 +2017,40 @@
       top: 63px;
       right: auto;
     }
+  }
+}
+/* A project owns its navigation while open. Library-wide tools stay on Projects. */
+.project-hub.inside-project {
+  & .inside-nav .back-projects{font-weight:600}
+  & .inside-nav .rule {margin:9px 6px}
+  & .inside-nav .nav.sel{background:color-mix(in srgb,var(--lilac) 13%,var(--tile));color:var(--lilac);font-weight:600}
+  & .inside-nav .group{margin:17px 7px 6px}
+  & .inside-nav .nav{min-height:39px}
+  & .canvas>.head .trail{display:none}
+  & .canvas>.head{margin-bottom:18px}
+  @media(min-width:851px){
+    & .tabs.compact-map-tabs{display:none}
+    & .canvas>.head .grow{display:flex;align-items:center;column-gap:15px;flex-wrap:wrap}
+    & .canvas>.head h1{font-size:24px;letter-spacing:-.035em}
+    & .canvas>.head .grow p{margin:0}
+  }
+  @media(max-width:850px){
+    & .mobileTop{height:46px;min-height:46px}
+    & .canvas{padding:0 12px 30px}
+    & .canvas>.head h1{display:none}
+    & .canvas>.head{margin:5px 0 0;flex-direction:row;align-items:center;gap:5px;flex-wrap:nowrap}
+    & .canvas>.head .grow{min-width:0;flex:1;overflow:hidden}
+    & .canvas>.head .grow p{font-size:0;line-height:1;display:block;overflow:hidden;height:32px;margin:0}
+    & .canvas>.head .grow p>*{font-size:11px}
+    & .project-tools.tool{gap:5px;flex-shrink:0;width:auto}
+    & .project-tools.tool .hub-btn{min-height:36px;padding:5px 8px;font-size:12px}
+    & .tabs.compact-map-tabs{margin-bottom:10px;gap:14px;min-height:43px;mask-image:linear-gradient(to right,black calc(100% - 15px),transparent);padding-right:17px}
+    & .tabs.compact-map-tabs button{font-size:12px;min-height:42px;padding:7px 0}
+  }
+  @media(max-width:470px){
+    & .canvas>.head .grow p .visibility-badge span{display:none}
+  }
+  @media(max-width:365px){
+    & .project-tools.tool .hub-btn:not([aria-label]) svg{display:none}
   }
 }

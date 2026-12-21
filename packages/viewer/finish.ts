@@ -66,8 +66,11 @@ fn bdNap(p: vec3f, footprint: f32, rim: f32) -> vec3f {
 }`, [finishNoise]);
 const grain = wgslFn(`
 fn bdBrushed(p: vec3f, footprint: f32, rim: f32) -> vec3f {
-  let brush = bdBody(p*vec3f(130.,2240.,130.)) * (1.-smoothstep(.00016,.0009,footprint));
-  return vec3f(1.+brush*.085, brush*.29+.056*bdBody(p*37.), .027*rim);
+  let fine = bdBody(p*vec3f(340.,2600.,340.)) * (1.-smoothstep(.00014,.00075,footprint));
+  let micro = bdBody(p*vec3f(720.,5200.,720.)) * (1.-smoothstep(.00007,.00038,footprint));
+  let brush = fine * .68 + micro * .32;
+  let satin = bdBody(p*115.) * (1.-smoothstep(.0008,.003,footprint));
+  return vec3f(1.+brush*.055, brush*.13+.024*satin, .024*rim);
 }`, [finishNoise]);
 const mineral = wgslFn(`
 fn bdStone(p: vec3f, footprint: f32, rim: f32) -> vec3f {
@@ -94,18 +97,65 @@ fn bdTimber(p: vec3f, footprint: f32, rim: f32) -> vec3f {
 const finishes = { timber, glaze: fired, foam: milk, nap: pile, metal: grain, stone: mineral };
 const footprint = wgslFn(`fn bdWidth(p: vec3f) -> f32 {return max(length(dpdx(p)),length(dpdy(p)));}`);
 
-export function materialHint(mesh:T.Mesh, src:T.Material):Hint {
+export type SurfaceMetadata = {
+  material?: string;
+  part?: string;
+  effect?: string;
+  metalness?: number;
+};
+
+const GENERIC_BAKED_RE = /^baked(?:[_\s-]*pbr)?$/i;
+export function isGenericBakedMaterialName(name?: string | null): boolean {
+  const clean = String(name ?? "").trim();
+  return !clean || GENERIC_BAKED_RE.test(clean);
+}
+
+function isOpticalMaterial(src: T.Material): boolean {
+  const pbr = src as T.MeshStandardMaterial;
+  return Boolean(
+    src.transparent || src.alphaTest > 0 || pbr.alphaMap ||
+    (src as T.MeshPhysicalMaterial).transmission > 0 || pbr.emissiveMap ||
+    (pbr.emissiveIntensity > 0 && pbr.emissive?.getHex() !== 0)
+  );
+}
+
+// Route a baked PBR atlas by exact node ID, never by fuzzy matches, parent names,
+// raw/clay/unnamed materials, optical layers, capture atlases, or authored extras.
+export function surfaceResolver(hints?: Record<string,string>) {
+  if (!hints) return;
+  return (mesh:T.Mesh, material:T.Material): SurfaceMetadata | undefined => {
+    const cleanName = String(material.name ?? "").trim();
+    if (!GENERIC_BAKED_RE.test(cleanName)) return;
+    if (!(material as T.MeshStandardMaterial).isMeshStandardMaterial || "isNodeMaterial" in material) return;
+    const pbr = material as T.MeshStandardMaterial;
+    if (!pbr.map || (!pbr.roughnessMap && !pbr.metalnessMap)) return;
+    if (isOpticalMaterial(material)) return;
+    if (material.userData.bdFur || material.userData.bdFurCard) return;
+    if (material.userData.roughness === "inferred") return;
+    if (material.userData.bluedraftShader != null || mesh.userData.bluedraftShader != null) return;
+    if (!Object.hasOwn(hints, mesh.name)) return;
+    const effect = hints[mesh.name];
+    if (typeof effect !== "string" || !Object.hasOwn(finishes, effect)) return;
+    return { effect };
+  };
+}
+
+export function materialHint(mesh:T.Mesh, src:T.Material, meta?:SurfaceMetadata):Hint {
     const pbr = src as T.MeshStandardMaterial;
     // Only an explicit tag may opt a transmissive, emissive or cutout
     // material into a surface finish. Preserve authored optical layers.
-    const optical = src.transparent || src.alphaTest > 0 || pbr.alphaMap ||
-      (src as T.MeshPhysicalMaterial).transmission > 0 || pbr.emissiveMap ||
-      (pbr.emissiveIntensity > 0 && pbr.emissive?.getHex() !== 0);
+    const optical = isOpticalMaterial(src);
+    const explicit = src.userData.bluedraftShader ?? mesh.userData.bluedraftShader;
+    const generic = isGenericBakedMaterialName(src.name);
     return {
-      material:src.name, part:mesh.name, effect:src.userData.bluedraftShader ?? mesh.userData.bluedraftShader ?? (optical ? "off" : undefined),
+      material: generic ? (meta?.material || undefined) : src.name,
+      part: meta?.part || mesh.name,
+      effect: explicit ?? (optical ? "off" : meta?.effect),
       projected: !!(pbr.roughnessMap && pbr.map && src.userData.roughness === "inferred" &&
         Number.isFinite(src.userData.frontEnd) && Number.isFinite(src.userData.sideStart)),
-      metalness:pbr.metalnessMap ? undefined : pbr.metalness,
+      metalness: pbr.metalnessMap
+        ? (generic && Number.isFinite(meta?.metalness) ? meta!.metalness : undefined)
+        : pbr.metalness,
     };
 }
 
@@ -122,6 +172,9 @@ export class FinishLibrary {
   }
   apply(settings:Settings) {
     for (const [id,g] of this.levels) g.value = shaderGain(settings,id);
+  }
+  record(hint: Hint) {
+    if (surfaceHint(hint)) this.signals.push(hint);
   }
   // Presentational geometry can supply its own material space. This lets
   // a batch preserve metre-scale detail regardless of its scene transform.
@@ -149,9 +202,9 @@ export class FinishLibrary {
     mat.colorNode = mix(base,base.mul(data.x).add(tint.mul(data.z)),strength);
     mat.roughnessNode = mix(rough, rough.add(data.y).clamp(.065,1),strength);
   }
-  attach(mesh:T.Mesh, src:T.Material, mat:T.MeshStandardNodeMaterial, reveal:T.Node<"float">) {
+  attach(mesh:T.Mesh, src:T.Material, mat:T.MeshStandardNodeMaterial, reveal:T.Node<"float">, meta?:SurfaceMetadata) {
     const pbr = src as T.MeshStandardMaterial;
-    const hint = materialHint(mesh,src);
+    const hint = materialHint(mesh,src,meta);
     const id = surfaceHint(hint);
     if (id === "response" && hint.projected) {
       this.signals.push(hint);

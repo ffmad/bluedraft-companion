@@ -376,7 +376,10 @@ export function resolveLightingSpec(
 ): ResolvedLightingSpec {
   const cat = (opts?.category || "").toLowerCase();
   const autoEditorial =
-    (opts?.maxDim ?? 0) >= 1.2 ||
+    // Companion design brief models open in the same studio family as
+    // their clay / finish review. A taller version is still the same
+    // design. Preserve architectural presets and explicit authored rigs.
+    ((opts?.maxDim ?? 0) >= 1.2 && (cat !== "design" || !!raw)) ||
     cat === "architecture" ||
     cat === "interior" ||
     cat === "furniture" ||

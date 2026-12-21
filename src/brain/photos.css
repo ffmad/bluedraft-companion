@@ -97,7 +97,7 @@
   color: var(--text-main);
   font: inherit;
   text-overflow: ellipsis;
-  padding: 4px 9px;
+  padding: 4px 24px 4px 11px;
   background: var(--bg-elev);
 }
 .photo-desk select:disabled {
@@ -806,8 +806,8 @@
 @container photos (max-width:470px) {
   .pd-top .pd-actions {
     width: 100%;
-    justify-content: space-between;
-    gap: 6px;
+    justify-content: flex-start;
+    gap: 8px;
   }
   .pd-scope {
     font-size: 0;

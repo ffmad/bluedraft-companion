@@ -29,6 +29,24 @@ const ACRONYMS = new Set([
   "mcu",
   "bom",
   "pnp",
+  "vu",
+  "dac",
+  "amp",
+  "hi",
+  "lo",
+  "cnc",
+  "dfm",
+  "lcd",
+  "vfd",
+  "crt",
+  "cob",
+  "xlr",
+  "rca",
+  "hdmi",
+  "sd",
+  "imu",
+  "gps",
+  "nfc",
 ]);
 /**
  * Turn technical snake_case / kebab-case IDs into friendly display labels:
@@ -42,19 +60,21 @@ export function humanizeLabel(raw: string | null | undefined): string {
     .replace(/\.bp\.toml$/i, "")
     .replace(/\.glb$/i, "")
     .replace(/usb_c/gi, "USB-C")
-    .replace(/bluedraft/gi, "BlueDraft")
+    .replace(/bluedraft/gi, "Bluedraft")
     .replace(/(^|[_\s-])tp(\d+)(?=$|[_\s-])/gi, (_, pre, n) => `${pre}TP-${n}`)
     .replace(/(^|[_\s-])bd(\d{2})(?=$|[_\s-])/gi, (_, pre, n) => `${pre}BD-${n}`);
 
+  const STOPWORDS = new Set(["and", "or", "of", "to", "in", "at", "on", "for"]);
   return cleaned
     .split(/[_\s/]+/)
     .filter(Boolean)
-    .map((word) => {
-      if (word === "BlueDraft") return "BlueDraft";
+    .map((word, idx) => {
+      if (word === "Bluedraft") return "Bluedraft";
       if (word.includes("-") && /^(BD-\d+|TP-\d+|USB-C)$/i.test(word)) return word.toUpperCase();
       if (/^v\d+$/i.test(word)) return word.toLowerCase();
       const lower = word.toLowerCase();
       if (ACRONYMS.has(lower)) return word.toUpperCase();
+      if (idx > 0 && STOPWORDS.has(lower)) return lower;
       return word.charAt(0).toUpperCase() + word.slice(1);
     })
     .join(" ");

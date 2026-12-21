@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Component study · BlueDraft</title>
+<style>
+:root{font:15px/1.5 system-ui,sans-serif;color:#1f3230;background:#f3f5f2;--line:#d8e1dc;--accent:#00614c;--muted:#526762}
+*{box-sizing:border-box}
+body{margin:0}
+header,main,footer {width:min(1520px,100%);margin:auto;padding:20px clamp(14px,3.6vw,58px)}
+header,nav,.rail,.tabbar,.caption{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font-weight:650;border-bottom:1px solid var(--line);padding-block:17px}
+.logo{display:flex;gap:10px;align-items:center;letter-spacing:-.03em}
+.logo svg{color:var(--accent);width:27px;height:27px}
+.private,.kicker,figcaption{font:600 11px/1.6 ui-monospace,monospace;letter-spacing:.075em;text-transform:uppercase}
+.private{padding:4px 10px;background:#dfebe5;color:#1a624e;border-radius:12px}
+main{padding-top:28px}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,320px);gap:20px;align-items:start}
+h1,h2,p,h3,figure{margin:0}
+h1{font-size:clamp(26px,3.1vw,42px);letter-spacing:-.05em;line-height:1.15;font-weight:600}
+h2{font-size:20px;font-weight:625;letter-spacing:-.025em}
+h3{font-size:17px;line-height:1.22}
+p{color:var(--muted);font-size:14px}
+.tabbar{margin:6px 0 21px}
+nav{justify-content:start;gap:4px}
+button,a.button,select{border:1px solid #b9c9c1;background:white;border-radius:9px;font:inherit;color:inherit;padding:7px 13px;cursor:pointer;text-decoration:none;font-size:14px;font-weight:550}
+a{color:var(--accent);text-underline-offset:3px}
+a.button.cta{background:var(--accent);color:white;border-color:var(--accent)}
+button:not(:disabled):hover,a.button:hover{filter:brightness(.96)}
+button[aria-pressed=true]{background:#1b3530;color:white;border-color:#1b3530}
+button:disabled{opacity:.52;cursor:default}
+small,footer{font-size:12px;color:var(--muted)}
+:focus-visible{outline:3px solid #28aa96;outline-offset:2px}
+.sheet,aside{background:white;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.rail,.caption{padding:13px 16px}
+.caption{font-size:13px;color:var(--muted)}
+.rail nav button{font-size:13px}
+.rail .reset{border-color:transparent;color:var(--accent);background:#eaf3f0}
+#space{display:grid;isolation:isolate;position:relative;overflow:hidden;grid-template-columns:1fr 1fr;height:min(62vh,680px);min-height:372px;background:#e7ece9}
+figure{position:relative;min-width:0;display:grid;min-height:0}
+figure:first-child{border-right:1px solid #fff}
+#full{position:absolute;inset:0;display:grid;place-items:center;padding:15px}
+#source{max-width:100%;max-height:100%;position:absolute;display:block;object-fit:contain;width:100%;height:100%}
+#highlight{position:absolute;border:2px solid #83ffcb;outline:1px solid #0b4b3b;box-shadow:0 0 0 140vmax #12251d48;pointer-events:none}
+#photo{overflow:hidden}
+#model{background:radial-gradient(ellipse at 46% 40%,#f2f7f2,#cedbd5 92%)}
+#gl{touch-action:none;width:100%;height:100%;position:absolute;cursor:grab}
+#gl:active{cursor:grabbing}
+#space.single{grid-template-columns:1fr}
+[hidden]{display:none!important}
+figcaption{position:absolute;top:12px;left:14px;color:#ecefeb;background:#11211ed9;border-radius:5px;padding:4px 8px;pointer-events:none}
+aside{padding:19px;max-height:min(82vh,850px);overflow:auto}
+aside select{width:100%;padding:9px;margin-top:9px;text-overflow:ellipsis}
+aside hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+.pick{display:flex;align-items:center;gap:10px}
+#chip{display:block;width:16px;height:16px;border-radius:4px}
+#evidence{display:grid;grid-template-columns:1fr 1fr;margin:15px 0;gap:12px}
+#evidence strong{display:block;font-size:23px;letter-spacing:-.035em;line-height:1.22}
+#evidence small{display:block}
+#methods{margin-top:8px}
+details{padding:9px 0;border-bottom:1px solid var(--line)}
+summary{font-size:14px;cursor:pointer;font-weight:600;color:var(--accent)}
+details p{font-size:13px;margin-top:9px}
+details a{display:inline-block;font-size:13px;margin:10px 0 4px;font-weight:600}
+#why{margin-top:7px}
+#note{padding:12px 0}
+#guidance{margin-top:4px}
+#fallback{align-self:center;justify-self:center;margin:1rem}
+#status{padding:12px 0;font-size:13px}
+footer{padding-top:4px}
+@media(max-width:930px){section{grid-template-columns:1fr}aside{max-height:none}#space{height:52vh;min-height:300px}}
+@media(max-width:580px){main{padding-top:14px}h1{font-size:26px}.rail,.caption{gap:6px;padding:10px}header{padding-block:9px}button,a.button,.rail nav button{font-size:12px;padding:6px 8px}#space{min-height:240px;height:40vh}#space.single{height:48vh}#gl{margin-top:12px;height:calc(100% - 15px)}figcaption{font-size:9px;left:8px;top:8px}section{gap:9px}.tabbar{gap:9px;margin-bottom:12px}aside{padding:14px}.caption{font-size:12px}#status{font-size:12px}.logo{font-size:14px}}
+</style>
+<header>
+ <div class="logo"><svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M14 2 26 8 14 14 2 8Z M2 8v12l12 6 12-6V8 M14 14v12 M7 11v6l7 4 7-4v-6"/></svg> BlueDraft <span style="font-weight:400;color:#788780"> / Brain</span></div>
+ <span class="private">Local study</span>
+</header>
+<main>
+ <div class="tabbar">
+  <div><h1>Inspect the first build</h1><p id="guidance">Rotate the mesh and select a surface to see what the photo supports.</p></div>
+  <nav><a class="button" href="library.html" target="_blank" rel="noopener">Open library ↗</a><a class="button cta" href="mark.html" target="_blank" rel="noopener">Correct labels ↗</a></nav>
+ </div>
+ <section>
+  <div class="sheet">
+   <div class="rail">
+    <nav aria-label="Appearance" id="appearance"><button id="base" aria-pressed="false">Colour</button><button id="parts" aria-pressed="true">Parts</button><button id="clay" aria-pressed="false">Clay</button></nav>
+    <nav aria-label="View"><button id="compare" aria-pressed="true">Photo</button><button id="home" class="reset">Front</button></nav>
+   </div>
+   <div id="space">
+    <figure id="photo"><div id="full"><img id="source" alt="Source photograph"><span hidden id="highlight"></span></div><figcaption>Reference</figcaption></figure>
+    <figure id="model"><canvas id="gl" tabindex="0" aria-label="Rotate with arrow keys, zoom with plus or minus. Select a part from the list."></canvas><figcaption id="tag">Inferred</figcaption><p id="fallback" hidden>3D is unavailable in this browser. Inspect the reference using the surface list or open regions.glb in a viewer.</p></figure>
+   </div>
+   <div class="caption"><span id="gesture">Drag to orbit · Scroll to zoom · Select a region</span><a href="regions.glb" download>Save mesh</a></div>
+  </div>
+  <aside>
+   <div class="pick"><span id="chip"></span><h2 id="name">Surfaces</h2></div>
+   <select id="list" aria-label="Region of the mesh"></select>
+   <div id="evidence"></div><p id="why"></p>
+   <hr>
+   <h3>Construction ideas</h3>
+   <p id="note"></p>
+   <div id="methods"></div>
+   <div id="status"></div>
+  </aside>
+ </section>
+</main>
+<footer>Only the visible front was labelled. Gaps, backs, depth and part boundaries may be wrong. Selecting a region changes no files. Keep this folder private.</footer>
+<script type="application/json" id="data">__STUDY__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const {asset,photo,receipt:s,advice,library}=JSON.parse($("data").textContent);
+$("source").src="data:image/jpeg;base64,"+photo;
+const readable=name=>name.replace(/[-_]+/g," ");
+const confidence = id=>s.roleEvidence?.[id]?.status;
+const statusText={inferred:"suggestion",one_source:"one photo",too_small:"small area",ambiguous:"uncertain",check_corrections:"disputed",check_subject:"verify subject"};
+const label=g=>readable(s.roles[g.role])+" · "+(statusText[confidence(g.role)]||"unverified");
+const palette=["#84948d","#00866e","#f6a84c","#5369bf","#e37068","#8a67b4","#3798c0","#92b648","#c45b88","#987954"];
+const guidance={
+    current_view:"Estimated from this photo alone. Check the outline and mark a few parts to teach the project.",
+    inner_surface:"The project may have found only an interior detail. The photo estimate has a stronger depth boundary. Check its outline before marking.",
+    missed_point:"The project outline missed the selected point. This study uses only the photo.",
+    existing_cut:"Kept the existing outline. No part evidence was applied.",
+    insufficient_sources:s.examples===1?
+        "One teaching photo is available. Compare its tentative labels in the editor and add a second source.":
+        s.examples?"No matching group yet. Mark another example with similar visible parts.":"No examples yet. Mark the background and a few parts on two different photos to start.",
+    self_evidence:"This photo resembles a teaching example. Use a different subject to check what transferred.",
+    select_subject:s.next||"The subject is ambiguous. Try a point inside it or use a tighter crop.",
+    unfamiliar:"Too little resembles the teaching examples. Add a new annotated view.",
+    uncertain_extent:"The predicted boundary is uncertain. Check the subject or add another example."
+ };
+ const unassigned=!s.groups.length;
+ const message=guidance[s.reason]||"No region has enough visible evidence. Mark the parts you can see.";
+ const prompt=!unassigned&&s.point&&!s.pointApplied?"The point did not select a different group. ":"";
+ if(unassigned){
+   $("guidance").textContent=message;
+   $("parts").disabled=true;
+   $("gesture").textContent="Drag to orbit · Scroll to zoom";
+   document.querySelector("footer").textContent="The model has no confirmed part labels. Keep this folder private.";
+   document.querySelector("a.cta").textContent="Mark parts ↗";
+ }
+const color=role=>{
+ if(!role)return palette[0];
+ const hex=palette[1+(role-1)%(palette.length-1)];
+ if(confidence(role)==="inferred")return hex;
+ return "#"+hex.slice(1).match(/../g).map(s=>Math.round(.48*parseInt(s,16)+.52*145).toString(16).padStart(2,"0")).join("");
+};
+const unknown={id:0,role:0,triangles:s.unresolved};
+const faceCount=s.unresolved+s.groups.reduce((n,g)=>n+g.triangles,0);
+const groups=new Map([unknown,...s.groups].map(g=>[g.id,g]));
+const list=$("list");
+list.add(new Option("Whole mesh","-1"));
+for(const g of s.groups)list.add(new Option("Region "+g.id+" · "+label(g),String(g.id)));
+if(s.unresolved)list.add(new Option("Unresolved","0"));
+let selected=-1,mode=1,yaw=0,pitch=0,zoom=1;
+let show=()=>{};
+function box(){
+ const mark=$("highlight"),bounds=groups.get(selected)?.box;
+ mark.hidden=!bounds;
+ if(!bounds)return;
+ const img=$("source");
+ const w=img.clientWidth,h=img.clientHeight;
+ const z=Math.min(w/s.width,h/s.height);
+ const [x,y,width,height]=bounds;
+ Object.assign(mark.style,{width:width*z+"px",height:height*z+"px",left:(w-s.width*z)/2+x*z+"px",top:(h-s.height*z)/2+y*z+"px"});
+}
+function metric(v,t){
+ const div=document.createElement("div"),num=document.createElement("strong"),text=document.createElement("small");
+ num.textContent=v.toLocaleString("en-US");text.textContent=t;div.append(num,text);return div;
+}
+function choose(id){
+ const g=groups.get(id);
+ if(id!==-1&&!g)return;
+ selected=id;list.value=String(id);
+ $("chip").style.background=color(g?.role);
+ $("name").textContent=g?g.id?"Region "+id:"Unresolved":"Whole mesh";
+ $("evidence").replaceChildren(g?.role?metric(s.support[g.role],"teaching photos"):metric(s.groups.length,"visible regions"),metric(g?.triangles??faceCount,"triangles"));
+ $("why").textContent=g?.role?"The box marks the projected extent. These triangles may belong to a larger solid.":g?"These faces have no reliable label. The hidden side stays unresolved.":"Muted colours need review. The Brain used a private history of "+s.examples+" photos. Selecting a region shows how many examples support its name.";
+ if(unassigned)$("why").textContent="All triangles remain unresolved. Only the original colour and clay views are available.";
+ else $("why").textContent=prompt+$("why").textContent;
+ const observation=s.roleEvidence?.[g?.role];
+ if(observation){
+   const help={
+      one_source:"Only one example supports this name. Mark this region on a different photo to check it.",
+      too_small:"This region has too few marked patches to support a method. Try a closer view.",
+      ambiguous:"Several labels fit this area. Check the outline against the photo before reusing it.",
+      check_subject:"The photo and project suggest different boundaries. Confirm the subject before using a label.",
+      check_corrections:"You corrected this label repeatedly. Confirm which surface it belongs to."
+   };
+   const history=observation.checks?" "+observation.disputed+" of "+observation.checks+" prior checks disagreed with most predicted marks.":"";
+   $("why").textContent=(help[observation.status]||$("why").textContent)+history;
+ }
+ const ideas=advice.filter(a=>a.role===g?.role);
+ $("note").textContent=ideas.length?"Suggestions from the local library. Check each assumption before using a method.":g?.role&&observation?.status!=="inferred"?"Construction advice withheld. Use Correct labels to add evidence.":g?.role?"No supported match for this label. Check the source or try a construction term in the library.":"Select a labelled region for possible methods from the open library.";
+ if(unassigned)$("note").textContent="You can still search the open library by technique.";
+ $("methods").replaceChildren();
+ for(const a of ideas){
+   const el=document.createElement("details"),title=document.createElement("summary"),link=document.createElement("a");
+   title.textContent=a.title;el.append(title);
+   for(const [t,v]of [["Matched labels",a.signals.map(readable).join(" + ")],["Check",a.check],["Avoid",a.avoid],["Next view",a.next]]){
+     const p=document.createElement("p"),b=document.createElement("strong");
+     b.textContent=t+"  ";b.style.display="block";p.append(b,document.createTextNode(v));el.append(p)
+   }
+   link.textContent="See editable example ↗";link.href="library.html#"+encodeURIComponent(a.id);link.target="_blank";link.rel="noopener";
+   el.append(link);el.open=!$("methods").children.length;$("methods").append(el);
+ }
+ $("status").textContent="History "+s.revision.slice(0,8)+" · Library "+library.slice(0,8);
+ box();show();
+}
+list.onchange=()=>choose(+list.value);
+function appearance(m){
+ mode=m;["base","parts","clay"].forEach((id,i)=>$(id).setAttribute("aria-pressed",String(m===i)));
+ $("tag").textContent=["Projected colour","Inferred regions","Clay"][m];
+ show()
+}
+["base","parts","clay"].forEach((id,i)=>$(id).onclick=()=>appearance(i));
+$("home").onclick=()=>{yaw=pitch=0;zoom=1;show()};
+$("compare").onclick=()=>{const on=$("photo").hidden;$("photo").hidden=!on;$("space").classList.toggle("single",!on);$("compare").setAttribute("aria-pressed",String(on));resize()};
+const canvas=$("gl");
+let resize=()=>{};
+choose(-1);appearance(unassigned?0:1);
+
+async function start(){
+ const gl=canvas.getContext("webgl2",{alpha:true,antialias:true,preserveDrawingBuffer:true});
+ if(!gl)throw Error("WebGL 2 unavailable");
+ // Only the paired GLB emitted by splitSurface is embedded. One mesh per
+ // region, shared contiguous streams, no external textures or node animation.
+ const buffer=Uint8Array.from(atob(asset),c=>c.charCodeAt(0)).buffer;
+ const header=new DataView(buffer);
+ const length=header.getUint32(12,true),base=28+length;
+ const obj=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,length)));
+ const shader=(type,id)=>{
+   const sh=gl.createShader(type);
+   gl.shaderSource(sh,$(id).textContent.trim());
+   gl.compileShader(sh);
+   if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+   return sh;
+ };
+ const program=gl.createProgram();
+ gl.attachShader(program,shader(gl.VERTEX_SHADER,"vertex"));
+ gl.attachShader(program,shader(gl.FRAGMENT_SHADER,"colour"));
+ gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);
+ const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+ function bytes(i){
+   const v=obj.bufferViews[i];
+   return new Uint8Array(buffer,base+(v.byteOffset||0),v.byteLength);
+ }
+ const attrs=obj.meshes[0].primitives[0].attributes;
+ const bounds=obj.accessors[attrs.POSITION];
+ const center=bounds.min.map((v,i)=>(v+bounds.max[i])/2);
+ const size=bounds.max.map((v,i)=>v-bounds.min[i]);
+ for(const [loc,key]of ["POSITION","NORMAL","TEXCOORD_0"].entries()){
+   const a=obj.accessors[attrs[key]];
+   const buf=gl.createBuffer();
+   gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,bytes(a.bufferView),gl.STATIC_DRAW);
+   gl.enableVertexAttribArray(loc);
+   gl.vertexAttribPointer(loc,key==="TEXCOORD_0"?2:3,gl.FLOAT,false,0,a.byteOffset||0);
+ }
+ const ibo=gl.createBuffer();
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
+ const baseIndices=obj.accessors[obj.meshes[0].primitives[0].indices].bufferView;
+ gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,bytes(baseIndices),gl.STATIC_DRAW);
+ const draws=obj.nodes.map(n=>{
+   const slot=n.name==="Unresolved"?0:Number(n.name.split("_")[1]);
+   const mesh=obj.meshes[n.mesh].primitives[0],a=obj.accessors[mesh.indices];
+   if(a.bufferView!==baseIndices||a.componentType!==5125||!groups.has(slot))throw Error("Invalid region");
+   const hex=color(groups.get(slot).role);
+   return {count:a.count,offset:a.byteOffset||0,slot,rgb:[1,3,5].map(k=>parseInt(hex.slice(k,k+2),16)/255)};
+ });
+ const image=obj.images[obj.textures[obj.materials[obj.meshes[0].primitives[0].material].pbrMetallicRoughness.baseColorTexture.index].source];
+ const bitmap=await createImageBitmap(new Blob([bytes(image.bufferView)],{type:image.mimeType}));
+ const texture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,texture);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bitmap);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ gl.generateMipmap(gl.TEXTURE_2D);bitmap.close();
+ const uniform=name=>gl.getUniformLocation(program,name);
+ const loc=Object.fromEntries(["origin","sides","rot","factor","channel","part","emphasis","id"].map(name=>[name,uniform(name)]));
+ gl.uniform3fv(loc.origin,center);
+ gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.disable(gl.DITHER);
+ // Use a non-antialiased depth buffer for picking. Never decode mixed
+ // edge colours as a valid part.
+ const hit=gl.createFramebuffer();
+ const hitColor=gl.createRenderbuffer(),hitDepth=gl.createRenderbuffer();
+ function draw(pick){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,pick?hit:null);
+   const W=canvas.width,H=canvas.height;
+   gl.viewport(0,0,W,H);
+   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+   gl.uniform4f(loc.rot,Math.sin(yaw),Math.cos(yaw),Math.sin(pitch),Math.cos(pitch));
+   const unit=zoom*.78*Math.min(W/size[0],H/size[1]);
+   gl.uniform3f(loc.factor,unit*2/W,unit*2/H,-1/Math.hypot(...size));
+   gl.uniform1i(loc.channel,pick?3:mode);
+   for(const d of draws){
+     gl.uniform1i(loc.id,d.slot+1);
+     gl.uniform1f(loc.emphasis,selected===-1?0:d.slot===selected?1:-1);
+     gl.uniform3fv(loc.part,d.rgb);
+     gl.drawElements(gl.TRIANGLES,d.count,gl.UNSIGNED_INT,d.offset);
+   }
+ }
+ show=()=>draw(false);
+ resize=()=>{
+   box();
+   const f=Math.min(2,devicePixelRatio||1);
+   const w=Math.max(1,Math.round(f*canvas.clientWidth)),h=Math.max(1,Math.round(f*canvas.clientHeight));
+   if(w!==canvas.width||h!==canvas.height){
+     canvas.width=w;canvas.height=h;
+     gl.bindFramebuffer(gl.FRAMEBUFFER,hit);
+     for(const [rb,at,format]of [[hitColor,gl.COLOR_ATTACHMENT0,gl.RGBA8],[hitDepth,gl.DEPTH_ATTACHMENT,gl.DEPTH_COMPONENT24]]){
+       gl.bindRenderbuffer(gl.RENDERBUFFER,rb);gl.renderbufferStorage(gl.RENDERBUFFER,format,w,h);
+       gl.framebufferRenderbuffer(gl.FRAMEBUFFER,at,gl.RENDERBUFFER,rb);
+     }
+   }
+   show();
+ };
+ let motion;
+ const limit=(n,a,b)=>Math.max(a,Math.min(b,n));
+ canvas.onpointerdown=e=>{
+   if(e.button!==0||motion)return;
+   canvas.setPointerCapture(e.pointerId);
+   motion={x:e.clientX,y:e.clientY,yaw,pitch,p:e.pointerId,moved:false};
+ };
+ canvas.onpointermove=e=>{
+   if(!motion||motion.p!==e.pointerId)return;
+   const dx=e.clientX-motion.x,dy=e.clientY-motion.y;
+   if(!motion.moved&&Math.hypot(dx,dy)<4)return;
+   motion.moved=true;
+   yaw=motion.yaw+dx*.012;pitch=limit(motion.pitch+dy*.012,-1.55,1.55);show();
+ };
+ canvas.onpointerup=e=>{
+   if(motion?.p!==e.pointerId)return;
+   const {moved}=motion;motion=undefined;
+   if(moved)return;
+   const bounds=canvas.getBoundingClientRect(),pixel=new Uint8Array(4);
+   const x=Math.floor((e.clientX-bounds.left)*canvas.width/bounds.width);
+   const y=canvas.height-1-Math.floor((e.clientY-bounds.top)*canvas.height/bounds.height);
+   draw(true);gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+   choose(pixel[0]-1);
+ };
+ canvas.onlostpointercapture=()=>{motion=undefined};
+ canvas.onwheel=e=>{e.preventDefault();zoom=limit(zoom*Math.exp(-e.deltaY*.001),.35,5);show()};
+ canvas.onkeydown=e=>{
+   switch(e.key){
+     case "ArrowLeft":yaw-=.18;break;
+     case "ArrowRight":yaw+=.18;break;
+     case "ArrowUp":pitch=limit(pitch-.18,-1.55,1.55);break;
+     case "ArrowDown":pitch=limit(pitch+.18,-1.55,1.55);break;
+     case "+":case "=":zoom=limit(zoom*1.15,.35,5);break;
+     case "-":zoom=limit(zoom/1.15,.35,5);break;
+     case "Escape":choose(-1);break;
+     default:return;
+   }
+   e.preventDefault();show();
+ };
+ new ResizeObserver(resize).observe($("space"));
+ resize();canvas.dataset.ready="true";
+}
+window.addEventListener("load",()=>{
+ start().catch(e=>{
+    $("fallback").hidden=false;
+    $("gl").hidden=true;
+    $("gesture").textContent="Reference only";
+    for(const n of document.querySelectorAll(".rail button"))n.disabled=true;
+    new ResizeObserver(box).observe($("space"));
+    canvas.dataset.ready="fallback";console.warn(e.message);
+ })
+});
+</script>
+<script id="vertex" type="x-shader/x-vertex">#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+uniform vec4 rot;
+uniform vec3 origin, factor;
+out vec2 texcoord;
+out vec3 n;
+vec3 rotateModel(vec3 p){
+ float x=p.x*rot.y+p.z*rot.x, z=p.z*rot.y-p.x*rot.x;
+ return vec3(x,p.y*rot.w-z*rot.z,p.y*rot.z+z*rot.w);
+}
+void main(){
+ n=rotateModel(normal);
+ texcoord=uv;
+ gl_Position=vec4(rotateModel(position-origin)*factor,1.0);
+}
+</script>
+<script id="colour" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+uniform sampler2D albedo;
+uniform vec3 part;
+uniform float emphasis;
+uniform int channel,id;
+in vec2 texcoord;
+in vec3 n;
+out vec4 colour;
+void main(){
+ if(channel==3){colour=vec4(float(id)/255.0,0.,0.,1.); return;}
+ vec3 v=normalize(n);
+ float light=.58+.46*max(dot(v,normalize(vec3(-.4,.68,.74))),0.)+.09*max(0.,v.y);
+ vec3 t=texture(albedo,texcoord).rgb;
+ vec3 base=channel==0?t:channel==1?mix(part,t,.20)*light:vec3(.91,.88,.82)*light;
+ if(emphasis<0.)base=mix(vec3(.86,.88,.87),base,.27);
+ if(emphasis>0.&&channel!=1)base=mix(base,part,.18);
+ colour=vec4(base,1.);
+}
+</script>
+</html>

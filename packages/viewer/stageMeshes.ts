@@ -3,6 +3,8 @@ import * as THREE from "three";
 
 type XYZ = readonly [number, number, number];
 interface BlockoutPart {
+  parent?: string | null;
+  detail_level?: string;
   id: string;
   role?: string;
   shape?: string;
@@ -54,15 +56,29 @@ export function createBlockout(bp: { units: string; parts: readonly BlockoutPart
   let totalTris = 0;
   const managedMeshes = [];
 
+  const containers = new Set(bp.parts.map(p=>p.parent).filter(Boolean));
   for (const p of bp.parts) {
+    if (containers.has(p.id)) continue;
     const sx = Math.max((p.size[0] || 4) * bpToWorld, 0.0005);
     const sy = Math.max((p.size[1] || 4) * bpToWorld, 0.0005);
     const sz = Math.max((p.size[2] || 4) * bpToWorld, 0.0005);
     let geom: THREE.BufferGeometry;
     const sh = (p.shape || "box").toLowerCase();
     if (sh.includes("cylinder") || sh.includes("disc") || sh.includes("tube")) {
-      const radius = Math.max(sx, sz) * 0.5;
-      geom = new THREE.CylinderGeometry(radius, radius, sy, 28);
+      const xyClose = Math.abs(sx - sy) <= Math.max(sx, sy) * 0.12 && sz < sx * 0.72;
+      const yzClose = Math.abs(sy - sz) <= Math.max(sy, sz) * 0.12 && sx < sy * 0.72;
+      if (xyClose) {
+        const radius = (sx + sy) * 0.25;
+        geom = new THREE.CylinderGeometry(radius, radius, sz, 28);
+        geom.rotateX(Math.PI / 2);
+      } else if (yzClose) {
+        const radius = (sy + sz) * 0.25;
+        geom = new THREE.CylinderGeometry(radius, radius, sx, 28);
+        geom.rotateZ(Math.PI / 2);
+      } else {
+        const radius = Math.max(sx, sz) * 0.5;
+        geom = new THREE.CylinderGeometry(radius, radius, sy, 28);
+      }
     } else if (sh.includes("sphere")) {
       geom = new THREE.SphereGeometry(Math.max(sx, sy, sz) * 0.5, 20, 16);
     } else {

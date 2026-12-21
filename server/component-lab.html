@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parts lab · BlueDraft Brain</title>
+<style>
+:root{font:15px/1.45 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#1c332e;background:#f3f5f2;--teal:#076950;--line:#d2dcd6}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body,h1,h2,p{margin:0}body{height:100vh;height:100dvh;display:flex;flex-direction:column}
+header,nav,#bar,.row,.end,.brand,summary{display:flex;align-items:center;gap:12px}
+header,nav,#bar{padding:13px clamp(14px,3.8vw,60px);justify-content:space-between}
+header{background:#14342f;color:white;flex-wrap:wrap}
+.brand{min-width:0;max-width:100%}#badge{overflow-wrap:anywhere;color:#b4d7c9;letter-spacing:.01em}
+.brand,.row,.end,nav{flex-wrap:wrap}
+.brand{letter-spacing:-.03em;font-size:17px;font-weight:600}.brand .slash{color:#68c4a7}.tiny,#run{font:12px ui-monospace,SFMono-Regular,monospace}
+#run{white-space:normal;overflow-wrap:anywhere}
+button,select{border:1px solid var(--line);border-radius:9px;color:inherit;font:inherit;font-weight:540;font-size:14px;background:white;min-height:39px;padding:7px 12px}
+button{cursor:pointer}button:disabled,select:disabled{opacity:.52;cursor:default}
+button:hover:not(:disabled){border-color:#419d7e}button:focus-visible,select:focus-visible{outline:3px solid #edbc4c}
+.primary{background:var(--teal);border-color:var(--teal);color:white;font-weight:630}.primary:hover{background:#075744}
+.link{color:#dbeae6;background:transparent;border:none;min-height:30px;padding:4px}
+nav{border-bottom:1px solid var(--line);background:#ffffffa6;gap:8px}
+nav .row{gap:6px}nav button:not(.primary){border-color:transparent;background:transparent}
+nav button[aria-current=true]{background:#e0efe8;border-color:#bcd9ce;color:#04513f}
+#bar{font-size:13px;line-height:1.35;padding-block:9px;background:white;border-bottom:1px solid var(--line);gap:14px}
+#bar[data-state=warn]{background:#ffedda;color:#77380d}
+#main{flex:1;min-height:0;position:relative;overflow:auto}
+#pane{display:block;width:100%;height:100%;border:0}
+#start,#history,#final{width:min(1150px,93%);margin:clamp(24px,8vh,90px) auto}
+#cover{display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:20px;padding:clamp(22px,5vw,72px);border-radius:21px;border:1px solid var(--line);background:#fff}
+#cover svg{width:100%;max-height:326px}
+h1,h2{letter-spacing:-.045em;line-height:1.1;font-weight:570}
+h1{font-size:clamp(34px,4.4vw,60px);max-width:12em;margin:.36em 0}
+h2{font-size:25px}p{max-width:54ch;color:#4d6660;margin:10px 0 19px}
+#cover p{font-size:17px}#cover button{padding:12px 24px}
+.eyebrow{display:inline-block;text-transform:uppercase;color:var(--teal);font:650 12px ui-monospace,monospace;letter-spacing:.09em}
+small{font-size:13px;color:#546b65}
+#info{padding:18px 4px;gap:18px;align-items:flex-start;justify-content:space-between}
+#info small{max-width:72ch}
+#main.drop{outline:4px solid var(--teal);outline-offset:-6px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+table td:first-child{font-weight:550}table tr:last-child td{border-bottom:none}
+#history .table{background:#fff;border:1px solid var(--line);padding:15px;border-radius:12px}
+#history .table,.table{overflow:auto}
+code{word-break:break-all}
+dialog{width:min(540px,93%);border:1px solid var(--line);border-radius:18px;padding:25px;color:inherit}
+dialog h2{margin:9px 0 15px}
+dialog::backdrop{background:#0b211e66;backdrop-filter:blur(3px)}
+dialog .end{justify-content:flex-end;margin-top:18px}
+#totals{padding:10px 0;font-weight:570}
+#evidence{margin:15px 0}
+#veil{position:absolute;inset:0;background:#f4f8f5b0;display:grid;place-content:center;backdrop-filter:blur(2px);z-index:3}
+#veil span{padding:12px 19px;background:white;border-radius:9px;border:1px solid var(--line)}
+@media(max-width:780px){
+ nav{gap:7px;padding-block:9px}nav .row{gap:4px}header{gap:6px;padding-block:8px}.brand{font-size:15px;gap:7px}.brand svg{width:22px}
+ button,select{font-size:13px;padding:6px 8px;min-height:35px}
+ #cover{grid-template-columns:1fr;gap:15px}#cover svg{height:170px;grid-row:1}
+ #cover p{font-size:15px}#cover button{width:100%}#start{margin-top:16px}#info{gap:8px}
+ #bar{align-items:flex-start;flex-direction:column;gap:4px;padding-block:7px}
+ #history .table{padding:5px}table,th,td{font-size:13px;padding-inline:4px}
+}
+@media(max-width:480px){#cover svg{height:102px}#badge{font-size:11px}#photoHint{display:none}.brand{width:100%;flex-wrap:wrap;gap:4px}.brand svg{width:20px}#badge{display:block;order:3;flex:1 0 100%}header{position:relative}header .end{position:absolute;right:10px;top:6px}header{padding:7px 11px}.end button{min-height:25px}#run{font-size:11px}header #summary{display:none}#summary{font-size:11px}.end{gap:8px}}
+
+#pinned{background:#eef4e9;color:#244c3d;border:1px solid #a6c2ad}
+#checkInfo{padding:12px;background:#eff5ed;border-radius:10px;font-size:14px;line-height:1.5}
+#checkInfo[data-risk="true"]{background:#fff0db;color:#744213}
+#confirm .end{flex-wrap:wrap}
+#confirm{max-height:92dvh;overflow:auto}
+#confirm .table{margin-bottom:12px;max-height:26dvh;overflow:auto}
+#totals{line-height:1.4}
+@media(max-width:700px){#pinned{max-width:100%;overflow-wrap:anywhere}#confirm .end{gap:7px}}
+#checkInfo{margin:14px 0;overflow-wrap:anywhere}
+#testViews{display:grid;grid-template-columns:repeat(3,auto);gap:5px;justify-content:center;margin:6px 0}
+#testViews button{white-space:nowrap;padding:3px 7px;font-size:12px;min-height:28px}
+#testViews button[aria-pressed=true]{background:#245a4b;color:white}
+#confirm #detail{max-width:none}
+#checkInfo strong{font-size:15px;font-weight:650}
+#checkInfo .hint{font-size:12px;line-height:1.35;margin:7px 0 0;color:#50645b}
+#confirm.comparing{width:min(790px,95%);padding:20px}
+#confirm.comparing #evidence{max-height:19dvh}
+#confirm.comparing #evidence th,#confirm.comparing #evidence td{padding-block:6px}
+#testViews select{grid-column:1/-1;justify-self:center;max-width:100%;min-width:0;width:100%;padding:4px;font-size:13px;min-height:30px;color:#17453e;margin-top:6px}
+#testViews output{grid-column:1/-1;display:block;font-size:12px;margin:5px 0;color:#385851;min-height:17px}
+#confirm.comparing #totals{font-size:14px;padding-block:0}
+#confirm.comparing #detail{font-size:13px;margin:12px 0 8px}
+#confirm.comparing .end{margin-top:6px}
+#confirm.comparing h2{margin:6px 0 8px}
+#sideTest{display:grid;grid-template-columns:minmax(145px, 2fr) 3fr;align-items:center;gap:15px}
+#sideTest canvas{width:100%;max-height:205px;object-fit:contain;display:block;border-radius:5px}
+#sideTest figure{margin:0;min-width:0}
+#sideTest figcaption{text-align:center;font-size:12px;color:#345749}
+#sideTest table{font-variant-numeric:tabular-nums;line-height:1.22}
+#sideTest td,#sideTest th{padding:5px;font-size:13px;text-align:right;border-bottom-color:#c9d6ce}
+#sideTest th:first-child,#sideTest td:first-child{text-align:left}
+#sideTest tr[data-lost=true] td{color:#9b3520;font-weight:bold}
+#sideTest .hold{max-height:160px;overflow:auto}
+@media (max-width:620px){
+ #sideTest{grid-template-columns:100%;gap:6px}#sideTest canvas{max-height:138px}
+ #sideTest .hold{max-height:115px}
+ #confirm.comparing{padding:12px}#confirm.comparing h2{font-size:21px}
+ #confirm.comparing #evidence{max-height:120px;margin-block:6px}
+ #confirm.comparing #evidence th,#confirm.comparing #evidence td{font-size:12px;padding-block:3px}
+ #confirm.comparing .end{position:sticky;bottom:-12px;background:white;padding-block:9px}
+ #testViews select{max-width:192px}
+ #sideTest td,#sideTest th{padding:3px;font-size:12px}
+ #checkInfo{margin:5px 0}
+}
+</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#7be0bb" stroke-width="1.55" aria-hidden="true"><path d="M13 1.8 24 7.4v11.1L13 24.2 2 18.5V7.4Z M2 7.4 13 13l11-5.6M13 13v11M7.5 10.3v5.3L13 18.4l5.5-2.8v-5.3"/></svg>BlueDraft <span class="slash">/</span> Parts lab <span class="tiny" id="badge"></span></div>
+ <div class="end"><span class="tiny" id="summary">Local · Private</span><button id="close" class="link">End session</button></div>
+</header>
+<nav>
+ <div class="row"><button data-tab="review">Study</button><button data-tab="mark" disabled>Mark</button><button data-tab="history">Learning</button><button data-tab="library">Library</button></div>
+ <div class="row">
+  <select id="mode" aria-label="Build method"><option value="project">Project lessons</option><option value="isolate">Photo alone</option><option value="guarded">Cross-check · beta</option></select>
+  <button id="pinned" hidden title="Release this test photo">Test on · Release</button><button id="rebuild" hidden>Rebuild</button><button id="resetPoint" hidden>Clear point</button>
+  <button class="primary" id="choose">Open photo</button>
+ </div>
+</nav>
+<div id="bar" aria-live="polite"><span id="hint">Starting the local session…</span><span id="run"></span></div>
+<div id="main">
+ <main id="start">
+  <section id="cover">
+    <div>
+      <span class="eyebrow">Private project memory</span>
+      <h1>Teach one part at a time.</h1>
+      <p>Start with a clear photo of one subject. Mark the background and a few visible parts. Use the same names on a second object, then see what carries over to a third.</p>
+      <button id="first" class="primary">Choose a photo</button>
+    </div>
+    <svg viewBox="0 0 420 340" aria-hidden="true">
+     <defs>
+      <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#adc9bc"/></pattern>
+      <g id="plate" stroke="#1f604f" stroke-width="1.5" stroke-linejoin="round">
+       <path fill="#8fc9b8" d="m80 81 111 61 145-80v15l-145 80L80 96Z"/>
+       <path fill="#478e7c" d="M191 142v15l145-80V62Z"/>
+       <path fill="#e3f4ee" d="m80 81 145-79 111 60-145 80Z"/>
+      </g>
+     </defs>
+     <rect width="420" height="340" fill="url(#grid)"/>
+     <g fill="none" stroke="#77a99b" stroke-width="1.4" stroke-dasharray="5 6"><path d="M80 87v160M191 145v162M336 73v153M225 20v150"/></g>
+     <use href="#plate" y="162"/>
+     <g stroke="#225b4c" stroke-width="1.6" fill="#a0cfbf"><path d="m126 170 56 30 82-45v23l-82 45-56-30Z"/>
+      <path fill="#559481" d="M182 200v23l82-45v-23Z"/>
+      <path fill="#fafffa" d="m126 170 82-45 56 30-82 45Z"/>
+      <path fill="#d5a24e" d="m239 124 24 13 35-19v16l-35 19-24-13Z"/>
+      <path fill="#f8ce80" d="m239 124 35-19 24 13-35 19Z"/>
+     </g>
+     <use href="#plate" y="16"/>
+     <g stroke="#28735c" stroke-width="1.5" fill="#f5fffb"><ellipse cx="223" cy="85" rx="35" ry="19"/><ellipse cx="223" cy="85" rx="21" ry="11"/><circle cx="129" cy="94" r="4"/><circle cx="280" cy="75" r="4"/></g>
+    </svg>
+  </section>
+  <div class="row" id="info">
+   <small>Only reviewed marks enter your Brain. Each build writes a private study including a reduced photo to the output folder. Sessions close after 30 minutes without a request.</small>
+   <small>RGB JPEG or PNG · ≤16 MiB · 32–4096 px per side</small>
+  </div>
+ </main>
+ <main id="history" hidden>
+   <span class="eyebrow">This project only</span>
+   <h1>What changed</h1>
+   <p id="stats"></p><p id="support" style="line-height:1.8;overflow-wrap:anywhere"></p>
+   <div class="table"><table><thead><tr><th>Part</th><th>Checks</th><th>Disputes</th><th>Misses</th><th>Guidance</th></tr></thead><tbody></tbody></table></div>
+   <p id="how">A check uses at least three marked predictions. New sparse reviews count only if unmarked predictions cannot reverse the result. A dispute means fewer than half were right. A miss means fewer than half of at least three marked cells were found. Repeated disputes pause suggestions. Reviews with a focus point that affected selection or only one prior example stay separate.</p>
+ </main>
+ <main id="final" hidden><h1>Session closed</h1><p>Your studies remain in the private output folder. Reopen the lab from Companion to continue.</p></main>
+ <iframe id="pane" title="Local study" sandbox="allow-scripts allow-downloads" referrerpolicy="no-referrer" hidden></iframe>
+ <div id="veil" hidden><span>Preparing study…</span></div>
+</div>
+<input type="file" accept="image/jpeg,image/png" id="upload" hidden>
+<dialog id="confirm">
+  <span class="eyebrow" id="kind">Review</span>
+  <h2 id="heading"></h2>
+  <div id="totals"></div>
+  <div class="table" id="evidence"></div>
+  <section id="checkInfo" aria-label="Test photo" hidden></section><p id="detail"></p>
+  <div class="end"><button id="back">Back</button><button id="pin" hidden>Keep as test</button><button id="accept" class="primary">Save lesson</button></div>
+</dialog>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const display=(id,s)=>{$(id).textContent=s};
+const key=location.hash.slice(1),pane=$("pane");
+let held, pendingGuide, busy=false, state, current, tab="review", invalid=false, saved=false;
+const countText=(n,noun)=>n+" "+noun+(n===1?"":"s");
+function hint(msg,warn=false){
+ display("hint",msg);$("bar").dataset.state=warn?"warn":"";
+}
+function draw(summary,init=false){
+ state=summary;
+ display("badge",summary.scope+" / "+summary.project+" · "+summary.edition+" / "+summary.branch+" · "+summary.encoder);
+ display("summary",countText(summary.examples,"photo")+" · "+countText(summary.labels,"label"));
+ if(init){
+   $("mode").options[2].disabled=$("mode").options[1].disabled=state.encoder==="cpu";
+   $("mode").value=state.encoder==="metal"&&state.examples===0?"isolate":"project";
+ }
+}
+async function send(path,data={}){
+ const photo=path==="photo";
+ const response=await fetch("/"+path,{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",
+   body:photo?data:JSON.stringify(data),headers:{"x-bd-session":key,"x-bd-mode":$("mode").value,
+      "content-type":photo?"application/octet-stream":"application/json"}});
+ if(response.status===403)throw Error("Open the private link printed by Companion.");
+ const r=await response.json();
+ if(!response.ok)throw Error(r.error||"Failed to open the study.");
+ return r;
+}
+async function run(task,banner){
+ if(busy||invalid)return;
+ busy=true;$("veil").hidden=false;document.querySelector("#veil span").textContent=banner||"Opening…";
+ document.querySelector("nav").inert=true;
+ try{await task()}
+ catch(e){hint(e instanceof TypeError?"Connection closed. Check the local session and reopen the link.":e.message,true)}
+ finally{if(invalid){page("closed");$("final").hidden=false;display("hint","Session closed.")}busy=false;$("veil").hidden=true;document.querySelector("nav").inert=false}
+}
+function testPanel(box,test){
+ const make=(node,tag,text)=>{const el=document.createElement(tag);node.append(el);if(text)el.textContent=text;return el}
+ const prior=test.before==="predicted",available=test.after==="predicted"
+ make(box,"strong","Test "+held.name+" · "+test.gained+" gained, "+test.lost+" lost across "+test.reviewed+" marks")
+ const wrap=make(box,"div")
+ wrap.id="sideTest"
+ const d=test.display
+ if(d&&held.preview){
+   const image=new Image(),figure=make(wrap,"figure"),canvas=make(figure,"canvas"),ctx=canvas.getContext("2d")
+   canvas.setAttribute("aria-label","Predicted photo outline and exact label matches on held marks")
+   const mode=make(figure,"figcaption")
+   mode.id="testViews"
+   const buttons=["Photo","Now","Proposed"].map(text=>make(mode,"button",text))
+   let showing=0
+   const picker=make(mode,"select")
+   picker.setAttribute("aria-label","Highlight a predicted part on the test photo")
+   make(picker,"option","Whole outline").value="0"
+   for(const [i,name] of (d.inspected||[]).entries()) make(picker,"option","Part · "+name).value=String(i+1)
+   picker.hidden=!d.inspected?.length
+   const readout=make(mode,"output")
+   const draw=index=>{
+     if(!image.naturalWidth)return
+     showing=index
+     picker.disabled=!index
+     readout.textContent=""
+     buttons.forEach((btn,i)=>btn.setAttribute("aria-pressed",String(i===index)))
+     const {width:w,height:h}=d
+     canvas.width=image.width;canvas.height=image.height;ctx.drawImage(image,0,0)
+     const dx=image.width/w,dy=image.height/h
+     if(!index)return
+     const preview=index===2?d.right:d.left
+     const mask=preview&&atob(preview)
+     const marks=atob(d.marks)
+     if(mask){
+       const target=Number(picker.value)
+       const assignment=target?atob(index===2?d.proposed:d.now):null
+       let covered=0,unchecked=0
+       for(let i=0;i<w*h;i++)if(mask.charCodeAt(i)){
+         const chosen=!target||assignment.charCodeAt(i)===target
+         if(chosen){
+           covered++
+           if(!marks.charCodeAt(i))unchecked++
+         }
+         ctx.fillStyle=chosen?"rgba(0,176,163,.56)":"rgba(255,255,255,.22)"
+         ctx.fillRect(i%w*dx,Math.floor(i/w)*dy,dx+.25,dy+.25)
+       }
+       readout.textContent=countText(covered,"green cell")+" · "+unchecked+" unmarked"
+     }
+     for(let i=0;i<w*h;i++){
+       const pair=marks.charCodeAt(i)
+       const state=index===1?[0,1,1,4,4][pair]:pair
+       if(!state)continue
+       const x=(i%w+.5)*dx,y=(Math.floor(i/w)+.5)*dy,r=Math.max(2.6,Math.min(dx,dy)*.27)
+       ctx.strokeStyle="#142f38";ctx.lineWidth=1.6;ctx.fillStyle=state===2?"#ff582d":state===4?"#ffd362":"white"
+       if(state===2||state===4){ctx.fillRect(x-r,y-r,2*r,2*r);ctx.strokeRect(x-r,y-r,2*r,2*r)}
+       else {ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke()}
+     }
+   }
+   buttons.forEach((b,i)=>{b.type="button";b.disabled=i===1&&!d.left||i===2&&!d.right;b.onclick=()=>draw(i)})
+   picker.onchange=()=>draw(showing)
+   image.onload=()=>draw(d.right?2:d.left?1:0)
+   image.src="data:image/jpeg;base64,"+held.preview
+ }
+ const side=make(wrap,'div'),panel=make(side,'div')
+ panel.className="hold"
+ const table=make(panel,"table")
+ const header=make(table,"tr")
+ for(const text of ["Test photo","Marked","Now","Proposed"])make(header,"th",text)
+ for(const row of test.parts){
+   const line=make(table,"tr");line.dataset.lost=String(!!row.lost)
+   for(const val of [row.name,row.marked,prior?row.before:"–",available?row.after:"–"])make(line,"td",String(val))
+ }
+ make(side,"p","Counts show matching labels. A dash means no prediction.").className="hint"
+ make(side,"p","Green shows the selected estimate. Dots mark matches and squares mark misses across all labels. Orange marks lost matches.").className="hint"
+ make(side,"p","Check unmarked areas and the finished mesh separately.").className="hint"
+}
+function dialog({kind,title,total="",text,action,body,offer,test}){
+ $("pin").hidden=!offer;
+ const info=$("checkInfo")
+ info.hidden=!test&&!offer
+ info.dataset.risk=String(!!test?.lost)
+ if(offer)info.textContent="Choose Keep as test to check future lessons against this photo. Its marks stay out of training. The same test is used in every tab of this private lab until you release it or end the session."
+ $("confirm").classList.toggle("comparing",!!test)
+ if(test){info.replaceChildren();testPanel(info,test)}
+ const d=$("confirm");display("kind",kind);display("heading",title);display("detail",text);
+ display("totals",total);display("accept",action);$("evidence").replaceChildren();
+ if(body)$("evidence").append(body);
+ $("veil").hidden=true;d.showModal();$("back").focus();
+ return new Promise(resolve=>{
+   d.onclose=()=>{if(!d.open)$("checkInfo").replaceChildren()};
+   d.oncancel=()=>resolve(false);
+   $("back").onclick=()=>{d.close();resolve(false)};
+   $("pin").onclick=()=>{if(offer){d.close();resolve("pin")}};
+   $("accept").onclick=()=>{d.close();resolve(true)};
+ });
+}
+function change(){
+ if(tab!=="mark"||saved)return Promise.resolve(true);
+ return dialog({kind:"Unsaved workspace",title:"Leave the editor?",text:"Any marks on this page will be discarded.",action:"Leave editor"});
+}
+function page(target,html){
+ tab=target;
+ document.querySelectorAll("[data-tab]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.tab===target)));
+ const home=!current&&target==="review";
+ $("start").hidden=!home;
+ $("history").hidden=target!=="history";
+ pane.hidden=!html;
+ if(html)pane.srcdoc=html;
+ else pane.removeAttribute("srcdoc");
+ $("main").scrollTop=0;
+}
+function paintStats(){
+ display("stats",countText(state.examples,"photo")+" in the "+state.encoder+" collection · "+countText(state.labels,"label")+" · "+countText(state.reviews,"saved comparison"));
+ const support=Object.entries(state.support||{}).map(([key,count])=>key+" × "+count);
+ display("support",support.length?"Photos per label · "+support.join("   /   "):"");
+ const list=document.querySelector("#history tbody");list.replaceChildren();
+ for(const r of state.feedback){
+    const tr=document.createElement("tr");
+    for(const v of [r.role,r.checked,r.disputed,r.missed,r.checkAgain?"Recheck":"Review"]){
+       const el=document.createElement("td");el.textContent=v;tr.append(el);
+    }
+    list.append(tr)
+ }
+ document.querySelector("#history .table").hidden=!state.feedback.length;
+ if(!state.feedback.length)display("stats",$("stats").textContent+". Mark a prediction to compare your correction with the previous lesson.");
+}
+async function navigate(target,anchor){
+ if(tab===target&&!anchor)return;
+ if(!await change())return;
+ if(target==="history"){
+   draw((await send("state")).state);paintStats();page("history");
+   return hint("Corrections are scored only where you supplied marks.");
+ }
+ if(!current&&target==="review"){page("review");return hint("Ready for the first photo.")}
+ if(saved&&target==="mark")return hint(held?.id===current?.id?"Release the test first.":"This study predates a saved lesson. Rebuild before marking it again.",true);
+ const r=await send(target,{id:current?.id});
+ if(target==="library"&&anchor&&/^[a-z0-9-]+$/.test(anchor))
+    r.frame=r.frame.replace("entries.get(location.hash.slice(1))","entries.get("+JSON.stringify(anchor)+")");
+ if(target==="mark"&&pendingGuide){
+    const id=pendingGuide;pendingGuide=undefined;
+    r.frame=r.frame.replace("/*__BD_GUIDE__*/null",()=>JSON.stringify(id));
+ }
+ page(target,r.frame);
+ hint(target==="library"?"The open library contains no project photos or private labels.":target==="mark"?"Only your marks will count. Review them before saving.":held?.id===current?.id?"Test photo. These marks did not enter the project.":saved?"Saved in your project. This study still shows the first attempt.":"Select a surface to check its evidence.");
+}
+for(const button of document.querySelectorAll("[data-tab]"))button.onclick=()=>run(()=>navigate(button.dataset.tab));
+function show(r){
+ current=r;saved=false;draw(r.state);
+ document.querySelector('[data-tab="mark"]').disabled=false;
+ $("rebuild").hidden=false;
+ $("resetPoint").hidden=!r.point;
+ $("mode").value=r.mode;
+ page("review",r.frame);delete r.frame;
+ const source=r.comparison?.method==="photo"?"Photo fallback":r.reason==="current_view"?"Single photo":r.groups?"Project lessons":"Original outline";
+ const tip=r.reason==="select_subject"?" · Click inside the intended subject":r.comparison?.reason==="outline_disagreement"?" · Check subject":r.point?(r.pointApplied?" · Assisted":" · Point unused"):state.encoder==="cpu"&&state.examples<12?" · Add varied examples":" · Click the photo to focus";
+ hint(source+" · "+r.groups+" regions · "+r.backend+tip);
+ display("run",Math.round(r.ms)+" ms · "+r.name);
+}
+$("first").onclick=$("choose").onclick=()=>$("upload").click();
+async function open(file){
+ if(!file||!await change())return;
+ if(file.size>16*1024*1024)throw Error("Please choose a file under 16 MiB.");
+ show(await send("photo",file));
+ if(pendingGuide)await navigate("mark");
+}
+$("upload").onchange=()=>{
+ const f=$("upload").files[0];$("upload").value="";run(()=>open(f),"Building from the photo…");
+};
+$("main").ondragover=e=>{e.preventDefault();$("main").classList.add("drop")};
+$("main").ondragleave=()=>$("main").classList.remove("drop");
+$("main").ondrop=e=>{e.preventDefault();$("main").classList.remove("drop");run(()=>open(e.dataTransfer.files[0]),"Building from the photo…")};
+$("rebuild").onclick=()=>run(async()=>{
+ if(current&&await change())show(await send("build",{id:current.id,mode:$("mode").value,point:current.point}));
+},"Building a new study…");
+$("resetPoint").onclick=()=>run(async()=>{
+ if(current&&await change())show(await send("build",{id:current.id,mode:$("mode").value}));
+},"Building without a point…");
+function showTest(test){
+ if(held && held.key!==test?.key && current?.id===held.id){
+   saved=false;document.querySelector('[data-tab="mark"]').disabled=false;
+ }
+ held=test;
+ $("checkInfo").replaceChildren();
+ $("pinned").hidden=!held;
+ if(held)display("pinned","Test "+held.name+" · Release");
+}
+$("pinned").onclick=()=>run(async()=>{
+ if(!held)return;
+ await send("release",{id:held.id,key:held.key});
+ showTest();
+ hint("Test released for this session. No lesson was saved.")
+});
+async function preview(record){
+ if(!current||tab!=="mark"||saved)return;
+ const id=current.id;
+ showTest((await send("held")).test);
+ const {check:r,confirm}=await send("preview",{id,record,test:held&&{id:held.id,key:held.key}});
+ const counts=new Map();
+ for(const c of record.labels)if(c!==255)counts.set(c,(counts.get(c)||0)+1);
+ const grid=document.createElement("table");
+ function row(vals,head=false){
+  const tr=document.createElement("tr");
+  for(const v of vals){const el=document.createElement(head?"th":"td");el.textContent=v;tr.append(el)}
+  grid.append(tr);
+ }
+ if(r.outcome){
+   row(["Name","Marked","Predicted","Correct"],true);
+   for(const p of r.outcome.parts)row([p.role,p.marked,p.predicted,p.correct]);
+ }else{
+   row(["Name","Marked"],true);
+   for(const [k,count]of counts)row([record.roles[k],count]);
+ }
+ const totals=r.outcome?(r.outcome.advisory?"One example, excluded from guidance. ":r.outcome.assisted?"Assisted, excluded from guidance. ":"")+r.outcome.correct+" of "+r.outcome.reviewed+" marked cells matched the earlier prediction. "+r.outcome.unresolved+" were unresolved.":"This photo has no earlier prediction to score.";
+ const warning=r.revised?(r.customSource?"This updates the original custom source. ":"")+"This replaces the earlier lesson for this photo. Dependent scores expire. ":"";
+ const response=await dialog({kind:"Local · "+state.project,title:r.test?.lost?"Some test marks got worse":r.revised?"Update this lesson?":"Teach these labels?",text:warning+"Saved lessons keep marks and visual features privately. The output folder keeps a study copy.",action:r.test?.lost?"Save despite loss":"Save lesson",body:grid,total:totals,offer:!held&&!current.point&&!r.revised,test:r.test})
+ if(!response){await send("dismiss",{id,confirm});return}
+ if(response==="pin"){
+   const pinned=await send("test",{id,confirm})
+   showTest(pinned);
+   saved=true;document.querySelector('[data-tab="mark"]').disabled=true
+   page("review",(await send("review",{id})).frame)
+   hint("Test only. Open a different photo to preview a new lesson. Release the test before teaching this photo.")
+   return
+ }
+ const reply=await send("save",{id,confirm});
+ saved=true;draw(reply.state);$("mode").value="project";
+ document.querySelector('[data-tab="mark"]').disabled=true;
+ page("review",(await send("review",{id})).frame);
+ hint("Saved. Open a different photo to test transfer. This study shows the earlier build.");
+}
+window.addEventListener("message",e=>{
+ if(e.source!==pane.contentWindow||e.origin!=="null"||pane.hidden||!e.data)return;
+ if(e.data.action==="guide"&&tab==="library"&&typeof e.data.id==="string"&&/^[a-z0-9-]{1,80}$/.test(e.data.id)){
+   return run(async()=>{
+    pendingGuide=e.data.id;
+    if(!current||saved){
+      hint("Layout selected. Open a photo to choose labels in Mark.");
+      return
+    }
+    await navigate("mark")
+   });
+ }
+ if(e.data.action==="preview"&&tab==="mark")run(()=>preview(e.data.record),"Checking your marks…");
+ if(e.data.action==="point"&&tab==="review"&&current)run(async()=>{
+   if(state.encoder==="cpu"&&state.examples<12)return hint("Focus needs the local Metal encoder or 12 varied project examples.",true);
+   const point=e.data.point;
+   const method=state.encoder==="metal"&&state.examples<2&&$("mode").value==="project"?"isolate":$("mode").value;
+   const text=method==="guarded"?"Check the project outline against this photo. Use the photo estimate if the lesson misses the point.":method==="isolate"?"Estimate the outline from this photo around the selected point.":"Use the selected point to choose between groups of examples. It may have no effect with a single group.";
+   if(!await dialog({kind:"Assisted study",title:"Focus a new build?",text:text+" The earlier study stays in the output folder. This does not teach a lesson.",total:"Image pixel "+point.join(", "),action:"Build with point"}))return;
+   $("veil").hidden=false;
+   show(await send("build",{id:current.id,mode:method,point}));
+ },"Building with your point…");
+ if(e.data.action==="go"&&tab==="review"){
+   const dest=e.data.dest;
+   if(dest==="mark.html")run(()=>navigate("mark"));
+   if(typeof dest==="string"&&/^library\.html(#[\w-]+)?$/.test(dest))run(()=>navigate("library",dest.split("#")[1]));
+ }
+});
+$("close").onclick=()=>{
+ if(busy){
+    if(!$("confirm").open&&window.confirm("End this session? Work in progress will finish locally. Unsaved marks in every tab will be lost.")){
+      $("close").disabled=true;
+      send("close").then(()=>{invalid=true; history.replaceState(null,"","/");page("closed");$("final").hidden=false;document.querySelector("nav").hidden=$("close").hidden=true;display("hint","Session closed. Work in progress will finish locally.")})
+       .catch(()=>{$("close").disabled=false;hint("Session unavailable.",true)});
+    }
+    return;
+ }
+ return run(async()=>{
+ if(!await dialog({kind:"End local session",title:"Close the parts lab?",text:"Any unsaved marks will be discarded. Saved lessons and output folders will remain.",action:"End session"}))return;
+ await send("close");
+ invalid=true;
+ page("closed");$("final").hidden=false;
+ document.querySelector("nav").hidden=$("close").hidden=true;
+ history.replaceState(null,"","/");
+ display("run","");display("hint","No further requests are available.");
+});
+};
+run(async()=>{
+ const r=await send("state");draw(r.state,true);
+ showTest((await send("held")).test);
+ page("review");
+ hint(state.examples?"Open a different photo to see which parts transfer.":"Open a photo to start a private study.");
+});
+</script>
+</body>
+</html>

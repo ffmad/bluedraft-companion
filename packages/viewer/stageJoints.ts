@@ -26,7 +26,99 @@ export function isContinuousOrFlybackJoint(j: BlueprintJoint): boolean {
 
 export function defaultJointRestValue(j: BlueprintJoint): number {
   if (typeof j.initial === "number" && Number.isFinite(j.initial)) return j.initial;
+  if ((j.kind || "").toLowerCase() === "oscillate") {
+    return 0.5 * ((j.range[0] ?? 0) + (j.range[1] ?? 0));
+  }
   return j.range[0] < 0 && j.range[1] > 0 ? 0 : (j.range[0] ?? 0);
+}
+
+/** True only when child shares at least one part_id with its direct parent_joint
+ * (e.g. a pull+spin watch crown or dual-axis rocker), distinguishing same-part
+ * stacked 2-DOF controls from distinct-link articulated chains (e.g. lamp arm -> head). */
+export function isSamePartStackedChild(
+  parent: BlueprintJoint,
+  child: BlueprintJoint | null | undefined,
+): boolean {
+  if (!child || child.parent_joint !== parent.id) return false;
+  const parentParts = new Set((parent.part_ids || []).map((p) => p.toLowerCase()));
+  return (child.part_ids || []).some((p) => parentParts.has(p.toLowerCase()));
+}
+
+/** Deterministic profile-aware demo evaluator shared by Stage3D Play Demo and unit tests. */
+export function evalDemoJointValue(
+  j: BlueprintJoint,
+  idx: number,
+  demoClock: number,
+  cycle: number,
+  stagger: number,
+  openSpan: number,
+  peakEnd: number,
+): number {
+  const [lo, hi] = j.range;
+  const kind = (j.kind || "hinge").toLowerCase();
+  if (kind === "oscillate") {
+    const freq = j.freq_hz ?? 4.0;
+    const mid = (lo + hi) * 0.5;
+    const amp = (hi - lo) * 0.5;
+    return mid + Math.sin(demoClock * Math.PI * 2 * freq) * amp;
+  }
+  if (isMomentaryJoint(j)) {
+    const rest = defaultJointRestValue(j);
+    const pulseStart = idx * stagger;
+    const pulseDur = 0.35;
+    if (cycle >= pulseStart && cycle < pulseStart + pulseDur) {
+      const u = (cycle - pulseStart) / pulseDur;
+      const tri = u < 0.4 ? u / 0.4 : 1 - (u - 0.4) / 0.6;
+      const target = Math.abs(hi - rest) >= Math.abs(lo - rest) ? hi : lo;
+      return rest + (target - rest) * (tri * tri * (3 - 2 * tri));
+    }
+    return rest;
+  }
+  if (j.motion_profile === "continuous" || (kind === "spin" && !j.motion_profile && Math.abs(hi - lo) >= 359)) {
+    const dur = Math.max(0.25, j.duration_s || 2.4);
+    const u = ((demoClock / dur) % 1 + 1) % 1;
+    return lo + (hi - lo) * u;
+  }
+  if (j.motion_profile === "flyback") {
+    const start = idx * stagger;
+    const span = Math.max(1.8, j.duration_s || 2.4);
+    if (cycle >= start && cycle < start + span) {
+      const u = (cycle - start) / span;
+      return lo + (hi - lo) * u;
+    }
+    if (cycle >= start + span && cycle < start + span + 0.14) {
+      const u = (cycle - (start + span)) / 0.14;
+      return hi + (lo - hi) * (1 - Math.pow(1 - u, 4));
+    }
+    return lo;
+  }
+  if (j.motion_profile === "ratchet_step") {
+    const start = idx * stagger;
+    const closeStart = peakEnd - idx * (stagger * 0.25);
+    let u = 0;
+    if (cycle >= start && cycle < start + openSpan) u = (cycle - start) / openSpan;
+    else if (cycle >= start + openSpan && cycle < closeStart) u = 1;
+    else if (cycle >= closeStart && cycle < closeStart + openSpan) u = 1 - (cycle - closeStart) / openSpan;
+    u = Math.max(0, Math.min(1, u));
+    const step = Math.max(1e-3, j.step_deg ?? Math.abs(hi - lo));
+    const count = Math.max(1, Math.round(Math.abs(hi - lo) / step));
+    const scaled = u * count;
+    const idxStep = Math.min(count - 1, Math.floor(scaled));
+    const frac = scaled - idxStep;
+    const click = Math.min(1, frac / 0.35);
+    const easedClick = click * click * (3 - 2 * click);
+    const progress = u >= 1 ? 1 : (idxStep + easedClick) / count;
+    return lo + (hi - lo) * Math.max(0, Math.min(1, progress));
+  }
+  const start = idx * stagger;
+  const closeStart = peakEnd - idx * (stagger * 0.25);
+  let t = 0;
+  if (cycle >= start && cycle < start + openSpan) t = (cycle - start) / openSpan;
+  else if (cycle >= start + openSpan && cycle < closeStart) t = 1;
+  else if (cycle >= closeStart && cycle < closeStart + openSpan) t = 1 - (cycle - closeStart) / openSpan;
+  t = Math.max(0, Math.min(1, t));
+  const eased = t * t * (3 - 2 * t);
+  return lo + (hi - lo) * eased;
 }
 
 export function isBipolarMomentary(j: BlueprintJoint): boolean {

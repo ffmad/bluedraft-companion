@@ -5,19 +5,20 @@
     <template #preferences><Preferences :theme="theme" @toggle="toggleTheme"/></template>
   </ProjectWorkspace>
   <SceneDirector v-if="directing" :source="directing" :requested="requestedTake" :projects="projects" @close="closeScene" />
-  <CreationFilm v-if="film" :look :look-status :can-save-look @preview-look="previewLook" @save-look="saveLook" :project="film.project" :revision="film.edition?.revision || sourceRev" :variant="film.edition?.variant" :perform="film.run" :source="film.source" :label="film.label" :live="film.live" :mix="sessionMix" @mix="rememberMix" @close="closeFilm"/>
-  <div class="studio-shell" :inert="portableOpen || !!film || !!directing" :class="{'focus-view': focusMode}">
+  <EditorialStudioModal v-if="editorialOpen" :show-scenes="!!projectHub" @scenes="closeEditorial();projectHub?.openScenes()" :initial-workspace="editorialWorkspace" @close="closeEditorial" />
+  <CreationFilm v-if="film" @mounted="modalMounted=true" :poster="film.poster" :surface-hints="activeProject?.id===film.project ? activeProject?.surfaceHints : undefined" :look :look-status :can-save-look @preview-look="previewLook" @save-look="saveLook" :project="film.project" :revision="film.edition?.revision || sourceRev" :variant="film.edition?.variant" :perform="film.run" :source="film.source" :label="film.label" :live="film.live" :mix="sessionMix" @mix="rememberMix" @close="closeFilm"/>
+  <div class="studio-shell" :inert="portableOpen || !!film || !!directing || editorialOpen" :class="{'focus-view': focusMode,screening:sequenceOpen&&!focusMode&&activeRoute==='project'}">
     <input ref="archivePicker" type="file" accept=".bdproject" hidden @change="importFile" />
-    <header class="app-bar" :class="{'project-bar':activeRoute==='project'}">
+    <header v-if="activeRoute!=='home' || !quickOpen" class="app-bar" :class="{'project-bar':activeRoute==='project'}">
       <div class="app-identity">
-        <button class="wordmark" :title="tr('Projects')" :aria-label="activeRoute==='project'?tr('Projects'):'BlueDraft'" @click="navigateTo('home')">
-          <span class="brand-mark" aria-hidden="true"><StudioIcon name="cube" :size="15" :stroke-width="2.2" /></span>
-          <span v-if="activeRoute!=='project'" class="studio-logo-text">BlueDraft</span>
-          <span v-else class="project-parent">{{ tr('Projects') }}</span>
+        <button class="wordmark" :title="backLabel" :aria-label="backLabel" @click="backToLibrary">
+          <StudioIcon v-if="activeRoute!=='home'" name="arrow-left" :size="18" /><img v-else class="home-logo" src="/icons/icon-192.png?switch" width="29" height="29" alt="">
+          <span v-if="activeRoute!=='project'" class="studio-logo-text">Bluedraft</span>
+          <template v-else><img class="rail-logo" src="/icons/icon-192.png?switch" width="29" height="29" alt=""/><span class="project-parent">{{ homeOrigin?.label || tr("Projects") }}</span></template>
         </button>
         <template v-if="activeRoute==='project'">
           <span class="crumb">/</span>
-          <button class="quick-switch" @click="toggleDrawer('catalog')" :title="tr('Switch project')">
+          <button class="quick-switch" v-model-cover="activeCoverModel" @click="toggleDrawer('catalog')" :title="tr('Switch model')">
             <img v-if="activeProjectThumb" class="switch-thumb" :src="activeProjectThumb" alt="" />
             <span>{{ activeProjectDisplayName }}</span><StudioIcon name="chevron-down" :size="15"/>
           </button>
@@ -27,25 +28,17 @@
           </ChoiceDropdown>
         </template>
       </div>
-      <nav class="mode-switch" :aria-label="tr('Navigation')">
-        <template v-if="activeRoute!=='project'">
-          <button :class="{chosen:activeRoute==='home'}" @click="navigateTo('home')"><StudioIcon name="grid" :size="18"/> {{ tr('Projects') }}</button>
-          <button :class="{chosen:activeRoute==='brain'}" @click="navigateTo('brain')"><StudioIcon name="brain" :size="18"/> {{ tr('Design Brain') }}</button>
-        </template>
-        <template v-else>
-          <button :class="{chosen:mode==='model'}" :aria-pressed="mode==='model'" @click="showModel"><StudioIcon name="cube" :size="18"/> {{ tr('Model') }}</button>
-          <button v-if="activeProject?.glbs.length" class="animate-scene" @click="openScene"><StudioIcon name="scene" :size="18"/> {{ tr('Animate') }}</button>
-          <button :class="{chosen:mode==='blueprint'}" :aria-pressed="mode==='blueprint'" @click="openTool('blueprint')"><StudioIcon name="blueprint" :size="18"/> {{ tr('Blueprint') }}</button>
-          <button :class="{chosen:mode==='creation'}" :aria-pressed="mode==='creation'" @click="openCreation"><StudioIcon name="film" :size="18"/> {{tr('Creation')}}</button>
-          <button :class="{chosen:mode==='review'}" :aria-pressed="mode==='review'" @click="openTool(activeProject?.diffs.length?'diffs':'verify')">
-           <StudioIcon name="shield" :size="18"/> {{ tr('Review') }} <span v-if="attention" class="attention">{{ attention }}</span>
-          </button>
-        </template>
-      </nav>
+      <button v-if="activeRoute==='project' && mode!=='model'" class="return-work" :aria-label="tr('Workspace')" @click="showModel">
+        <StudioIcon name="arrow-left"/><span>{{tr('Workspace')}}</span>
+      </button>
+      <button v-if="activeRoute==='home'" class="library-search" @click="projectHub?.search()" :aria-label="tr('Search everything')">
+        <StudioIcon name="search" :size="17"/><span>{{tr("Search models, workspaces and tools…")}}</span><span class="compact-search">{{tr("Search")}}</span><kbd>⌘ K</kbd>
+      </button>
+      <strong v-else-if="activeRoute!=='project'" class="utility-title">{{ tr(activeRoute==='system'?'Settings':'Design Brain') }}</strong>
       <div class="app-actions">
         <span class="watch-state" :class="{online:sseConnected}" :title="lastReloadLabel"><i/>{{tr(sseConnected?'Live':'Offline')}}</span>
         <button
-          v-if="updates?.hasUpdate"
+          v-if="activeRoute!=='project' && updates?.hasUpdate"
           type="button"
           class="btn update-pill"
           :title="updateActionTooltip"
@@ -55,34 +48,46 @@
           <StudioIcon name="update" :size="15" />
           <span class="update-pill-label">{{ updateActionLabel }}</span>
         </button>
-        <Preferences :theme="theme" @toggle="toggleTheme"/>
+        <Preferences v-if="activeRoute!=='project'" :theme="theme" @toggle="toggleTheme"/>
         <button v-if="activeRoute!=='project'" class="icon-action" :class="{chosen:activeRoute==='system'}" :title="tr('Settings')" @click="navigateTo('system')">
           <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 4l1-2h4l1 2 2 1 2-.1 2.2 3.6-1 2V13l1 2.2-2.2 3.7-2-.1-2 1.1-1 2.1h-4l-1-2.1-2-1-2 .1-2.2-3.8 1-2.2v-2.5l-1-2L5 4.9 7 5z"/><circle cx="12" cy="12" r="3.6"/></svg>
         </button>
         <template v-else>
-          <button
-            class="btn share"
-            :class="{
-              'studio-synced': studioRemote?.remote?.exists && studioRemote.remote.isOwner && !studioRemote.localAhead,
-              'studio-ahead': studioRemote?.remote?.exists && studioRemote.remote.isOwner && studioRemote.localAhead,
-            }"
-            @click="openPublish"
-            :title="studioActionTooltip"
-          >
-            <i v-if="studioRemote?.remote?.exists && studioRemote.remote.isOwner" class="studio-sync-dot" aria-hidden="true" />
-            <StudioIcon :name="audiences[publishAccess.visibility].icon" :size="15" />
-            <span class="share-label">{{ studioActionLabel }}</span>
+          <button class="icon-action work-search" :aria-label="tr('Search actions and parts')" :title="tr('Search actions and parts')+' (⌘ K)'" @click="actionFinder?.open()">
+            <StudioIcon name="search" :size="19"/><kbd>⌘ K</kbd>
+          </button>
+          <button v-if="activeProject && mode==='model'" class="icon-action project-review" :aria-label="tr('Review')" :title="tr('Review')" @click="openTool('diffs')">
+            <StudioIcon name="shield" :size="18"/><span>{{tr('Review')}}</span><b v-if="attention" class="attention">{{attention}}</b>
+          </button>
+          <button v-if="activeProject && !activeProject.archived && mode!=='creation' && nextBuildStep(activeProject)"
+            type="button" class="btn direct-build" :class="{'make-copy':activeProject.managed}" :aria-label="tr(activeProject.managed?'Edit project':nextBuildStep(activeProject)||'Build model')" :title="tr(activeProject.managed?'Edit project':'Build model')"
+            @click="!activeProject.managed && nextBuildStep(activeProject) ? openProjectCreation(activeProject.id) : showBuildOptions()">
+            <StudioIcon :name="activeProject.managed?'edit':'bolt'" :size="16"/><span>{{tr(activeProject.managed?'Edit project':nextBuildStep(activeProject)||"Build")}}</span>
+          </button>
+          <button v-if="sequenceOpen" class="icon-action screening-panel" :aria-label="tr(inspectorOpen?'Collapse inspector':'Expand inspector')" :title="tr('Details, memory, files and tools')" :aria-expanded="inspectorOpen" @click="inspectorOpen ? inspectorOpen=false : showPanel(inspectorTab)"><StudioIcon name="sidebar" :size="18"/></button>
+          <button class="btn direct-export" :aria-label="tr('Share & export')" :title="tr('Share & export')+' · '+studioActionTooltip" @click="openShareDesk()">
+            <StudioIcon name="share" :size="18"/><span>{{tr('Share & export')}}</span>
           </button>
           <DropdownMenu :label="tr('More')">
+            <button type="button" role="menuitem" tabindex="-1" @click="openTool('blueprint')"><StudioIcon name="blueprint"/> {{tr('Blueprint')}}</button>
+            <button type="button" v-if="mode!=='model'" role="menuitem" tabindex="-1" @click="openTool('diffs')"><StudioIcon name="shield"/> {{tr('Review')}}</button>
+            <button type="button" v-if="activeProject?.glbs.length" role="menuitem" tabindex="-1" @click="openScene"><StudioIcon name="scene"/> {{tr('Timeline Studio')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="openEditorial()"><StudioIcon name="film"/> {{tr('Editorial Studio')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="showPanel('files')"><StudioIcon name="folder"/> {{tr('Source & files')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="openMemory(false)"><StudioIcon name="brain"/> {{tr('Design Brain')}}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="navigateTo('system')"><StudioIcon name="wrench"/> {{tr('System & tools')}}</button>
+            <button v-if="activeProject && !activeProject.archived" type="button" role="menuitem" tabindex="-1" @click="showBuildOptions()">
+              <StudioIcon :name="activeProject.managed?'edit':'bolt'"/> {{ tr(activeProject.managed?'Edit project':'Build model') }}
+            </button>
             <button v-if="canIterate && activeProject && !activeProject.archived" type="button" role="menuitem"
               tabindex="-1" :disabled="creatingIteration" @click="startIteration">
               <StudioIcon name="clock"/> {{tr('New iteration')}}
             </button>
-            <button type="button" role="menuitem" tabindex="-1" class="small-share" @click="openPublish"><StudioIcon name="upload"/> {{ studioActionLabel }}</button>
+
             <button type="button" role="menuitem" tabindex="-1" v-if="selectedAsset" @click="changeAccess"><StudioIcon :name="audiences[publishAccess.visibility].icon"/> {{ tr("Studio sharing") }}</button>
             <button type="button" role="menuitem" tabindex="-1" v-if="hasConceptRef" @click="showModel();compareConcept=!compareConcept"><StudioIcon name="split"/> {{tr(compareConcept?'Close comparison':'Compare concept')}}</button>
             <button v-if="activeProject?.glbs.length" type="button" role="menuitem" tabindex="-1" @click="watchFilm()"><StudioIcon name="play"/> {{ tr('Watch creation') }}</button>
-            <button type="button" role="menuitem" tabindex="-1" @click="showModel();runCreationReplay()"><StudioIcon name="film"/> {{ tr('Replay') }}</button>
+            <button type="button" role="menuitem" tabindex="-1" @click="openCreationReplay"><StudioIcon name="film"/> {{ tr('Replay') }}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="enterFocus"><StudioIcon name="maximize"/> {{ tr('Presentation') }}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="openCreation"><StudioIcon name="clock"/> {{ tr('Build history') }}</button>
             <button type="button" role="menuitem" tabindex="-1" @click="autoFollowLive=!autoFollowLive"><StudioIcon name="bolt"/>{{tr(autoFollowLive?'Pause live updates':'Follow live builds')}}</button>
@@ -97,15 +102,16 @@
         </template>
       </div>
     </header>
-    <button v-if="focusMode && !coverOpen" class="exit-focus btn" @click="focusMode=false">Esc · {{tr('Exit')}}</button>
+    <button v-if="focusMode && !coverOpen && !sequenceOpen" class="exit-focus btn" @click="focusMode=false">Esc · {{tr('Exit')}}</button>
 
     <!-- VIEW 1: STUDIO HOMEPAGE VISUAL GALLERY (/) -->
     <main v-if="activeRoute === 'home'" class="studio-main studio-page-main">
-      <ProjectHub
+      <QuickCreate v-if="quickOpen" :theme="theme" @toggle-theme="toggleTheme" :resume="homeDraft" :gallery="spaceBoard.main" @stash="homeDraft=$event" :projects="library" @open="openProjectRoute($event,true)" @added="openSavedIteration({id:$event})" @import="openArchive" @library="setQuick(false)" @guided="setQuick(false); startAssetBrief()" @brain="openMemory(false)" @system="navigateTo('system')" @watch="watchBuild" @editorial="openEditorial($event)"/>
+      <ProjectHub v-else
         :scene-revision="sceneRevision" @animate="directFromHome" @workspace="openEditor"
-        ref="projectHub" :library="library" :builds="projects" :workspaces="workspaces" :connected="sseConnected" :sync="spaceSync" @state="spaceSettings=$event" @visibility="visibilityTarget=$event"
-        @open="openProjectRoute($event, true)" @activity="openProjectCreation" @archive="toggleArchiveProject"
-        @pin="togglePinProject" @setup="setupModalOpen = true" @create="startAssetBrief"
+        ref="projectHub" @editorial="openEditorial()" @human="openStudioMode('human')" @structures="openStudioMode('structures')" :draft="homeDraft" @brain="openMemory" @system="navigateTo('system')" :library="library" :builds="projects" :workspaces="workspaces" :connected="sseConnected" :sync="spaceSync" @state="spaceSettings=$event" @visibility="visibilityTarget=$event"
+        @open="(id,file)=>openProjectRoute(id,true,false,file)" @activity="openProjectCreation" @archive="toggleArchiveProject"
+        @organize="openOrganizeById" @pin="togglePinProject" @setup="setupModalOpen = true" @compose="setQuick(true)" @create="startAssetBrief"
         @import="archivePicker?.click()" @editor="openEditor()" @refresh="fetchCatalog(true,null,true)"
       >
         <template #default="{ projects: visibleLibrary }">
@@ -127,12 +133,22 @@
         @unlink-workspace="unlinkWorkspace"
       />
         </template>
+        <template #recovery>
+          <div v-if="missingLink" class="model-missing" role="alert">
+            <div><strong>{{tr("This model isn’t available here")}}</strong>
+              <p>{{tr("The link may be out of date, or the model may be on another computer.")}}</p>
+            </div>
+            <button class="hub-btn" @click="projectHub?.search()"><StudioIcon name="search"/>{{tr("Find a model")}}</button>
+            <button class="hub-btn" :disabled="retryLink" @click="recheckLink">{{tr(retryLink?'Checking…':'Try again')}}</button>
+            <button class="glyphBtn" :aria-label="tr('Dismiss')" @click="missingLink=''"><StudioIcon name="x"/></button>
+          </div>
+        </template>
       </ProjectHub>
     </main>
 
     <!-- VIEW 2: FULL-WIDTH DESIGN BRAIN (/brain) -->
     <main v-else-if="activeRoute === 'brain'" class="studio-main studio-page-main">
-      <BrainPanel ref="fullBrainRef" @photo-brief="startPhotoBrief" :project="activeProject" :workspaces="workspaces" @open-model="activeProject && openProjectRoute(activeProject.id)" />
+      <BrainPanel ref="fullBrainRef" :models="library" @go-model="openProjectRoute" @photo-brief="startPhotoBrief" :project="activeProject" :workspaces="workspaces" @open-model="activeProject && openProjectRoute(activeProject.id)" />
     </main>
 
     <!-- VIEW 3: SYSTEM & TOOLCHAIN HUB (/system) -->
@@ -154,29 +170,57 @@
 
     <!-- VIEW 4: FOCUSED 3D ASSET WORKBENCH (/project/:id) -->
     <main v-else class="studio-main project-workbench" :data-project-id="activeProjectId">
-      <!-- Top navigation owns the primary surface. The adjacent inspector is independent. -->
+      <ActionFinder ref="actionFinder" v-if="!film && !directing && !portableOpen" :list="allCommands" @start="stageRef?.closeViewMenu()"/>
+      <ImportedPreview v-if="showImported&&importedModel&&activeGlbUrl" :key="activeGlbUrl" :project-src="activeGlbUrl" :project-name="activeProjectDisplayName" @close="showImported=false"/>
+      <SceneRail :imported="importedModel" v-if="railVisible && activeProject" :cover="activeCoverModel && galleryCover(activeCoverModel)" :key="activeProject.id" :project="activeProject" :selected="selectedPartId" :hidden="hiddenParts"
+        @collapse="railFolded=true" @parts="openDrawer('parts')" @tools="actionFinder?.open()" @pick="pickInScene"
+        @visibility="toggleSceneVisibility($event.id)" @all="showAllParts"
+        @replay="openCreationReplay" @blueprint="openTool('blueprint')" @files="showPanel('files')" @brain="showPanel('brain')" @photo="showReferences" />
       <div class="workspace-primary">
-        <CreationCover :look v-if="coverOpen && !film && filmSource" :key="activeProjectId || ''" :source="filmSource"
+        <CreationCover ref="coverRef" :surface-hints="activeProject?.surfaceHints" :look v-if="coverOpen && (!film || !modalMounted) && filmSource" :key="activeProjectId || ''" :source="filmSource"
           :options="filmVariants" :selection="selectedFilmVariant" @choose="chooseFilmVariant"
           :prepared="!!sourceRev" :preview="currentEdition?.preview ?? previewSource" :label="activeProjectDisplayName" @history="coverMode='timeline'"
           :focused="focusMode" @focus="focusMode=!focusMode"
           @rebuild="watchFilm(true,$event)" @film="watchFilm(false,$event)" />
         <div class="stage-workspace" :class="{'creation-open':mode==='creation'}" v-show="showStage&&!coverOpen">
           <div class="orbit-area">
+            <CreationSequence v-if="sequenceOpen && activeProject" :key="activeProject.id"
+              ref="sequenceRef" :project="activeProject" :presenting="focusMode" @presentation="focusMode=!focusMode" :film-available="!!filmSource && !activeProject.pipeline?.active"
+              @options="showBuildOptions()" @request-changes="showBuildOptions(true)" @focus-part="focusFromCreation"
+              @reload="reloadBuild" @review="openTool('verify')" @revision-ready="reviewRevision"
+              @try-movement="tryCreatedMovement" @exit="exitCreation" @film="openCover" @history="openInspectorHistory"/>
+            <button v-if="inspectorHistory && mode==='creation'" class="btn return-sequence" @click="closeInspectorHistory">Six stages</button>
             <div class="model-launch" v-if="!focusMode && !showingStageBoard && mode !== 'creation'">
-            <button class="btn parts-launch" :aria-expanded="partsDocked" @click="toggleDrawer('parts')">
+            <button v-if="!isMobileViewport && railFolded" class="btn unfold-rail" :aria-label="tr('Show scene')" @click="railFolded=false"><StudioIcon name="sidebar"/></button>
+            <button v-if="!railVisible" class="btn parts-launch" :title="tr('Blueprint entries include assembly groups')" :aria-expanded="partsDocked" @click="toggleDrawer('parts')">
               <StudioIcon name="layers" :size="18"/> {{tr('Parts')}} {{activeProject?.blueprint?.parts.length}}
             </button>
-            <button v-if="stageRef?.canRecord&&!stageRef?.capturing" type="button" class="btn arm-take" :title="tr('Record a move')" @click="stageRef.armGesture()">
-              <i class="record-dot"></i>{{tr('Record a move')}}
+            <button v-if="isMobileViewport && !partsDocked" class="btn quick-replay" :aria-label="tr(importedModel?'View model & clips':'Replay creation')" @click="openCreationReplay"><StudioIcon name="play"/><span>{{tr(importedModel?'Clips':'Replay')}}</span></button>
+            <button v-if="!isMobileViewport && activeProject?.glbs.length" class="btn quick-film" @click="openScene"><StudioIcon name="film"/>{{tr('Film')}}</button>
+            <button v-if="stageRef?.canRecord&&!stageRef?.capturing" type="button" class="btn arm-take" :title="tr(stageRef.recordingPerformance?'Stop recording':'Record a move')" @click="stageRef.recordPerformance()">
+              <i class="record-dot"></i><span>{{tr(stageRef.recordingPerformance?'Stop recording':'Record a move')}}</span>
             </button>
+            <div v-if="(stageRef?.namedPoses?.length || 0) > 1 && !stageRef?.capturing" class="model-pose-strip" role="group" :aria-label="tr('Poses')">
+              <button
+                v-for="(pose, pIdx) in (stageRef?.namedPoses || []).slice(0, 4)"
+                :key="pose.id"
+                type="button"
+                class="model-pose-btn"
+                :class="{ active: stageRef?.activePoseId === pose.id }"
+                :aria-pressed="stageRef?.activePoseId === pose.id"
+                :title="`${pose.label} (${pIdx + 1})`"
+                @click="stageRef?.applyNamedPose(pose.id)"
+              >
+                {{ pose.label }}
+              </button>
+            </div>
             </div>
             <Stage3D
               :look :look-status :can-save-look @preview-look="previewLook" @save-look="saveLook"
               ref="stageRef" :theme="theme" :show-model="inspectorTab==='details' && inspectorOpen && !focusMode && mode !== 'creation'"
-              :scene-covered="!!directing"
-              :suspended="coverOpen || !!film || !!directing || portableOpen || !showStage || (isMobileViewport && inspectorOpen)" :project="viewedProject"
-              @show-brain="inspectNote" @present="enterFocus" @camera-take="openFrom3D"
+              :scene-covered="!!directing || sequenceOpen" :defer-content="sequenceOpen"
+              :suspended="sequenceOpen || coverOpen || !!film || !!directing || !!shareDesk || portableOpen || !showStage" :project="viewedProject"
+              @tool-sheet="onToolSheet" @search="actionFinder?.open()" @timeline-studio="openScene" @show-brain="inspectNote" @present="enterFocus" @camera-take="openFrom3D"
               :project-id="activeProject?.id || ''"
               :glb-url="activeGlbUrl"
               :blueprint="activeProject?.blueprint || null"
@@ -193,7 +237,7 @@
               :live-notice="liveNotice"
               :switching-label="switchingProjectLabel"
               :compare-concept="compareConcept"
-              :creation-open="mode==='creation'"
+              :creation-open="mode==='creation' && inspectorHistory"
               :creation-session="creationSession"
               :stage-visible="showStage"
               :has-svg="Boolean(activeProject?.svgUrl)"
@@ -213,9 +257,15 @@
               @open-blueprint="openActiveBlueprintLightbox"
               @open-lightbox="openLightbox"
               @create-pin="createPin"
-            />
+            >
+              <template #revise="{part,adjustMotion}" v-if="mode==='model' && activeProject?.tomlFile && !activeProject.managed && !activeProject.archived && !activeProject.pipeline?.active && activeGlbUrl && !focusMode && !compareConcept">
+                <RevisionBar :adjust-motion="adjustMotion" :key="activeProject.id" :selection="part" :version="activeIteration?.number"
+                  :pins="activeProject.reviews?.filter(p=>!p.resolved).length||0" @pin="startPin()"
+                  @request="showBuildOptions(false,$event)" @deselect="selectedPartId=null"/>
+              </template>
+            </Stage3D>
             <CreationPanel
-              v-if="mode==='creation' && !coverOpen && activeProject?.pipeline"
+              v-if="inspectorHistory && mode==='creation' && !coverOpen && activeProject?.pipeline"
               :project="viewedProject!"
               :pipeline="activeProject.pipeline"
               :stage="previewStep"
@@ -241,6 +291,7 @@
               @actuate-part="onActuateCreationPart"
               @section-part="onSectionCreationPart"
               @toggle-demo="stageRef?.togglePlayDemo()"
+              @apply-pose="(id) => stageRef?.applyNamedPose(id)"
               @toggle-section="stageRef?.toggleSectionQuick()"
               @toggle-explode="stageRef?.toggleExplodeQuick()"
               @open-blueprint="openActiveBlueprintLightbox"
@@ -252,17 +303,35 @@
           :tab="activeTab" @set-tab="openTool" :project="activeProject" :workspaces="workspaces" :doctor="doctor"
           :selected-part-id="selectedPartId" @select-part="onSelectPartFromTree"
           @pin="startPin" @edit="openEditor(activeProject?.tomlFile?activeProject.id:undefined)"
+          @request-changes="showBuildOptions(true,{text:''})"
           @focus-point="focus3dPoint" @toggle-review="toggleReview" @delete-review="deleteReview"
-          @open-lightbox="openLightbox" />
+          @open-lightbox="openLightbox">
+          <template #comparison v-if="selectedAsset && mode==='review' && activeTab==='diffs'">
+            <div class="project-hub in-model-review">
+              <HubReview toolbar :key="activeProjectId" :baseline-id="comparison?.id===activeProjectId ? comparison.base : undefined" :asset="selectedAsset" :current-id="activeProjectId" :access="publishAccess"
+                :busy="reviewBusy" @review="saveModelReview" @inspect="inspectCompared" />
+              <p role="status" v-if="reviewMessage">{{reviewMessage}}</p>
+            </div>
+          </template>
+        </InspectorDrawer>
       </div>
 
-      <div v-if="!focusMode && ((drawerOpen && !partsDocked) || (isMobileViewport && inspectorOpen))"
+      <div v-if="!focusMode && ((drawerOpen && !partsDocked))"
         class="drawer-scrim" @click="dismissOverlays" />
 
-      <InspectorDock v-show="!focusMode" :open="inspectorOpen" :current="inspectorTab"
-        @choose="showPanel" @toggle="inspectorOpen=!inspectorOpen">
-        <div id="model-panel" v-show="inspectorTab==='details'"></div>
-        <InspectorDrawer v-if="panelTool" v-show="inspectorTab!=='details'" ref="inspectorRef"
+      <InspectorDock v-show="!focusMode&&(!sequenceOpen||inspectorOpen)" :open="inspectorOpen" :current="inspectorTab"
+        @choose="showPanel" @toggle="inspectorOpen ? inspectorOpen=false : showPanel(inspectorTab)">
+        <div id="model-panel" v-show="inspectorTab==='details'">
+          <div v-if="mode==='creation' && activeProject" class="source-files">
+            <h3>{{activeProject.displayName || activeProject.name}}</h3>
+            <ModelFacts :project="activeProject"/>
+            <button class="btn" @click="exitCreation">{{tr("Back to model")}}</button>
+          </div>
+        </div>
+        <SourceFiles v-if="inspectorTab==='files' && activeProject" :project="activeProject"
+          @edit="openEditor(activeProject.id)" @load="loadModelFile" />
+        <InspectorDrawer v-if="panelTool" v-show="inspectorTab===panelTool" :models="library"
+          @go-model="openProjectRoute" @all-memory="openMemory(false)" ref="inspectorRef" @export="openShareDesk(true)"
           mode="model" :tab="panelTool" @set-tab="openTool" :note-id="contextNote"
           :project="activeProject" :workspaces="workspaces" :doctor="doctor"
           :updates="updates" :checking-updates="checkingUpdates" :selected-part-id="selectedPartId"
@@ -275,7 +344,7 @@
         <div class="slide-drawer-header">
           <span style="font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 7px;">
             <StudioIcon :name="drawerMode === 'parts' ? 'layers' : 'grid'" :size="14" style="color: var(--cyan);" />
-            {{tr(drawerMode==='parts'?'Parts':'Switch project')}}
+            {{tr(drawerMode==='parts'?'Parts':'Switch model')}}
           </span>
           <div style="display: flex; align-items: center; gap: 4px;">
             <button
@@ -292,9 +361,9 @@
         </div>
 
         <HierarchyTree
-          ref="treeRef"
+          ref="treeRef" :initial-mode="drawerMode" @mode="drawerMode=$event"
           :project="activeProject"
-          :catalog-tree="switcherTree"
+          :catalog-tree="switcherTree" :gallery="spaceBoard.main"
           :active-glb-url="activeGlbUrl"
           :selected-part-id="selectedPartId"
           :hidden-parts="hiddenParts"
@@ -333,9 +402,26 @@
       v-if="newAssetModalOpen"
       :open="newAssetModalOpen" :destination="assetDestination" :photo-brief="photoBrief"
       @close="newAssetModalOpen = false; assetDestination = undefined"
-      @created="onNewAssetCreated"
-      @open-project="openProjectRoute"
+      @created="onNewAssetCreated" @watch="watchBuild"
+      @open-project="openProjectCreation($event,false)"
     />
+
+    <ShareExport v-if="shareDesk && activeProject && activeRoute==='project'" :key="[activeProject.id,shareAsset?.url,shareAsset?.mtimeMs].join('|')" :project="activeProject"
+      :model="shareAsset" :title="activeProjectDisplayName" :access="studioActionLabel" :files="shareDesk==='files'"
+      @publish="shareDesk=null;openPublish()" @close="shareDesk=null"/>
+    <dialog v-if="buildFor" ref="buildDialog" class="modal-backdrop" @keydown.stop :aria-label="tr(buildFor.managed?'Edit project':'Build model')" @close="buildFor=null" @click.self="buildDialog?.close()">
+      <div v-if="buildFor" class="modal-card" style="max-width:540px">
+        <header class="modal-head">
+          <strong style="min-width:0;overflow-wrap:anywhere">{{tr(buildFor.managed?'Edit project':(buildFor.pins||buildFor.request)?'Request changes':'Build model')}}<template v-if="!buildFor.managed"> · {{buildFor.name}}</template></strong>
+          <button class="btn icon-only" :aria-label="tr('Close')" @click="buildDialog?.close()"><StudioIcon name="x"/></button>
+        </header>
+        <div class="modal-body">
+          <PortableCopy v-if="buildFor.managed" :key="buildFor.id" :id="buildFor.id" @created="openEditableCopy"
+            @cancel="buildDialog?.close()" @edit="openImportedBlueprint" />
+          <BuildOptions v-else :id="buildFor.id" in-workbench :from-pins="buildFor.pins" :request="buildFor.request" @watch="watchBuild" @revision="watchRevision" />
+        </div>
+      </div>
+    </dialog>
 
     <OrganizeProjectModal
       v-if="organizingProject"
@@ -424,6 +510,37 @@ import { preparedSource,savedSource,type FilmVariant } from "./creation/live";
 const CreationPanel = defineAsyncComponent(() => import("./components/CreationPanel.vue"));
 import { checkPartIds, projectAtCheckpoint, creationEntry, primaryBuildAsset, distinctStageAsset, stageAsset, usableStage } from "./utils/creation";
 import { createCreationSession, poseForScrub, resetSessionForProject, scrubToStage, stageToScrub } from "./utils/creationSession";
+import ActionFinder from "./components/ActionFinder.vue";
+import { command } from "@bluedraft/viewer/finder.ts";
+import ModelFacts from "./components/ModelFacts.vue";
+import SourceFiles from "./components/SourceFiles.vue";
+const HubReview = defineAsyncComponent(() => import("./components/HubReview.vue"));
+const actionFinder = ref<InstanceType<typeof ActionFinder>>();
+function allCommands() {
+  const commands = [
+    command(tr("Model"),"cube",showModel,"preview"),
+    command(tr("Parts"),"layers",() => {showModel();void openDrawer("parts")},"tree assembly"),
+    command(tr("Details"),"sliders",()=>showPanel("details"),"properties dimensions"),
+    command(tr("Memory"),"brain",()=>showPanel("brain"),"project notes brief"),
+    command(tr("Source & files"),"folder",()=>showPanel("files"),"sculta bp.toml glb"),
+    command(tr("Share & export"),"download",()=>openShareDesk(),"download print stl glb bdproject"),
+    command(tr("Blueprint"),"blueprint",()=>openTool("blueprint"),"drawing"),
+    command(tr("Creation"),"film",openCreation,"stages replay"),
+    command(tr("Review"),"compare",()=>openTool("diffs"),"compare versions changes"),
+    command(tr("Verify"),"shield",()=>openTool("verify"),"checks"),
+    command(tr(activeProject.value?.managed?"Edit project":"Build model"),activeProject.value?.managed?"edit":"bolt",()=>showBuildOptions(),"start rebuild run requests changes copy"),
+    command(tr("Pins"),"pin",()=>openTool("reviews"),"comments feedback"),
+    command(tr("Design Brain"),"brain",()=>openMemory(false),"all notes graph memory"),
+    command(tr("System & tools"),"wrench",()=>navigateTo("system"),"settings software updates doctor"),
+    command(tr("Direct motion"),"activity",()=>{window.location.href="/?create=1&motion=1"},"character animate rig structures"),
+    command(tr("Human studio"),"walk",()=>{window.location.href="/?create=1&human=1"},"human character face eyes expressions dialogue ponytail stairs anatomy"),
+    command(tr("Structures studio"),"structure",()=>{window.location.href="/?create=1&structures=1"},"load force torque break mast truss"),
+    command(tr("Editorial Studio"),"film",()=>openEditorial(),"timeline video movie audio"),
+    command(tr("Blueprint workspace"),"edit",()=>openEditor(),"sketch toml cad editor"),
+  ];
+  if(activeProject.value?.glbs.length) commands.push(command(tr("Timeline Studio"),"scene",openScene,"animate movie shots"));
+  return [...(mode.value==="model"?stageRef.value?.modelOptions() || []:[]), ...commands];
+}
 const InspectorDock = defineAsyncComponent(() => import("./components/InspectorDock.vue"));
 import {workbenchNavigation, type PanelSection} from "./utils/workbench";
 const isMobileViewport = ref(typeof window !== "undefined" ? window.innerWidth <= 960 : false);
@@ -447,10 +564,15 @@ let beforeSubGlbState: {
   glbMtime: number;
   pinned: boolean;
 } | null = null;
+function onToolSheet() {
+  // Avoid stacking two control panels over a compact canvas.
+  if(isMobileViewport.value) { inspectorOpen.value=false; drawerOpen.value=false; }
+}
 function showPanel(section:PanelSection) {
+  if(isMobileViewport.value)stageRef.value?.closeToolSheet();
   drawerOpen.value=false;
   contextNote.value=undefined;
-  if (section!=="details") panelTool.value=section;
+  if (section==="brain" || section==="doctor") panelTool.value=section;
   openPanel(section);
 }
 const previewStep=ref(0),replaying=ref(false);
@@ -472,7 +594,33 @@ async function fetchIterationDiffFor(projId: string) {
   }
 }
 
+const CreationSequence=defineAsyncComponent(()=>import("./components/CreationSequence.vue"));
+const inspectorHistory=ref(false);
+const sequenceRef=ref<{keys:(e:KeyboardEvent)=>void;closeOverlay:()=>boolean;replay:()=>void}>();
+// The project menu uses the same final edit as the Creation transport.
+// Chronological checkpoint playback stays in the history inspector.
+function openCreationReplay(){
+  if(importedModel.value&&activeGlbUrl.value){showImported.value=true;return}
+  coverMode.value="timeline";
+  openCreation();
+  if(sequenceRef.value){sequenceRef.value.replay();return}
+  const id=activeProjectId.value;
+  const stop=watch([sequenceRef,sequenceOpen,activeProjectId],([viewer,open,project])=>{
+    if(!open||id!==project){stop();return}
+    if(viewer){stop();viewer.replay()}
+  },{flush:"post"});
+}
+const sequenceOpen=computed(()=>mode.value==="creation"&&!inspectorHistory.value&&!coverOpen.value&&!film.value);
+function openInspectorHistory(){
+  inspectorHistory.value=true;
+  if (activeProject.value?.pipeline) chooseStage(activeProject.value.pipeline.currentStage);
+}
+function closeInspectorHistory(){
+  if(replaying.value)toggleReplay();
+  inspectorHistory.value=false;
+}
 function openCreation() {
+  inspectorHistory.value=false;
   focusMode.value = false;
   drawerOpen.value = false;
   compareConcept.value = false;
@@ -498,6 +646,12 @@ function openCreation() {
   if (p?.id) void fetchIterationDiffFor(p.id);
 }
 
+async function tryCreatedMovement(version:string) {
+  const id=activeProject.value?.id;
+  await exitCreation();
+  if(id&&activeProject.value?.id===id&&mode.value==="model")
+    await stageRef.value?.tryMovement(version);
+}
 async function exitCreation() {
   if (mode.value !== "creation") {
     showModel();
@@ -539,9 +693,11 @@ async function exitCreation() {
   }
 }
 
-async function openProjectCreation(id:string) {
-  await openProjectRoute(id);
-  if(activeRoute.value==="project" && activeProject.value?.id===id) openCreation();
+async function openProjectCreation(id:string,showOptions=true) {
+  await openProjectRoute(id,true,true);
+  if(activeRoute.value!=="project" || activeProject.value?.id!==id)return;
+  openCreation();
+  if(showOptions&&nextBuildStep(activeProject.value)==="Review & build") await showBuildOptions();
 }
 function setReplayStatus(playing:boolean, stage:number, checkpointUrl?: string | null, checkpointId?: string) {
   const wasPlaying = replaying.value;
@@ -625,6 +781,7 @@ function onCreationScrub(pct: number) {
 }
 function onStageSelectPart(partId: string | null) {
   selectedPartId.value = partId;
+  if (partId && mode.value==="model" && !drawerOpen.value && !inspectorOpen.value && !focusMode.value) showPanel("details");
   if (mode.value === "creation") {
     onCreationSelectPart(partId);
   }
@@ -776,6 +933,12 @@ function onActuateCreationPart(jointId: string) {
 function onSectionCreationPart(partId: string) {
   stageRef.value?.sectionThroughPart(partId);
 }
+async function loadModelFile(url:string) {
+  const project = activeProject.value;
+  if (mode.value === "creation") await exitCreation();
+  else showModel();
+  if (activeProject.value === project) chooseVersion(url);
+}
 function chooseVersion(url:string, checkpointId?: string) {
   stageRef.value?.clearPreview();
   previewStep.value=0;
@@ -796,6 +959,7 @@ function inspectNote(id?:string){
  contextNote.value=id;
 }
 const focusMode=ref(false);
+watch(sequenceOpen,(showing,previous)=>{if(previous&&!showing)focusMode.value=false});
 const portableId=ref<string>(), archive=ref<File>(), archivePicker=ref<HTMLInputElement>();
 const libraryRevision=ref(0);
 function openEditor(id?:string,room=false) {
@@ -803,10 +967,15 @@ function openEditor(id?:string,room=false) {
   portableId.value=id;
   portableOpen.value=true;
 }
+function openArchive(file?:File){
+ if(!file)return archivePicker.value?.click();
+ archive.value=file;
+ openEditor();
+}
 function importFile(event:Event) {
  const input=event.target as HTMLInputElement;
  const file=input.files?.[0];
- if(file){archive.value=file;openEditor()}
+ if(file)openArchive(file);
  input.value="";
 }
 function closeEditor(){
@@ -834,7 +1003,7 @@ function returnFromBrain() {
   if (!isMobileViewport.value) showPanel("details");
 }
 function enterFocus(){
-  if(coverOpen.value){focusMode.value=true;return}
+  if(coverOpen.value||sequenceOpen.value){focusMode.value=true;return}
   showModel();
   compareConcept.value=false;
   focusMode.value=true;
@@ -847,14 +1016,27 @@ function startPin(view?:string){
 function handleShellKey(e: KeyboardEvent){
   if(document.querySelector(".capture-guide[open], .capture-workspace"))return;
   if(document.querySelector(".site-editor"))return;
-  if(document.querySelector(".action-finder[open]"))return;
+  if(document.querySelector("dialog[open], .modal-backdrop"))return;
   if (film.value || directing.value || visibilityTarget.value) return;
   if ((e.target as HTMLElement)?.closest?.(".dropdown-panel, [aria-haspopup][aria-expanded=true]")) return;
   if(e.key==="Escape"){
+    if(stageRef.value?.dismissPlacement()){e.preventDefault();e.stopImmediatePropagation();return}
     if(document.querySelector(".part-more[aria-expanded=true]"))return;
+    if(coverOpen.value&&!focusMode.value&& !e.defaultPrevented){
+      e.preventDefault();e.stopImmediatePropagation();coverMode.value="timeline";
+      void nextTick(()=>document.querySelector<HTMLButtonElement>(".creation-sequence .film-tool")?.focus());
+      return;
+    }
     if(drawerOpen.value && !portableOpen.value) { drawerOpen.value=false; e.stopImmediatePropagation(); return; }
-    if(focusMode.value){focusMode.value=false;e.stopImmediatePropagation();return}
+    if(inspectorOpen.value && activeRoute.value==="project" && !focusMode.value && !e.defaultPrevented){
+      inspectorOpen.value=false;e.stopImmediatePropagation();return;
+    }
+    if(focusMode.value){
+      if(!sequenceOpen.value||!sequenceRef.value?.closeOverlay())focusMode.value=false;
+      e.stopImmediatePropagation();return
+    }
     if(mode.value==="creation"){
+      if(sequenceOpen.value&&sequenceRef.value?.closeOverlay())return;
       if(creationSession.drawerTab){creationSession.drawerTab=null;return}
       if(creationSession.compareMode!=="off"){creationSession.compareMode="off";return}
       if(creationSession.focusedPartId){onCreationSelectPart(null);return}
@@ -867,10 +1049,20 @@ function handleShellKey(e: KeyboardEvent){
   if(portableOpen.value || activeRoute.value!=="project" || (e.target as HTMLElement)?.closest("input,select,textarea,[contenteditable],[role=dialog]"))return;
   if(e.key==="Enter" && (e.metaKey||e.ctrlKey)){e.preventDefault(); if(focusMode.value)focusMode.value=false;else enterFocus();return}
   if(coverOpen.value)return;
+  if(sequenceOpen.value){if(!(e.target as HTMLElement)?.closest("button")&&!e.metaKey&&!e.ctrlKey&&!e.altKey)sequenceRef.value?.keys(e);return}
   if(mode.value==="model" && !e.metaKey && !e.ctrlKey && !e.altKey && e.key==="/") {
     e.preventDefault();
     void openDrawer("parts").then(()=>treeRef.value?.findPart());
     return;
+  }
+  if(mode.value==="model" && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-5]$/.test(e.key)) {
+    const poses = stageRef.value?.namedPoses || [];
+    const target = poses[Number(e.key) - 1];
+    if (target) {
+      e.preventDefault();
+      stageRef.value?.applyNamedPose(target.id);
+      return;
+    }
   }
   if(mode.value==="creation" && !e.metaKey && !e.ctrlKey && !e.altKey){
     const usable = (activeProject.value?.pipeline?.stages || []).filter(usableStage);
@@ -895,14 +1087,68 @@ function handleShellKey(e: KeyboardEvent){
 }
 const sampleRoom=ref(new URLSearchParams(window.location.search).get("blueprints")==="room");
 const portableOpen=ref(sampleRoom.value);
+import RevisionBar from "./components/RevisionBar.vue";
+import SceneRail from "./project/SceneRail.vue";
 import ProjectHub from "./components/ProjectHub.vue";
 const StudioHome = defineAsyncComponent(() => import("./components/StudioHome.vue"));
 const VisibilityDialog = defineAsyncComponent(() => import("./components/VisibilityDialog.vue"));
 import {accessFor,assetScope,audiences,studioSlug,type Scope} from "./utils/visibility";
-import { buildSpace, projectTree, emptySpace, type SpaceState } from "./utils/projectSpace";
+import { galleryCover,namedLibrary,vModelCover } from "./utils/gallery";
+import { buildSpace, projectTree, emptySpace, nextBuildStep, timeOf, failed, reviewFor, type SpaceState } from "./utils/projectSpace";
 const spaceSettings=ref<SpaceState>(emptySpace());
 const projectHub=ref<InstanceType<typeof ProjectHub>>();
 const spaceSync=ref(0);
+const repairSync=ref(0);
+provide("bluedraft.repairSync",repairSync);
+const homeOrigin = ref<ReturnType<InstanceType<typeof ProjectHub>["snapshot"]>>();
+const backLabel = computed(() => activeRoute.value === "home" ? tr("Create 3D") : tr("Back") + " · " + (homeOrigin.value?.label || tr("Home")));
+function rememberHub() {
+  if (activeRoute.value !== "home") return;
+  homeOrigin.value=projectHub.value?.snapshot() ?? (quickOpen.value ? {
+    url:location.pathname+location.search,label:tr("Home"),top:0,filter:"",triage:"All",facet:"All",shelf:"Recent",featuredId:""
+  } : undefined);
+}
+function backToLibrary() {
+  if(activeRoute.value==="home"){setQuick(true);return}
+  const origin = homeOrigin.value;
+  if (!origin) {navigateTo("home");return}
+  drawerOpen.value=false;
+  activeRoute.value="home";
+  pushUrl(origin.url);
+  quickOpen.value=isComposerRoute();
+  void nextTick(() => projectHub.value?.restore(origin.top,origin.filter,origin));
+}
+function openMemory(photos=false) {
+  rememberHub();
+  drawerOpen.value=false;
+  activeRoute.value="brain";
+  pushUrl(photos?"/brain?view=photos":"/brain");
+}
+const reviewBusy = ref(false), reviewMessage=ref("");
+function inspectCompared(id: string) {
+  if(id===activeProjectId.value) showModel();
+  else void openProjectRoute(id,true);
+}
+async function saveModelReview(decision: Record<string, unknown>) {
+  if(reviewBusy.value || !selectedAsset.value || selectedAsset.value.key!==decision.asset)return;
+  const id=activeProjectId.value;
+  reviewBusy.value=true;
+  reviewMessage.value="";
+  try {
+    const result=await fetch("/api/project-space", {
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({...decision,revision:spaceSettings.value.revision}),
+    });
+    const payload=await result.json();
+    if(!result.ok){
+      if(result.status===409){await refreshSwitcher();void fetchCatalog(true,null,true)}
+      throw Error(payload.error || tr("Unable to save review"));
+    }
+    if(payload.state.revision>=spaceSettings.value.revision) spaceSettings.value=payload.state;
+    if(id===activeProjectId.value)reviewMessage.value=tr("Review saved");
+  } catch(error){if(id===activeProjectId.value)reviewMessage.value=String(error)}
+  finally{reviewBusy.value=false}
+}
 import type HierarchyTreeComponent from "./components/HierarchyTree.vue";
 const HierarchyTree = defineAsyncComponent(() => import("./components/HierarchyTree.vue"));
 import StudioIcon from "./components/StudioIcon.vue";
@@ -920,6 +1166,143 @@ const loadInspectorDrawer = () => import("./components/InspectorDrawer.vue");
 const Stage3D = defineAsyncComponent(loadStage3D);
 const InspectorDrawer = defineAsyncComponent(loadInspectorDrawer);
 const SetupProjectModal = defineAsyncComponent(() => import("./components/SetupProjectModal.vue"));
+const BuildOptions = defineAsyncComponent(()=>import("./components/BuildOptions.vue"));
+const QuickCreate = defineAsyncComponent(()=>import("./components/QuickCreate.vue"));
+function isComposerRoute(){
+  const p=location.pathname.replace(/\/+$/,"")||"/";
+  if(p==="/characters"||p==="/human"){
+    history.replaceState(history.state,"","/?create=1&human=1");
+    return true;
+  }
+  if(p==="/structures"){
+    history.replaceState(history.state,"","/?create=1&structures=1");
+    return true;
+  }
+  if(p==="/motion"){
+    history.replaceState(history.state,"","/?create=1&motion=1");
+    return true;
+  }
+  if(location.pathname!=="/")return false;
+  const params=new URLSearchParams(location.search);
+  const screening=params.get('screening')
+  if(screening && /^film-[0-9a-f-]{36}$/.test(screening) && ['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
+    // Resolve the screening before choosing between Projects and the composer.
+    sessionStorage.setItem('bluedraft.film.latest',screening)
+    const here=new URL(location.href)
+    here.searchParams.delete('screening')
+    here.searchParams.set('create','1')
+    history.replaceState(history.state,'',here)
+    return true
+  }
+  return (
+    params.get("create")==="1" ||
+    params.has("human") ||
+    params.has("structures") ||
+    params.has("structure") ||
+    params.get("motion")==="1" ||
+    (!location.search && !location.hash)
+  );
+}
+const homeDraft=shallowRef<import("./utils/homeDraft").HomeDraft>();
+const quickOpen=ref(isComposerRoute());
+function setQuick(open:boolean){
+  quickOpen.value=open;
+  pushUrl(open?"/?create=1":"/?create=0");
+}
+function openStudioMode(view:"human"|"structures"|"motion"){
+  const param = view==="human" ? "&human=1" : view==="structures" ? "&structures=1" : "&motion=1";
+  pushUrl(`/?create=1${param}`);
+  quickOpen.value=true;
+}
+const ShareExport=defineAsyncComponent(()=>import("./components/ShareExport.vue"));
+const shareDesk=ref<"shot"|"files"|null>(null);
+const shareAsset=computed(()=>activeProject.value ? primaryBuildAsset(activeProject.value) : undefined);
+function openShareDesk(files=false){
+  if(!activeProject.value)return;
+  shareDesk.value=files?"files":"shot";
+}
+const buildDialog=ref<HTMLDialogElement>();
+const PortableCopy=defineAsyncComponent(()=>import("./components/PortableCopy.vue"));
+const buildFor=ref<{id:string;name:string;pins:boolean;managed:boolean;request?:{text:string;part?:{id:string;title:string}}}|null>(null);
+function openImportedBlueprint(){
+  if(!buildDialog.value?.open)return;
+  const id=buildFor.value?.id;
+  buildDialog.value?.close();
+  if(id)openEditor(id);
+}
+async function openEditableCopy(id:string){
+  buildDialog.value?.close();
+  autoFollowLive.value=false;
+  await fetchCatalog(true,null,true);
+  manifestCache.delete(id);
+  await openProjectRoute(id,true,true);
+  flashNotice(tr("Your copy is ready. Open Blueprint to edit it."));
+}
+async function showBuildOptions(pins=false,request?:{text:string;part?:{id:string;title:string}}) {
+  if(!activeProject.value)return;
+  buildFor.value={id:activeProject.value.id,name:activeProjectDisplayName.value,pins,request,managed:!!activeProject.value.managed};
+  await nextTick();
+  buildDialog.value?.showModal();
+}
+const pendingComparison=ref<{id:string;base:string;run:string}>();
+const comparison=ref<{id:string;base:string}>();
+async function watchRevision(id:string,run:string) {
+  const base=buildFor.value?.id;
+  if(base && base!==id) pendingComparison.value={id,base,run};
+  await watchBuild(id,run);
+}
+async function reviewRevision(id:string,run:string) {
+  const pending=pendingComparison.value;
+  if(!pending || pending.id!==id || pending.run!==run || activeProjectId.value!==id)return;
+  // Wait for the delivered GLB and its parent to be indexed.
+  for (const delay of [0,350,900,1600]){
+    if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+    const here=()=>pendingComparison.value===pending && activeRoute.value==="project" &&
+      activeProjectId.value===id && mode.value==="creation";
+    if(!here())return;
+    await fetchCatalog(true,null,true);
+    if(!here())return;
+    const versions=selectedAsset.value?.versions || [];
+    const next=versions.find(v=>v.id===id);
+    if(!next?.primaryGlbUrl || !versions.some(v=>v.id===pending.base) || next.pipeline?.active || failed(next))continue;
+    if(activeProject.value?.pipeline?.runId!==run)return;
+    comparison.value={id,base:pending.base};
+    pendingComparison.value=undefined;
+    focusMode.value=false;
+    openTool("diffs");
+    return;
+  }
+}
+async function watchBuild(id:string,run:string){
+  buildDialog.value?.close();
+  autoFollowLive.value=false;
+  await fetchCatalog(true,null,true);
+  manifestCache.delete(id);
+  await openProjectRoute(id,true,true);
+  quickOpen.value=false;
+  if(activeProject.value?.id!==id)return;
+  openCreation();
+  if(activeProject.value.pipeline?.runId!==run)flashNotice(tr("The active run changed. Showing its latest state."));
+}
+async function reloadBuild(){
+  if(!activeProjectId.value)return;
+  await selectProject(activeProjectId.value,true,true);
+  const glb=activeProject.value&&primaryBuildAsset(activeProject.value);
+  if(glb && entryCreationState && mode.value==="creation"){
+    entryCreationState.glbUrl=buildWebGlbUrl(glb.url,glb.mtimeMs||Date.now());
+    entryCreationState.glbMtime=glb.mtimeMs||0;
+    entryCreationState.pinned=false;
+  }
+}
+async function focusFromCreation(id:string){
+  const project=activeProjectId.value;
+  await exitCreation();
+  await nextTick();
+  await stageRef.value?.waitUntilModelReady();
+  if(activeProjectId.value!==project||mode.value!=="model")return;
+  onSelectPartFromTree(id);
+  showPanel("details");
+}
 const NewAssetModal = defineAsyncComponent(() => import("./components/NewAssetModal.vue"));
 const OrganizeProjectModal = defineAsyncComponent(() => import("./components/OrganizeProjectModal.vue"));
 const BrainPanel = defineAsyncComponent(() => import("./components/BrainPanel.vue"));
@@ -960,7 +1343,7 @@ const editorVersions = computed(() => {
   return series.value.find(g => g.iterations.some(i => i.id === id))?.iterations ||
     [{ id: item.id, number: item.iteration ? item.iteration.number : 1, label: item.displayName || item.name }];
 });
-const library = computed(() => libraryProjects(projects.value, series.value));
+const library = computed(() => namedLibrary(libraryProjects(projects.value, series.value)));
 const spaceBoard=computed(()=>buildSpace(library.value,projects.value,workspaces.value,spaceSettings.value));
 const switcherTree=computed(()=>projects.value.some(p=>p.assetKey) ? projectTree(spaceBoard.value) : catalogTree.value);
 const visibilityTarget=ref<Scope>();
@@ -982,12 +1365,32 @@ async function refreshSwitcher() {
 watch([spaceSync,activeRoute],refreshSwitcher,{immediate:true});
 const activeSeries = computed(() => series.value.find(g => g.iterations.some(i => i.id === activeProjectId.value)));
 const activeIteration = computed(() => activeSeries.value?.iterations.find(i => i.id === activeProjectId.value));
-const iterationOptions = computed(() => activeSeries.value?.iterations.map((i, idx) => ({
-  value: i.id,
-  label: [`V${i.number}`, i.label, idx === 0 && tr("Latest")].filter(Boolean).join(" · "),
-})) || []);
+const iterationOptions = computed(() => activeSeries.value?.iterations.map((i, idx) => {
+  const build=projects.value.find(p=>p.id===i.id);
+  const when=build && timeOf(build);
+  const stamp=when?new Date(when).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}):"";
+  const verdict=build && selectedAsset.value && reviewFor(selectedAsset.value,build)?.verdict;
+  const state=build && (nextBuildStep(build) || (failed(build)?"Build failed":
+    verdict==="approved"?"Approved":verdict==="changes"?"Changes requested":!build.primaryGlbUrl?"Draft":""));
+  return { value:i.id, thumb:build && galleryCover(build),
+    label:[`V${i.number}`,i.label,idx===0 && tr("Latest")].filter(Boolean).join(" · "),
+    detail:[state && tr(state), stamp].filter(Boolean).join(" · ") };
+}) || []);
 
+// A new sibling belongs in the version picker. It must not replace the
+// model, camera, paused beat or historical checkpoint being inspected.
+let pickerRequest = 0;
+async function refreshIterationPicker() {
+  const token = ++pickerRequest;
+  try {
+    const res = await fetch("/api/catalog", { cache: "no-store" });
+    if (!res.ok) return;
+    const data: CatalogResponse = await res.json();
+    if (token === pickerRequest) readCatalog(data);
+  } catch { /* Keep the current picker if the connection drops. */ }
+}
 function readCatalog(data: CatalogResponse) {
+  pickerRequest++;
   workspaces.value = data.workspaces || [];
   canIterate.value = !!data.canIterate;
   projects.value = [...(data.projects || []).filter(p => !p.series), ...(data.iterations || [])];
@@ -996,6 +1399,7 @@ function readCatalog(data: CatalogResponse) {
   catalogTree.value = data.series ? data.tree : libraryTree(data.tree || [], series.value);
 }
 const activeProjectId = ref<string>("");
+watch([activeProjectId,activeRoute],()=>{shareDesk.value=null});
 const activeProject = ref<ProjectManifest | null>(null);
 watch(
   () => [activeRoute.value, activeProjectId.value, activeProject.value?.pipeline?.runId || ""] as const,
@@ -1012,6 +1416,10 @@ watch(
   },
 );
 const activeGlbUrl = ref<string | null>(null);
+const ImportedPreview=defineAsyncComponent(()=>import("./components/OpenStudioFile.vue"));
+const showImported=ref(false);
+const importedModel=computed(()=>!!activeProject.value?.tags?.includes('fbx')&&!activeProject.value?.tomlFile);
+watch(activeGlbUrl,()=>showImported.value=false);
 const checkpointEntryId = ref<string | null>(null);
 const viewedProject = computed(() => activeProject.value &&
   projectAtCheckpoint(activeProject.value, activeGlbUrl.value, checkpointEntryId.value));
@@ -1221,7 +1629,7 @@ import { useProjectLook } from "./shaders/projectLook.ts";
 import type { Settings as LookSettings } from "@bluedraft/brain/shaders.mjs";
 const manifestCache = new Map<string, ProjectManifest>();
 const {settings:look,status:lookStatus,canSave:canSaveLook,preview:previewLook,commit:saveLook} =
-  useProjectLook(activeProject,manifestCache);
+  useProjectLook(activeProject,manifestCache,computed(()=>activeRoute.value==="project"));
 const hoveredPrefetched = new Set<string>();
 let projectFetchAbort: AbortController | null = null;
 let selectProjectSeq = 0;
@@ -1239,7 +1647,7 @@ function toThumbUrl(url: string, width = 128): string {
 
 function buildWebGlbUrl(baseUrl: string, mtimeMs: number): string {
   const maxTex = isMobileViewport.value ? 2048 : 4096;
-  return `${baseUrl}?web=1&maxTex=${maxTex}&t=${mtimeMs}`;
+  return `${baseUrl}?web=1&maxTex=${maxTex}&v=4&t=${mtimeMs}`;
 }
 
 const theme = ref<"dark" | "light">(
@@ -1249,8 +1657,24 @@ const theme = ref<"dark" | "light">(
 const drawerOpen = ref(false);
 const drawerMode = ref<"catalog" | "parts">("parts");
 const partsDocked=computed(()=>drawerOpen.value && drawerMode.value==='parts' &&
-  mode.value==='model' && !isMobileViewport.value && !focusMode.value);
+  mode.value==='model' && !focusMode.value);
 watch(drawerOpen,(open)=>{if(!open) stageRef.value?.previewPart(null)});
+const railFolded=ref(false);
+const railVisible=computed(()=>!isMobileViewport.value && !railFolded.value && !drawerOpen.value &&
+  !focusMode.value && mode.value==='model' && !showingStageBoard.value && !!activeProject.value);
+function showReferences(index:number) {
+  const items=(activeProject.value?.refs||[]).filter(r=>r.kind!=="debug").map(r=>({url:r.url,title:r.name}));
+  if(items.length)openLightbox({items,index});
+}
+function toggleSceneVisibility(id:string) {
+  if(!hiddenParts.value.has(id))return hidePart(id);
+  const keep=resolveSoloKeepIds(activeProject.value?.blueprint?.parts||[],id);
+  toggleLayer([...keep.keepIds],false);
+}
+function pickInScene(id:string) {
+  onSelectPartFromTree(id);
+  showPanel("details");
+}
 const compareConcept = ref(false);
 
 const selectedPartId = ref<string | null>(null);
@@ -1275,12 +1699,16 @@ watch(activeRoute,()=>{focusMode.value=false;previewStep.value=0;replaying.value
 const activeProjectDisplayName = computed(() => {
   const proj = activeProject.value;
   if (!proj) return "BlueDraft Studio";
-  return activeSeries.value?.title || proj.displayName?.trim() || humanizeLabel(proj.name);
+  const current=library.value.find(b=>b.id===proj.id||b.series?.iterations.some(i=>i.id===proj.id));
+  return current?.displayName || activeSeries.value?.title || proj.displayName?.trim() || humanizeLabel(proj.name);
 });
 
+const activeCoverModel=computed(()=>projects.value.find(p=>p.id===activeProject.value?.id));
 const activeProjectThumb = computed(() => {
   const proj = activeProject.value;
   if (!proj) return null;
+  const preview=activeCoverModel.value && galleryCover(activeCoverModel.value);
+  if(preview?.startsWith("data:"))return preview;
   if (proj.heroCardUrl) return toThumbUrl(proj.heroCardUrl, 96);
   const hero = proj.renders?.find((r) => /hero|front|beauty|3quarter/i.test(r.key) && !/sheet|showcase|contact/i.test(r.key));
   if (hero) return toThumbUrl(hero.url, 96);
@@ -1302,7 +1730,9 @@ function parseLocationRoute(): { route: StudioRoute; projectId: string | null } 
   }
   const m = pathname.match(/^\/project\/([^/]+)(\/latest)?/);
   if (m) {
-    return { route: "project", projectId: decodeURIComponent(m[1]) + (m[2] || "") };
+    let slug=m[1];
+    try {slug=decodeURIComponent(slug)} catch { /* Show the same recovery for a damaged link. */ }
+    return { route: "project", projectId: slug + (m[2] || "") };
   }
   if (pathname === "/brain" || pathname.startsWith("/brain/")) {
     return { route: "brain", projectId: null };
@@ -1370,7 +1800,24 @@ watch([activeRoute,activeProjectId],([route,id])=>{
 });
 
 const CreationFilm = defineAsyncComponent(()=>import("./components/CreationFilm.vue"));
-const film = ref<{source:string;label:string;project:string;run:boolean;live:boolean;edition?:FilmVariant}|null>(null);
+const EditorialStudioModal = defineAsyncComponent(()=>import("./components/EditorialStudioModal.vue"));
+const editorialOpen = ref(false);
+const editorialWorkspace = ref<string | null>(null);
+function openEditorial(workspaceId?: string | null) {
+  editorialWorkspace.value = workspaceId || null;
+  editorialOpen.value = true;
+}
+function closeEditorial() {
+  editorialOpen.value = false;
+  const url = new URL(location.href);
+  if (url.searchParams.has("editorial")) {
+    url.searchParams.delete("editorial");
+    history.replaceState(history.state, "", url);
+  }
+}
+const modalMounted=ref(false);
+const coverRef=ref<{snapshot:()=>HTMLCanvasElement|undefined}>();
+const film = ref<{poster?:HTMLCanvasElement;source:string;label:string;project:string;run:boolean;live:boolean;edition?:FilmVariant}|null>(null);
 // The optional last take follows swatch changes only during this project visit.
 // Keep its sample data out of history, local storage and network requests.
 let sessionMix:{take:Take;enabled:boolean}|undefined;
@@ -1412,9 +1859,7 @@ const filmSource = computed(()=>{
 });
 // Respect the live timeline whenever work starts, and never kick off a build on navigation.
 const coverOpen=computed(()=>mode.value==="creation" && !!filmSource.value && activeRoute.value==="project" &&
-  !activeProject.value?.pipeline?.active && (coverMode.value==="cover"||
-    (coverMode.value==="auto" && !!sourceRev.value && activeProject.value?.pipeline?.status!=="error" &&
-      !activeProject.value?.pipeline?.stages.some(s=>s.state==="error"))));
+  !activeProject.value?.pipeline?.active && coverMode.value==="cover");
 watch(coverOpen, open => {
   if (!open) {
     focusMode.value=false;
@@ -1465,7 +1910,8 @@ function watchFilm(run=false,live=false){
   if(!filmSource.value)return;
   if(replaying.value)toggleReplay();
   rememberFilm();
-  film.value={run,live,edition:currentEdition.value,source:filmSource.value,label:project.displayName||project.name,project:project.id};
+  modalMounted.value=false;
+  film.value={run,live,poster:run?undefined:coverRef.value?.snapshot(),edition:currentEdition.value,source:filmSource.value,label:project.displayName||project.name,project:project.id};
   const url=new URL(location.href);
   url.searchParams.set("view","film");
   history.replaceState(history.state,"",url);
@@ -1493,12 +1939,20 @@ function setCreationLocation(open: boolean) {
 }
 watch(mode, (current, previous) => {
   if(previous === "creation" && current !== "creation") setCreationLocation(false);
+  if(activeRoute.value!=="project" || current==="creation")return;
+  const url=new URL(location.href);
+  if(["film","scene"].includes(url.searchParams.get("view")||""))return;
+  if(current==="blueprint" || current==="review")url.searchParams.set("view",current);
+  else if(["blueprint","review"].includes(url.searchParams.get("view")||""))url.searchParams.delete("view");
+  if(url.href!==location.href)history.replaceState(history.state,"",url);
 });
 function navigateTo(route: StudioRoute, replace = false) {
+  rememberHub();
   drawerOpen.value = false;
   activeRoute.value = route;
   if (route === "home") {
-    pushUrl("/", replace);
+    quickOpen.value=false;
+    pushUrl("/?create=0", replace);
     projectHub.value?.readLocation();
   }
   else if (route === "brain") pushUrl("/brain", replace);
@@ -1510,7 +1964,10 @@ function navigateTo(route: StudioRoute, replace = false) {
   }
 }
 
-async function openProjectRoute(id: string, exact = false, forceFresh = false) {
+import { selectedFile } from "./project/collection";
+async function openProjectRoute(id: string, exact = false, forceFresh = false, style?:string) {
+  autoFollowLive.value = false;
+  rememberHub();
   drawerOpen.value = false;
   userPinnedGlb.value = false;
   compareConcept.value = false;
@@ -1520,7 +1977,9 @@ async function openProjectRoute(id: string, exact = false, forceFresh = false) {
   }
   activeRoute.value = "project";
   const item = !exact && library.value.find(p => p.id === id);
-  pushUrl(projectLink(item || { id }));
+  const target=new URL(projectLink(item || { id }),location.origin);
+  if(style)target.searchParams.set("style",style);
+  pushUrl(target.pathname+target.search);
   await selectProject(id, false, forceFresh);
 }
 
@@ -1555,22 +2014,53 @@ async function startIteration() {
 function chooseIteration(id: string) {
   // Do not pull the reviewer away from an older design on a build heartbeat.
   autoFollowLive.value = false;
-  openProjectRoute(id, true);
+  const view=mode.value;
+  void openProjectRoute(id, true).then(()=>{
+    if(activeProjectId.value!==id || activeRoute.value!=="project")return;
+    if(view==="blueprint"||view==="review"){
+      openTool(view==="blueprint"?"blueprint":"diffs");
+      const url=new URL(location.href);url.searchParams.set("view",view);
+      history.replaceState(history.state,"",url);
+    }
+  });
 }
 
 function onPopState() {
+  quickOpen.value=isComposerRoute();
   if(directing.value&&!sceneRequested())closeScene();
   const parsed = parseLocationRoute();
   activeRoute.value = parsed.route;
+  const origin=homeOrigin.value;
+  if(parsed.route==="home" && !quickOpen.value && origin?.url===location.pathname+location.search) {
+    void nextTick(()=>projectHub.value?.restore(origin.top,origin.filter,origin));
+  }
   if (parsed.route === "project" && parsed.projectId) {
     const matched = resolveProjectId(parsed.projectId);
     if (matched) selectProject(matched, false);
-    else navigateTo("home", true);
+    else modelMissing(parsed.projectId);
   } else if (parsed.route === "system" && !doctor.value) {
     fetchDoctor(false);
   }
 }
 
+const missingLink=ref(""),retryLink=ref(false);
+watch(activeRoute,route=>{if(route!=="home")missingLink.value=""},{flush:"sync"});
+function modelMissing(id:string){
+  navigateTo("home",true);
+  missingLink.value=id;
+}
+async function recheckLink(){
+  const id=missingLink.value;
+  retryLink.value=true;
+  try{
+    await fetchCatalog(true,null,true);
+    if(!id||id!==missingLink.value||activeRoute.value!=="home")return;
+    const target=resolveProjectId(id);
+    if(target)await openProjectRoute(target,true,true);
+    else flashNotice(tr("Still unavailable. Try searching for another version."));
+  }catch{flashNotice(tr("Could not refresh the project list."))}
+  finally{retryLink.value=false}
+}
 function resolveProjectId(rawSlug: string): string | null {
   if (rawSlug.endsWith("/latest")) {
     const projectId = rawSlug.slice(0, -"/latest".length);
@@ -1611,7 +2101,7 @@ function flashNotice(msg: string) {
 }
 
 function prefetchProjectManifests() {
-  for (const p of library.value) {
+  for (const p of library.value.slice(0,4)) {
     if (manifestCache.has(p.id) || p.id === activeProjectId.value) continue;
     fetch(`/api/project/${encodeURIComponent(p.id)}`)
       .then((r) => (r.ok ? r.json() : null))
@@ -1645,6 +2135,7 @@ function onHoverProjectCard(id: string) {
 }
 
 async function openDrawer(mode: "catalog" | "parts") {
+  if(isMobileViewport.value)stageRef.value?.closeToolSheet();
   drawerMode.value = mode;
   drawerOpen.value = true;
   if (isMobileViewport.value || mode === "parts") inspectorOpen.value = false;
@@ -1688,10 +2179,11 @@ function openTool(tab: InspectorTab | 'details') {
     return;
   }
   stageRef.value?.toggleTimeline(false);
+  stageRef.value?.closeToolSheet();
   if(replaying.value)stageRef.value?.stopReplay();
   drawerOpen.value=false;
   compareConcept.value=false;
-  if (isMobileViewport.value) inspectorOpen.value=false;
+  inspectorOpen.value=false;
   showPage(tab);
 }
 
@@ -1756,7 +2248,7 @@ function applyCatalogSnapshot(data: CatalogResponse) {
   if (activeRoute.value === "project" && activeProjectId.value) {
     const stillExists = projects.value.some((p) => p.id === activeProjectId.value);
     if (stillExists) selectProject(activeProjectId.value, true);
-    else navigateTo("home", true);
+    else modelMissing(activeProjectId.value);
   }
 }
 
@@ -1783,7 +2275,7 @@ async function fetchCatalog(
     if (parsed.route === "project" && parsed.projectId) {
       const target = resolveProjectId(parsed.projectId);
       if (target) await selectProject(target, false);
-      else navigateTo("home", true);
+      else modelMissing(parsed.projectId);
     }
     return;
   }
@@ -1820,7 +2312,7 @@ async function fetchCatalog(
       const nextStamp = `${activeProject.value?.updatedAtMs || 0}:${nextPipe?.status || ""}:${nextPipe?.events?.length || 0}:${nextPipe?.message || ""}`;
       // Last save can be coalesced with a chapter change. Follow that final
       // stage too, even when the producer has already reported "done".
-      if (mode.value === "creation" && nextPipe && (nextPipe.active ||
+      if (mode.value === "creation" && !sequenceOpen.value && nextPipe && (nextPipe.active ||
         (nextPipe.events?.length || 0) > prevEvCount) && nextStamp !== prevStamp) {
         const added = Math.max(0, (nextPipe.events?.length || 0) - prevEvCount);
         if (!creationSession.followLive) {
@@ -1836,6 +2328,14 @@ async function fetchCatalog(
       }
     }
   }
+}
+
+function rememberModel(id:string) {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem("bd:recent-models") || "[]");
+    const previous = Array.isArray(ids) ? ids.filter(key => key !== id && typeof key === "string") : [];
+    localStorage.setItem("bd:recent-models", JSON.stringify([id, ...previous].slice(0, 24)));
+  } catch { /* Browsing still works without local storage. */ }
 }
 
 async function selectProject(id: string, isHotReload = false, forceFresh = false) {
@@ -1878,14 +2378,14 @@ async function selectProject(id: string, isHotReload = false, forceFresh = false
   activeProjectId.value = id;
   activeProject.value = manifest;
 
-  const bestGlb = primaryBuildAsset(manifest) || null;
+  const bestGlb = selectedFile(manifest.glbs,location.search) || primaryBuildAsset(manifest) || null;
   let chosenGlb = bestGlb;
   if (userPinnedGlb.value && prevGlbBase) {
     const stillExists = manifest.glbs.find((g) => g.url === prevGlbBase);
     if (stillExists) chosenGlb = stillExists;
   }
 
-  const pausedCreationReload = isHotReload && mode.value === "creation" && !creationSession.followLive;
+  const pausedCreationReload = isHotReload && mode.value === "creation" && (sequenceOpen.value || !creationSession.followLive);
   if (!pausedCreationReload) {
     if (chosenGlb) {
       const changedFile = chosenGlb.url !== prevGlbBase;
@@ -1909,6 +2409,7 @@ async function selectProject(id: string, isHotReload = false, forceFresh = false
   }
 
   if (prevId !== id) {
+    reviewMessage.value="";
     inspectorTab.value="details";
     panelTool.value=undefined;
     contextNote.value=undefined;
@@ -1926,9 +2427,15 @@ async function selectProject(id: string, isHotReload = false, forceFresh = false
     void fetchIterationDiffFor(id);
   }
   if (!isHotReload && activeRoute.value === "project") {
+    rememberModel(id);
+    const qs = new URLSearchParams(location.search);
+    const explicitModelView = qs.get("view") === "model";
     if (hasCreationLocation()) openCreation();
     else if (filmRequested()) void openRequestedFilm();
     else if (sceneRequested()) void nextTick(openScene);
+    else if(qs.get("view")==="review")openTool("diffs");
+    else if(qs.get("view")==="blueprint")openTool("blueprint");
+    else if (!explicitModelView && !manifest.glbs?.length && (manifest.pipeline?.active || /^(failed|error|blocked)$/i.test(manifest.pipeline?.status||""))) openCreation();
     else showModel();
   }
   switchingProjectLabel.value = "";
@@ -2027,7 +2534,7 @@ function onWorkspaceRegistered(res: SetupWorkspaceResponse) {
 function onNewAssetCreated(payload: { catalog: CatalogResponse; project: ProjectSummary | null }) {
   applyCatalogSnapshot(payload.catalog);
   if (payload.project) {
-    flashNotice(`Created live brief: ${payload.project.displayName || humanizeLabel(payload.project.name)}`);
+    flashNotice(tr("Brief saved")+" · "+(payload.project.displayName || humanizeLabel(payload.project.name)));
   }
 }
 
@@ -2080,10 +2587,10 @@ function handleAppBuildChanged(nextBuildId?: string | null) {
   const editingOpen =
     portableOpen.value || newAssetModalOpen.value || setupModalOpen.value || studioPublishOpen.value;
   if (!editingOpen) {
-    flashNotice(tr("Companion updated — reloading…"));
+    flashNotice(tr("Bluedraft updated — reloading…"));
     setTimeout(() => window.location.reload(), 650);
   } else {
-    flashNotice(tr("New Companion version ready — reload when finished"));
+    flashNotice(tr("New Bluedraft version ready — reload when finished"));
   }
 }
 
@@ -2253,6 +2760,7 @@ function onSelectPartFromTree(partId: string | null) {
   selectedPartId.value = partId;
   if (partId) {
     if (!partsDocked.value) showModel();
+    else showPanel("details");
     if(hiddenParts.value.has(partId)){
       hiddenParts.value=new Set();
       isolatedLabel.value=null;
@@ -2284,17 +2792,23 @@ async function createPin(payload: {
   normal: [number, number, number];
   note: string;
   severity: "P0" | "P1";
-}) {
-  if (!activeProject.value) return;
-  const res = await fetch(`/api/reviews/${encodeURIComponent(activeProject.value.id)}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  if (res.ok) {
-    activeProject.value.reviews = await res.json();
+}, complete?:(error?:string)=>void) {
+  const id=activeProject.value?.id;
+  if(!id){complete?.(tr("Open the model again."));return}
+  try{
+    const res=await fetch('/api/reviews/'+encodeURIComponent(id),{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
+    });
+    if(!res.ok)throw new Error("Pin request rejected");
+    const reviews=await res.json();
+    complete?.();
+    if(activeProject.value?.id!==id)return;
+    activeProject.value.reviews=reviews;
     openTool("reviews");
     inspectorRef.value?.refreshBrain();
+  }catch{
+    const message=tr("Couldn’t save the pin. Check the connection and retry.");
+    if(complete)complete(message);else flashNotice(message);
   }
 }
 
@@ -2353,6 +2867,8 @@ function connectSse() {
         lastSseEventId = Math.max(lastSseEventId, Number(msg.eventId));
       }
       if (msg.type === "connected") {
+        // Scoped reconnect deliberately skips sibling runs in playback.
+        repairSync.value++;
         sseConnected.value = true;
         spaceSync.value++;
         if (msg.buildId) handleAppBuildChanged(String(msg.buildId));
@@ -2360,6 +2876,11 @@ function connectSse() {
           if (initialServerBootId && initialServerBootId !== msg.serverBootId && restartingForUpdate.value) {
             window.location.reload();
             return;
+          }
+          if (initialServerBootId && initialServerBootId !== msg.serverBootId) {
+            lastSseEventId = Number(msg.eventId) || 0;
+            manifestCache.clear();
+            void refreshIterationPicker();
           }
           initialServerBootId = String(msg.serverBootId);
         }
@@ -2373,6 +2894,8 @@ function connectSse() {
         if (msg.job?.restarting) waitForRestartAndReload();
       } else if (msg.type === "updates_prefs") {
         if (updates.value) updates.value = { ...updates.value, autoUpdate: Boolean(msg.autoUpdate) };
+      } else if (msg.type === "iterations_changed") {
+        void refreshIterationPicker();
       } else if (msg.type === "space_changed") {
         spaceSync.value++;
       } else if (msg.type === "resync") {
@@ -2380,6 +2903,7 @@ function connectSse() {
         manifestCache.clear();
         void fetchCatalog(true, null, true);
       } else if (msg.type === "other_runs") {
+        if (msg.historyChanged) repairSync.value++;
         const curRunId = activeProject.value?.pipeline?.runId || null;
         const other = (msg.activeRuns || []).find(
           (r: { projectId: string; runId?: string | null }) =>
@@ -2530,10 +3054,11 @@ function installWindowBridge() {
 }
 
 function scheduleIdleSiblingPrefetch() {
-  if (activeRoute.value !== "project" || isMobileViewport.value) return;
+  const eligible = () => activeRoute.value === "project" && !sequenceOpen.value && !isMobileViewport.value;
+  if (!eligible()) return;
   if (prefetchTimer) clearTimeout(prefetchTimer);
   prefetchTimer = setTimeout(async () => {
-    if (activeRoute.value !== "project" || isMobileViewport.value) return;
+    if (!eligible()) return;
     const activeCat = activeProject.value?.category || "";
     const others = library.value
       .filter((p) => !p.archived && p.id !== activeProjectId.value)
@@ -2558,7 +3083,7 @@ function scheduleIdleSiblingPrefetch() {
         glbUrls.push(buildWebGlbUrl(top.url, top.mtimeMs || Date.now()));
       }
     }
-    if (glbUrls.length > 0 && activeRoute.value === "project") {
+    if (glbUrls.length > 0 && eligible()) {
       stageRef.value?.prefetchGlbUrls(glbUrls);
     }
   }, 2400);
@@ -2589,10 +3114,15 @@ function hydrateFromServerBoot(): "hydrated" | "deferred" | "none" {
     manifestCache.set(initProj.id, initProj);
     activeProjectId.value = initProj.id;
     activeProject.value = initProj;
+    rememberModel(initProj.id);
+    const initExplicitModel = new URLSearchParams(location.search).get("view") === "model";
     if(hasCreationLocation()) openCreation();
     else if (filmRequested()) void openRequestedFilm();
     else if (sceneRequested()) void nextTick(openScene);
-    const bestGlb = primaryBuildAsset(initProj) || null;
+    else if(new URLSearchParams(location.search).get("view")==="review")openTool("diffs");
+    else if(new URLSearchParams(location.search).get("view")==="blueprint")openTool("blueprint");
+    else if (!initExplicitModel && !initProj.glbs?.length && (initProj.pipeline?.active||/^(failed|error|blocked)$/i.test(initProj.pipeline?.status||""))) openCreation();
+    const bestGlb = selectedFile(initProj.glbs,location.search) || primaryBuildAsset(initProj) || null;
     if (bestGlb) {
       activeGlbMtime.value = bestGlb.mtimeMs || Date.now();
       activeGlbUrl.value = (bestGlb === initProj.glbs[0] && boot.preloadGlbUrl) || buildWebGlbUrl(bestGlb.url, activeGlbMtime.value);
@@ -2600,12 +3130,28 @@ function hydrateFromServerBoot(): "hydrated" | "deferred" | "none" {
   } else if (parsed.route === "project" && parsed.projectId) {
     const matched = resolveProjectId(parsed.projectId);
     if (matched) selectProject(matched, false);
-    else navigateTo("home", true);
+    else modelMissing(parsed.projectId);
   }
   return "hydrated";
 }
 
+function nativeMenuAction(event:Event) {
+  if (document.querySelector("dialog[open],.modal-backdrop") || directing.value || film.value || portableOpen.value || editorialOpen.value) return;
+  const action=(event as CustomEvent).detail;
+  if(action==="settings")navigateTo("system");
+  if(action==="open")archivePicker.value?.click();
+  if(action==="new"){
+    if(activeRoute.value!=="home"){drawerOpen.value=false;activeRoute.value="home"}
+    setQuick(true);
+    void nextTick(()=>document.querySelector<HTMLTextAreaElement>(".quick-create textarea")?.focus());
+  }
+  if(action==="export"){
+    if(activeRoute.value==="project" && activeProject.value) openShareDesk();
+    else flashNotice(tr("Open a model to export it."));
+  }
+}
 onMounted(() => {
+  window.addEventListener("bd-menu",nativeMenuAction);
   window.addEventListener("keydown",handleShellKey,true);
   applyTheme(theme.value);
   window.addEventListener("resize", onWindowResize);
@@ -2638,9 +3184,14 @@ onMounted(() => {
     setTimeout(() => void fetchStudioStatus(true), 1200);
   }
   checkDeepLinkImport();
+  const initialEditorial = new URLSearchParams(location.search).get("editorial");
+  if (initialEditorial !== null) {
+    openEditorial(initialEditorial && initialEditorial !== "1" && initialEditorial !== "true" ? initialEditorial : null);
+  }
 });
 
 onBeforeUnmount(() => {
+  window.removeEventListener("bd-menu",nativeMenuAction);
   window.removeEventListener("keydown",handleShellKey,true);
   window.removeEventListener("resize", onWindowResize);
   window.removeEventListener("popstate", onPopState);
@@ -2651,3 +3202,37 @@ onBeforeUnmount(() => {
   if (prefetchTimer) clearTimeout(prefetchTimer);
 });
 </script>
+
+<style scoped>
+.return-sequence { position:absolute; left:12px; top:12px; z-index:45; }
+</style>
+<style>
+/* The workbench keeps its controls in place across modes. Only the film surround changes. */
+.studio-shell:has(.arrange-overlay) .model-launch{display:none!important}
+.studio-shell.screening .app-bar.project-bar{
+  --bg-panel:#131821;--bg-root:#10151e;--bg-hover:#222b39;--border:#ffffff22;
+  --text-main:#fafcff;--text-muted:#acb9ce;--cyan:#9ad8ff;--cyan-soft:#204576;
+  background:#12161e;color:#f0f6ff;border-bottom:1px solid #ffffff14;box-shadow:none
+}
+.screening .project-bar :is(.wordmark,.quick-switch,.app-actions>.btn,.app-actions>.icon-action,.iteration-picker button,.mode-switch button:not(.btn)){
+ color:#c6d0df;background:transparent;border-color:transparent;box-shadow:none
+}
+.screening .project-bar .quick-switch,.screening .project-bar .wordmark{color:#fff}
+.screening .project-bar .app-actions>.btn{border-color:#ffffff21}
+.screening .project-bar .mode-switch button:not(.btn).chosen{background:#253144;color:#f1f9ff;border-radius:10px;box-shadow:0 1px 0 #ffffff21 inset}
+.screening .project-bar .mode-switch button:not(.btn).chosen svg{color:#77caff}
+.screening .project-bar .mode-switch button:not(.btn).chosen::after{display:none}
+.screening .project-bar .app-actions kbd{color:#afbdd5;background:#1c222e;border:1px solid #ffffff26}
+.screening .project-bar :is(.wordmark,.quick-switch,.app-actions>.btn,.app-actions>.icon-action,.mode-switch button:not(.btn)):hover{color:white;background:#283446}
+.screening .project-bar .mode-switch{padding-block:6px}
+@media (min-width:1150px){
+ .screening .app-bar.project-bar .mode-switch button:not(.btn){padding-inline:11px}
+}
+.screening .project-bar .screening-panel[aria-expanded=true]{color:#7cd0ff;background:#253144}
+@media (max-width:650px){
+ .screening .project-bar .app-actions{gap:1px}
+ .screening .project-bar .app-actions>.icon-action{min-width:37px}
+ .screening .project-bar .mode-switch{padding:2px 6px 6px}
+ .screening .project-bar .mode-switch button:not(.btn){min-height:43px}
+}
+</style>

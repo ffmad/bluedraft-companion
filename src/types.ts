@@ -1,3 +1,4 @@
+import type {MateRecord} from "../packages/project-runtime/typed-mates.mjs";
 import type { BlueprintJoint, SimSpec } from "@bluedraft/simulation/types.ts";
 import type { LightingSpec } from "@bluedraft/viewer/stageLighting.ts";
 export * from "@bluedraft/simulation/types.ts";
@@ -9,6 +10,34 @@ export type {
   LightingPortalSpec,
 } from "@bluedraft/viewer/stageLighting.ts";
 
+export interface ProduceVerdicts {
+  schema?: string;
+  elapsedMs?: number | null;
+  stale?: boolean;
+  staleReason?: string | null;
+  modelSha256?: string | null;
+  currentModelSha256?: string | null;
+  technical: {
+    status: "passed" | "failed";
+    passed: boolean;
+    blockers: string[];
+  };
+  visual: {
+    status: "passed" | "failed" | "uncertain" | "skipped" | "pending";
+    passed: boolean;
+    state: string;
+    review: string;
+    skipReason: string | null;
+    blockers: string[];
+    uncertain: string[];
+  };
+  release: {
+    status: "ready" | "blocked" | "needs_visual_review";
+    ready: boolean;
+    reasons: string[];
+  };
+}
+
 export interface ProjectSummaryInfo {
   parts: number;
   joints: number;
@@ -16,6 +45,7 @@ export interface ProjectSummaryInfo {
   geoPassed: boolean | null;
   geoP0: number | null;
   dfmPassed?: boolean | null;
+  dfmAdvisories?: number;
   dfmP0?: number | null;
   dfmP1?: number | null;
   texPassed: boolean | null;
@@ -28,6 +58,7 @@ export interface ProjectSummaryInfo {
   ecadPassed?: boolean | null;
   ecadDrcErrors?: number | null;
   ecadComponents?: number | null;
+  produceVerdicts?: ProduceVerdicts | null;
 }
 
 export interface ChildBlueprintRef {
@@ -36,6 +67,8 @@ export interface ChildBlueprintRef {
 }
 
 export interface ProjectSummary {
+  projectId?: string;
+  brainPageId?: string;
   assetKey?: string;
   buildRevision?: string;
   openPins?: number;
@@ -131,8 +164,10 @@ export interface ProjectIteration {
   originalName?: string;
   parentId?: string;
   parentRevision?: string;
+  parentHistory?: string;
   sourceRevision?: string;
   layoutOnly?: boolean;
+  embeddedFinish?: boolean;
 }
 
 export interface ProjectSeries {
@@ -219,6 +254,11 @@ export interface PipelineStageItem {
 }
 
 export interface PipelineEvent {
+  construction?:import("@bluedraft/brain/construction-score.mjs").ConstructionRecord;
+  finish?: {model:string;look?:import("@bluedraft/brain/shaders.mjs").ProjectLook;hints:Record<string,string>};
+  capturedAt?: string;
+  evidence?: import("./utils/creationTrack").Evidence;
+  evidenceUnavailable?: boolean;
   time: string;
   seq?: number;
   runId?: string | null;
@@ -476,6 +516,7 @@ export interface BlueprintPart {
   parent?: string | null;
   depth?: number;
   detail_level?: string;
+  sub_blueprint?: string | null;
   child_blueprint?: string | null;
   mesh_patterns?: string[];
   provenance?: string;
@@ -522,6 +563,7 @@ export interface MassBalance {
 }
 
 export interface SolvedBlueprint {
+  mates?: MateRecord[];
   spec_hash?: string;
   name: string;
   category: string;
@@ -560,6 +602,9 @@ export interface VerifyDefect {
 }
 
 export interface GeoVerifyReport {
+  spec_hash?: string;
+  glb_sha256?: string;
+  mate_checks?: MateRecord[];
   blueprint_name: string;
   units: string;
   mesh_count: number;
@@ -773,14 +818,18 @@ export interface MechVerifyReport {
 }
 
 export interface ProjectManifest {
+  studioCover?:{url:string;sha:string;model:string};
+  managed?: boolean;
   hasReferenceBrief?: boolean;
   look?: import("@bluedraft/brain/shaders.mjs").ProjectLook;
   lookRevision?: string;
+  surfaceHints?: Record<string,string>;
   lookError?: string;
   spatial?: { available: boolean; sources: string[] };
   viewedCheckpoint?: CreationCheckpoint;
   presentation?: {
     cameraDirection?: [number, number, number];
+    openingShot?: { eye: [number,number,number]; target: [number,number,number]; fov: number };
     lighting?: "soft";
     referenceSubjects?: Record<string, string>;
   };
@@ -814,7 +863,10 @@ export interface ProjectManifest {
   svgUrl: string | null;
   blueprint: SolvedBlueprint | null;
   glbs: GlbEntry[];
+  creationIntake?: import("./utils/creationTrack").Opening;
   refs: RefImageEntry[];
+  sheetManifest?: SheetManifest | null;
+  decisionGates?: Record<string, DecisionGateReceipt> | null;
   traces?: RefImageEntry[];
   traceData?: TraceRegistration[];
   decals?: RefImageEntry[];
@@ -824,16 +876,100 @@ export interface ProjectManifest {
   subParts?: SubPartStatus[];
   diffs: EdgeDiffEntry[];
   geoReport: GeoVerifyReport | null;
+  characterReport?: Record<string, any> | null;
   dfmReport?: DfmReport | null;
   mechReport?: MechVerifyReport | null;
   texReport: TexVerifyReport | null;
+  produceVerdicts?: ProduceVerdicts | null;
   checks?: ScopedCheckItem[];
   checkScopes?: CheckScopeMap;
   ecad?: ProjectEcadInfo | null;
   reviews: ReviewPin[];
+  reviewCamera?: { az: number; el: number; fov: number; reference?: string | null } | null;
+  productionPoses?: Array<{
+    name: string;
+    clip?: string | null;
+    time?: number | null;
+    joints?: Record<string, number> | null;
+  }>;
   children: ChildBlueprintRef[];
   pipeline?: PipelineStatus;
   summary: ProjectSummaryInfo;
+}
+
+export interface SheetSubElement {
+  index: number;
+  rel_bbox: [number, number, number, number];
+  px_bbox: [number, number, number, number];
+  area_share: number;
+  rel_to_primary_w?: number;
+  rel_to_primary_h?: number;
+  est_width?: number | null;
+  est_height?: number | null;
+  mirror_of?: number | null;
+  mirror_axis?: string | null;
+  mirror_iou?: number | null;
+  extractedUrl?: string | null;
+}
+
+export interface SheetPanelEntry {
+  name: string;
+  file: string;
+  url?: string | null;
+  row: number;
+  col: number;
+  cell_norm?: [number, number, number, number];
+  fg_bbox: [number, number, number, number];
+  out_size: [number, number];
+  fg_ratio: number;
+  symmetry_x?: number;
+  axis_edge_ratio?: number;
+  element_count: number;
+  elements?: SheetSubElement[];
+}
+
+export interface SheetMirrorPair {
+  panel: string;
+  elem_a: number;
+  elem_b: number;
+  mirror_axis: string;
+  mirror_iou: number;
+  est_width?: number | null;
+  est_height?: number | null;
+}
+
+export interface SheetManifest {
+  schema: string;
+  sheetFile?: string | null;
+  sheetUrl?: string | null;
+  sourceSize?: [number, number] | null;
+  grid: [number, number];
+  splitMode: string;
+  autoReordered?: boolean;
+  views: SheetPanelEntry[];
+  orthoMetrics?: {
+    front_w_over_h?: number | null;
+    side_d_over_h?: number | null;
+    inferred_d_over_w?: number | null;
+    front_back_height_drift_pct?: number | null;
+    front_side_height_drift_pct?: number | null;
+    estimated_dims?: { width: number; height: number; depth: number; units_per_px: number } | null;
+  };
+  mirrorPairs?: SheetMirrorPair[];
+  warnings?: string[];
+}
+
+export interface DecisionGateReceipt {
+  schema?: string;
+  gate?: string;
+  model?: string;
+  status: "passed" | "failed" | "escalate" | "skipped" | "error";
+  passed?: boolean;
+  elapsedMs?: number;
+  blockers?: string[];
+  uncertain?: string[];
+  reason?: string;
+  answers?: Record<string, unknown>;
 }
 
 export interface DoctorTool {
@@ -951,6 +1087,7 @@ export interface BrainPage {
   timeline: string;
   filePath?: string;
   updatedAt: string;
+  revision?: number | string;
   edges: BrainEdge[];
   backlinks?: Array<{ src: string; rel: string }>;
   score?: number;

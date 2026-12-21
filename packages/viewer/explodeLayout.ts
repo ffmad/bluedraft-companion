@@ -167,6 +167,21 @@ export function computeLayeredExplodeVectors(
         continue;
       }
 
+      // Preserve substantial orthogonal lateral/forward separation authored in explode_vec
+      // (e.g. paired left/right internal modules like [-18, 22, 6] & [+18, 22, 6]) so paired
+      // components fan out cleanly in Layered mode instead of hiding behind an upper shroud.
+      if (secondaryVec.lengthSq() < 1e-8) {
+        const maxSecWorld = baseRadius * 0.52;
+        for (let otherIdx = 0; otherIdx < 3; otherIdx++) {
+          if (otherIdx === ax) continue;
+          const comp = ev.getComponent(otherIdx);
+          if (Math.abs(comp) >= rawComp * 0.42) {
+            const worldComp = Math.sign(comp) * Math.min(Math.abs(comp) * opts.bpToWorld, maxSecWorld);
+            secondaryVec.setComponent(otherIdx, worldComp);
+          }
+        }
+      }
+
       if (!buckets.has(cardinal)) buckets.set(cardinal, []);
       buckets.get(cardinal)!.push({
         input: it,

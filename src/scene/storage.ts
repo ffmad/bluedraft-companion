@@ -2,6 +2,11 @@ import { refKey, MAX_BYTES } from "./schema.ts";
 import { uid, exportLength, type Reel, type SourceRef } from "./timeline.ts";
 
 export interface Take {
+  collection?: string;
+  surfaces?: import("../project/fabricSession").SurfacePlacements;
+  fabric?: { contents?:import("../../packages/simulation/contents").StoredItem[]; opening:boolean; inspecting?:boolean; loop?:import("../../packages/simulation/loop").LoopPose };
+  mounts?: Record<string, number[]>;
+  members?: SourceRef[];
   id: string;
   origin: string;
   source: SourceRef;
@@ -14,7 +19,7 @@ export interface Take {
   version: string;
   poster?: string;
 }
-export type PendingTake = { id: string; doc: Reel; frame: number; version?: string; poster?: string };
+export type PendingTake = { fabric?: Take["fabric"]; surfaces?: Take["surfaces"]; mounts?: Record<string, number[]>; collection?: string; id: string; doc: Reel; frame: number; version?: string; poster?: string };
 
 let dbPromise: Promise<IDBDatabase> | undefined;
 function getDB() {
@@ -27,7 +32,7 @@ function getDB() {
       db.createObjectStore("bodies");
     };
     req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error("Close old Companion tabs to enable local saves."));
+    req.onblocked = () => reject(new Error("Close old Bluedraft tabs to enable local saves."));
     req.onsuccess = () => {
       const db = req.result;
       db.onversionchange = () => {
@@ -52,7 +57,7 @@ export async function listTakes(ref?: SourceRef): Promise<Take[]> {
   const db = await getDB();
   const store = db.transaction("takes").objectStore("takes");
   const rows: Take[] = await query(ref ? store.index("origin").getAll(refKey(ref)) : store.getAll());
-  return rows.sort((a, b) => b.saved - a.saved);
+  return rows.filter(t=>!ref||!t.collection).sort((a, b) => b.saved - a.saved);
 }
 export async function loadTake(id: string) {
   const db = await getDB(),
@@ -83,6 +88,7 @@ export async function storeTake(input: PendingTake) {
       const previous = q.result as Take | undefined;
       const fork = previous?.version !== input.version || (previous != null && previous.origin !== origin);
       const take: Take = {
+        ...(input.collection ? {collection:input.collection,members:input.doc.sources,mounts:input.mounts,fabric:input.fabric,surfaces:input.surfaces} : {}),
         id: fork ? uid() : input.id,
         origin,
         source,

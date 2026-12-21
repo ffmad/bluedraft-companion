@@ -1,4 +1,5 @@
 import * as T from "three";
+import { surfaceResolver } from "../../packages/viewer/finish.ts";
 import { StageFinishes } from "../../packages/viewer/stageFinishes.ts";
 import { SceneScreens } from "./screens";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -265,7 +266,7 @@ export class Actor {
 export function createActors(source: Source, gltf: GLTF) {
   const root = gltf.scene;
   const finishes = new StageFinishes();
-  finishes.mount(root);
+  finishes.mount(root, surfaceResolver(source.surfaceHints));
   finishes.apply(source.look);
   root.updateMatrixWorld(true);
   const box = new T.Box3().setFromObject(root);

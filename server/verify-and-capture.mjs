@@ -227,7 +227,7 @@ async function resolveProject(target, port) {
   }
 
   throw new Error(
-    `Project "${target}" not found as a directory or in Companion catalog (checked live/, samples/, and port ${port}).`
+    `Project "${target}" not found as a directory or in Bluedraft catalog (checked live/, samples/, and port ${port}).`
   );
 }
 
@@ -762,8 +762,8 @@ export async function runVerifyAndCapture({
   const proofSheetPath = outSheet ? path.resolve(outSheet) : path.join(rendersDir, "qa_proof_sheet.png");
 
   const sheetTiles = [];
-  if (captures.webgpuAssembled) sheetTiles.push({ label: "WebGPU Companion — Assembled", path: captures.webgpuAssembled });
-  if (captures.webgpuExploded) sheetTiles.push({ label: "WebGPU Companion — Exploded 100%", path: captures.webgpuExploded });
+  if (captures.webgpuAssembled) sheetTiles.push({ label: "WebGPU Bluedraft — Assembled", path: captures.webgpuAssembled });
+  if (captures.webgpuExploded) sheetTiles.push({ label: "WebGPU Bluedraft — Exploded 100%", path: captures.webgpuExploded });
   if (captures.jolteonHero) sheetTiles.push({ label: "Jolteon Metal 3 PT (64 spp)", path: captures.jolteonHero });
   if (captures.webgpuScreen) sheetTiles.push({ label: "Live [sim.displays] Focus", path: captures.webgpuScreen });
   for (const d of diffResults.slice(0, 2)) {

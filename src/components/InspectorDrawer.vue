@@ -1,6 +1,6 @@
 <template>
   <section class="pane-right" :data-tab="activeTab" :class="{'full-review':mode==='review','blueprint-page':mode==='blueprint'}">
-    <nav v-if="mode!=='model'" class="mode-switch inspector-tabs">
+    <nav v-if="mode!=='model' && tabs.length > 1" class="mode-switch inspector-tabs">
       <button v-for="item in tabs" :key="item.tab" :class="{chosen:activeTab===item.tab}" :aria-pressed="activeTab===item.tab" @click="$emit('set-tab',item.tab)">
        <StudioIcon :name="tabIcon[item.tab]" :size="17"/> {{tr(item.label)}} <span v-if="item.count" class="attention">{{item.count}}</span>
       </button>
@@ -11,15 +11,19 @@
         <span v-if="belowTarget(project).length" class="signal">{{tr('Below target')}} · {{belowTarget(project).length}} / {{diffs.length}}</span>
         <span v-else>{{diffs.length ? tr('Views')+' · '+diffs.length : '—'}}</span>
       </div>
-      <div><strong><StudioIcon name="cube" :size="17"/> {{tr('Geometry')}}</strong><span>{{geo ? tr(geo.passed?'Passed':'Check failed') : '—'}}</span></div>
+      <div><strong><StudioIcon name="cube" :size="17"/> {{tr('Geometry')}}</strong><span>{{needsFitCheck ? tr('Recheck') : geo ? tr(geo.passed?'Passed':'Check failed') : '—'}}</span></div>
       <div><strong><StudioIcon name="palette" :size="17"/> {{tr('Textures')}}</strong><span>{{tex ? tr(tex.passed?'Passed':'Check failed') : '—'}}</span></div>
       <div class="action-row">
-        <button class="btn" @click="$emit('pin',activeDiff?.id)"><StudioIcon name="pin"/> {{ tr('Pin note') }}</button>
-        <button class="btn primary" @click="copyAiBrief"><StudioIcon :name="copiedBrief?'check':'copy'" :size="17"/> {{tr(copiedBrief?'Copied':'Copy AI fix brief')}}{{briefNotes.length?' + '+briefNotes.length:''}}</button>
+        <button class="btn" :aria-label="tr('Pin note')" :title="tr('Pin note')" @click="$emit('pin',activeDiff?.id)"><StudioIcon name="pin"/> {{ tr('Pin note') }}</button>
+        <button v-if="project?.tomlFile && !project.archived && !project.pipeline?.active" class="btn edit-model" :class="{primary:activeTab!=='diffs'}" @click="$emit('request-changes')"><StudioIcon name="edit"/> {{tr(project.managed?'Edit project':'Edit model')}}</button>
+        <span id="review-actions" v-if="activeTab==='diffs'"></span>
+        <button class="btn copy-notes" :aria-label="tr(copiedBrief?'Copied':'Copy AI fix brief')" :title="tr(copiedBrief?'Copied':'Copy AI fix brief')" @click="copyAiBrief"><StudioIcon :name="copiedBrief?'check':'copy'" :size="17"/><span>{{tr(copiedBrief?'Copied':'Copy brief')}}{{briefNotes.length?' + '+briefNotes.length:''}}</span></button>
       </div>
     </div>
+    <VerdictBadges v-if="mode==='review' && project?.produceVerdicts" :verdicts="project.produceVerdicts" compact style="margin: 8px 12px 0;" />
     <div class="panel-scroll" :class="{'brain-container':activeTab==='brain'}" :key="activeTab">
-      <button v-if="activeTab==='blueprint' && project?.tomlFile" class="btn primary edit-source" @click="$emit('edit')">
+      <ModelFacts v-if="project && (activeTab==='blueprint'||activeTab==='verify')" :project/>
+      <button v-if="activeTab==='blueprint'  && project?.tomlFile" class="btn primary edit-source" @click="$emit('edit')">
         <StudioIcon name="edit" :size="17"/> {{ tr('Edit blueprint') }}
       </button>
 
@@ -30,10 +34,10 @@
           <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
             <div>
               <div style="font-size: 13px; font-weight: 700; color: var(--text-main);">
-                {{ humanizeLabel(project?.name || bp.name) }}
+                {{ project?.displayName || (/[A-Z\s]/.test(project?.name || bp.name || "") ? (project?.name || bp.name) : humanizeLabel(project?.name || bp.name)) }}
               </div>
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">
-                {{ bp.parts.length }} {{tr('parts')}} · {{ bp.joints.length }} {{tr('joints')}} · {{ bp.mass_balance ? `${fmtNum(bp.mass_balance.total_mass_g, 1)} g` : units }}
+                {{ bp.parts.length }} {{tr('blueprint entries')}} · {{ bp.joints.length }} {{tr('joints')}} · {{massDisplayG!=null ? tr(mech?'Mesh estimate':'Blueprint estimate'):''}} {{ massDisplayG != null ? (massDisplayG >= 1000 ? `${(massDisplayG / 1000).toFixed(2)} kg` : `${fmtNum(massDisplayG, 1)} g`) : units }}
               </div>
             </div>
             <span class="pill" :class="bp.passed ? 'pass' : 'fail'">
@@ -85,17 +89,22 @@
               {{ bp.envelope ? `${fmtNum(bp.envelope.width, 1)} × ${fmtNum(bp.envelope.height, 1)} × ${fmtNum(bp.envelope.depth, 1)}` : "—" }}
             </div>
             <div class="stat-sub">
-              {{ tr('Wall') }} {{ bp.envelope?.wall_thickness ?? "—" }}{{ units }} · R{{ bp.envelope?.corner_radius ?? "—" }}
+              <template v-if="envelopeMetaParts.length">{{ envelopeMetaParts.join(" · ") }}</template>
+              <template v-else>{{ tr('Envelope solved') }}</template>
             </div>
           </div>
 
           <div class="stat-card">
             <div class="stat-label">{{ tr('Mass & Stability') }}</div>
             <div class="stat-value">
-              {{ bp.mass_balance ? `${fmtNum(bp.mass_balance.total_mass_g, 1)} g` : "—" }}
+              {{ massDisplayG != null ? (massDisplayG >= 1000 ? `${(massDisplayG / 1000).toFixed(2)} kg` : `${fmtNum(massDisplayG, 1)} g`) : "—" }}
             </div>
-            <div class="stat-sub" :style="{ color: bp.mass_balance?.stable ? 'var(--green)' : 'var(--red)' }">
-              <template v-if="bp.mass_balance">
+            <div class="stat-sub" :style="{ color: stabilityPassed === false ? 'var(--red)' : 'var(--green)' }">
+              <template v-if="mech">
+                {{ tr(mech.passed ? "Stable" : "Tip risk") }} · {{ tr('Margin') }}
+                {{ mech.min_tip_margin_mm >= 0 ? "+" : "" }}{{ fmtNum(mech.min_tip_margin_mm, 1) }}{{ units }} · {{ tr('Mesh') }}
+              </template>
+              <template v-else-if="bp.mass_balance">
                 {{ tr(bp.mass_balance.stable ? "Stable" : "Unstable") }} · {{tr('Open margin')}}
                 +{{ fmtNum(bp.mass_balance.worst_open_margin ?? bp.mass_balance.closed_margin, 1) }}{{ units }}
               </template>
@@ -112,7 +121,7 @@
 
           <div class="stat-card">
             <div class="stat-label">{{ tr('Assembly Spec') }}</div>
-            <div class="stat-value">{{ bp.parts.length }} {{tr('parts')}} · {{ bp.joints.length }} {{ tr('joints') }}</div>
+            <div class="stat-value">{{ bp.parts.length }} {{tr('blueprint entries')}} · {{ bp.joints.length }} {{ tr('joints') }}</div>
             <div class="stat-sub">{{ project?.category }} · hash {{ bp.spec_hash?.slice(0, 8) || "local" }}</div>
           </div>
         </div>
@@ -176,10 +185,12 @@
 
       <!-- TAB 2: WRONGNEBULA RED/BLUE DIFFS & REFERENCES -->
       <template v-else-if="activeTab === 'diffs'">
+        <slot name="comparison"/>
         <div v-if="diffs.length === 0" class="list-card">
           <div class="list-card-detail">
-            {{tr('No report')}} · <code>diff_*.json</code> ·
-            <code>bluedraft diff-edges --ref ref_front.jpg --glb model.glb --view front --out diff_front.png</code>.
+            {{tr("No measured reference comparison yet. You can still inspect the model or pin a note.")}}
+            <details><summary>{{tr('How to generate a comparison')}}</summary>
+            <code>bluedraft diff-edges --ref ref_front.jpg --glb model.glb --view front --out diff_front.png</code></details>
           </div>
         </div>
 
@@ -224,12 +235,22 @@
                 @pointermove="moveSwipe"
                 @pointerup="endSwipe"
               >
-                <img
-                  v-if="activeDiff.overlayUrl"
-                  class="compare-layer"
-                  :src="activeDiff.overlayUrl"
-                  :alt="tr('Red/Blue Edge Diff')"
-                />
+                <div v-if="activeDiff.overlayUrl" class="diff-img-stage">
+                  <div class="diff-square-frame">
+                    <img
+                      class="compare-layer"
+                      :src="activeDiff.overlayUrl"
+                      :alt="tr('Red/Blue Edge Diff')"
+                    />
+                    <div
+                      v-if="activeClusterBox"
+                      class="drift-cluster-box"
+                      :style="activeClusterBox.style"
+                    >
+                      <span>{{ activeClusterBox.label }}</span>
+                    </div>
+                  </div>
+                </div>
                 <img
                   v-if="activeDiff.referenceUrl"
                   class="compare-layer"
@@ -271,11 +292,20 @@
                 <button
                   v-if="activeDiff.overlayUrl"
                   type="button"
-                  class="side-by-side-btn"
+                  class="side-by-side-btn diff-img-stage"
                   :title="tr('Zoom')"
                   @click="openActiveDiffLightbox(1)"
                 >
-                  <img :src="activeDiff.overlayUrl" :alt="tr('Red/Blue Edge Diff')" />
+                  <div class="diff-square-frame">
+                    <img :src="activeDiff.overlayUrl" :alt="tr('Red/Blue Edge Diff')" />
+                    <div
+                      v-if="activeClusterBox"
+                      class="drift-cluster-box"
+                      :style="activeClusterBox.style"
+                    >
+                      <span>{{ activeClusterBox.label }}</span>
+                    </div>
+                  </div>
                 </button>
               </div>
             </div>
@@ -313,14 +343,20 @@
               </div>
             </div>
 
-            <!-- Drift Clusters -->
+            <!-- Drift Clusters (hover or click to highlight quadrant on Edge Diff) -->
             <div v-if="activeDiff.report?.worst_drift_clusters?.length" class="section-title">
               <span>{{ tr('Top Drift Clusters') }}</span>
+              <span v-if="pinnedClusterIdx !== null" class="drift-clear-link" @click="pinnedClusterIdx = null">{{ tr('Clear highlight') }}</span>
             </div>
-            <div
+            <button
               v-for="(cl, idx) in activeDiff.report?.worst_drift_clusters?.slice(0, 4) || []"
               :key="idx"
-              class="list-card"
+              type="button"
+              class="list-card drift-cluster-card"
+              :class="{ active: highlightedClusterIdx === idx }"
+              @pointerenter="hoveredClusterIdx = idx"
+              @pointerleave="hoveredClusterIdx = null"
+              @click="pinnedClusterIdx = pinnedClusterIdx === idx ? null : idx"
             >
               <div class="list-card-head">
                 <span>{{ cl.quadrant }}</span>
@@ -332,7 +368,7 @@
                 {{tr('Center')}} ({{ fmtNum(cl.units_center?.[0], 1) }}, {{ fmtNum(cl.units_center?.[1], 1) }} {{ units }}) ·
                 Ref unmatched {{ cl.unmatched_ref_edge_px }}px · Cand {{ cl.unmatched_cand_edge_px }}px
               </div>
-            </div>
+            </button>
           </template>
         </template>
 
@@ -390,16 +426,21 @@
 
       <!-- TAB 3: GEO + TEX VERIFICATION -->
       <template v-else-if="activeTab === 'verify'">
+        <VerdictBadges v-if="project?.produceVerdicts" :verdicts="project.produceVerdicts" default-open style="margin-bottom: 10px;" />
+        <MateChecks :rows="fitRows" />
         <!-- Geometry Verification -->
         <div class="section-title" style="margin-top: 2px;">
           <span>{{ tr('Geometry & Kinematics') }}</span>
-          <span v-if="geo" class="pill" :class="geo.passed ? 'pass' : 'fail'">
+          <span v-if="needsFitCheck" class="pill">{{ tr('Recheck') }}</span>
+          <span v-else-if="geo" class="pill" :class="geo.passed ? 'pass' : 'fail'">
             {{ geo.passed ? "PASS (0 P0)" : `FAIL (${geo.p0_count} P0)` }}
           </span>
         </div>
 
         <div v-if="!geo" class="list-card">
-          <div class="list-card-detail">{{tr('No report')}} · <code>geo_*.json</code></div>
+          <div class="list-card-detail">
+            {{ charReport ? tr('Untested (unknown) · no static mesh GeoVerifyReport') : tr('No report') }} · <code>geo_*.json</code>
+          </div>
         </div>
 
         <template v-else>
@@ -424,7 +465,7 @@
           </div>
 
           <!-- Compact Collapsible Kinematic Layer Connectivity Summary -->
-          <div v-if="geo.layer_connectivity.length > 0" class="layer-summary-card">
+          <div v-if="(geo.layer_connectivity?.length || 0) > 0" class="layer-summary-card">
             <button
               type="button"
               class="layer-summary-toggle"
@@ -452,7 +493,7 @@
           </div>
 
           <!-- Compact Collapsible Sweep Clearance Summary -->
-          <div v-if="geo.sweep_checks.length > 0" class="layer-summary-card">
+          <div v-if="(geo.sweep_checks?.length || 0) > 0" class="layer-summary-card">
             <button
               type="button"
               class="layer-summary-toggle"
@@ -480,7 +521,7 @@
           </div>
 
           <div
-            v-for="(d, idx) in geo.defects"
+            v-for="(d, idx) in (geo.defects || [])"
             :key="idx"
             class="list-card fail"
             style="cursor: pointer;"
@@ -491,6 +532,101 @@
               <span v-if="d.location" class="pill cyan">{{ tr('Focus in 3D') }}</span>
             </div>
             <div class="list-card-detail">{{ d.message }}</div>
+          </div>
+        </template>
+
+        <!-- Character Motion & Rig Verification (strictly separate from static GeoVerifyReport) -->
+        <template v-if="charReport">
+          <div class="section-title" style="margin-top: 10px;">
+            <span>{{ tr('Character Motion & Rig') }}</span>
+            <span class="pill" :class="charReport.integrity_mismatch ? 'fail' : charReport.motion_verification?.passed ? 'pass' : charReport.motion_verification?.needs_recheck ? 'warn' : 'fail'">
+              {{
+                charReport.integrity_mismatch
+                  ? "INTEGRITY MISMATCH"
+                  : charReport.motion_verification?.passed
+                    ? "MOTION VERIFIED"
+                    : charReport.motion_verification?.needs_recheck
+                      ? "NEEDS RECHECK"
+                      : "UNVERIFIED"
+              }}
+            </span>
+          </div>
+          <div class="hero-health-card">
+            <template v-if="charReport.integrity_mismatch">
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span style="font-weight: 700; font-size: 12.5px; color: var(--red, #e11d48);">{{ tr('Stale or Modified Evidence') }}</span>
+                <code style="font-size: 10.5px; color: var(--text-muted);">{{ charReport.actual_glb_sha256 ? String(charReport.actual_glb_sha256).slice(0, 12) : "missing" }}</code>
+              </div>
+              <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; line-height: 1.45;">
+                {{ charReport.stale_reason || tr('Recorded motion metrics and mesh counts are hidden because actor.glb no longer matches its verified SHA-256 digest.') }}
+              </div>
+              <div style="font-size: 10.5px; color: var(--text-dim); margin-top: 6px;">
+                <template v-if="charReport.glb_sha256 && charReport.actual_glb_sha256 && charReport.glb_sha256 === charReport.actual_glb_sha256">
+                  GLB SHA-256: <code>{{ String(charReport.actual_glb_sha256).slice(0, 12) }}</code> · report evidence mismatch
+                </template>
+                <template v-else>
+                  Recorded GLB: <code>{{ String(charReport.glb_sha256 || "none").slice(0, 12) }}</code> ·
+                  On disk: <code>{{ charReport.actual_glb_sha256 ? String(charReport.actual_glb_sha256).slice(0, 12) : "missing" }}</code>
+                </template>
+              </div>
+            </template>
+            <template v-else>
+              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                <span style="font-weight: 700; font-size: 12.5px;">{{ tr('Measured GLB Geometry') }}</span>
+                <code style="font-size: 10.5px; color: var(--text-muted);">{{ String(charReport.actual_glb_sha256 || charReport.glb_sha256 || "").slice(0, 12) }}</code>
+              </div>
+              <div v-if="charReport.measured_geometry" style="font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px;">
+                <span>{{ charReport.measured_geometry.meshes }} meshes · {{ charReport.measured_geometry.primitives }} primitives · {{ charReport.measured_geometry.mesh_nodes }} nodes</span>
+                <span>{{ Number(charReport.measured_geometry.unique_triangles || 0).toLocaleString(locale) }} unique tris · {{ Number(charReport.measured_geometry.instanced_triangles || 0).toLocaleString(locale) }} instanced tris</span>
+              </div>
+              <div v-if="charReport.motion_verification?.needs_recheck" style="font-size: 11px; color: var(--amber, #d97706); margin-top: 4px; line-height: 1.45;">
+                {{ charReport.motion_verification.check_failure_reason === "needs_recheck:missing_sustained_reach_audit"
+                  ? "Rehearse again in Human Studio to check the hand position throughout each hold."
+                  : "Legacy export predates 60 Hz articulated-hand self-overlap verification. Re-rehearse in Human Studio to certify." }}
+              </div>
+              <div v-else-if="charReport.motion_verification?.passed === false && charReport.motion_verification?.check_failure_reason" style="font-size: 11px; color: var(--red, #e11d48); margin-top: 4px; line-height: 1.45;">
+                Verification failed ({{ charReport.motion_verification.check_failure_reason }}).
+              </div>
+              <div v-if="charReport.motion_verification?.checks" style="font-size: 11px; color: var(--text-muted); margin-top: 6px; display: flex; flex-wrap: wrap; gap: 8px;">
+                <span v-if="charReport.motion_verification.checks.min_outward_winding_ratio != null">
+                  Outward winding {{ (Number(charReport.motion_verification.checks.min_outward_winding_ratio) * 100).toFixed(1) }}%
+                </span>
+                <span v-if="charReport.motion_verification.checks.body?.max_stance_foot_slip_mm != null">
+                  Foot slip {{ Number(charReport.motion_verification.checks.body.max_stance_foot_slip_mm).toFixed(2) }} mm
+                </span>
+                <span v-if="charReport.motion_verification.checks.min_hand_orb_hold_clearance_mm != null || charReport.motion_verification.checks.min_hand_orb_clearance_mm != null || charReport.motion_verification.checks.min_hand_prop_clearance_mm != null">
+                  {{
+                    charReport.motion_verification.checks.prop_placement_mode === 'fixed_world_near_reach' || charReport.motion_verification.checks.prop_placement_mode === 'fixed_world_contact_ik'
+                      ? 'Fixed near-reach gap'
+                      : charReport.motion_verification.checks.prop_placement_mode === 'auto_fitted_preview'
+                        ? 'Preview orb gap'
+                        : 'Fixed prop gap'
+                  }}
+                  {{ Number(charReport.motion_verification.checks.min_hand_orb_hold_clearance_mm ?? charReport.motion_verification.checks.min_hand_orb_clearance_mm ?? charReport.motion_verification.checks.min_hand_prop_clearance_mm).toFixed(1) }} mm
+                  <template
+                    v-if="
+                      charReport.motion_verification.checks.min_hand_prop_clearance_mm != null &&
+                      (charReport.motion_verification.checks.min_hand_orb_hold_clearance_mm ?? charReport.motion_verification.checks.min_hand_orb_clearance_mm) != null &&
+                      Number(charReport.motion_verification.checks.min_hand_orb_hold_clearance_mm ?? charReport.motion_verification.checks.min_hand_orb_clearance_mm) - Number(charReport.motion_verification.checks.min_hand_prop_clearance_mm) >= 0.5
+                    "
+                  >
+                    · plinth {{ Number(charReport.motion_verification.checks.min_hand_prop_clearance_mm).toFixed(1) }} mm
+                  </template>
+                  <template v-if="charReport.motion_verification.checks.prop_placement_mode === 'auto_fitted_preview' && Number(charReport.motion_verification.checks.prop_target_shift_mm || 0) > 0.5">
+                    (shifted {{ Math.round(Number(charReport.motion_verification.checks.prop_target_shift_mm)) }} mm)
+                  </template>
+                  <template v-else-if="charReport.motion_verification.checks.prop_placement_mode === 'fixed_world_near_reach' || charReport.motion_verification.checks.prop_placement_mode === 'fixed_world_contact_ik'">
+                    (shift 0 mm)
+                  </template>
+                </span>
+                <span v-if="charReport.motion_verification.checks.face?.max_vor_slip_deg != null">
+                  VOR {{ Number(charReport.motion_verification.checks.face.max_vor_slip_deg).toFixed(2) }}°
+                </span>
+              </div>
+              <div style="font-size: 10.5px; color: var(--text-dim); margin-top: 6px;">
+                {{ tr('Static watertight / z-fighting QA: untested (unknown).') }}
+              </div>
+            </template>
           </div>
         </template>
 
@@ -536,6 +672,9 @@
               >
                 {{ mech.bom.filter(b => b.part_id === item.part_id).length > 1 ? item.mesh_name : item.part_id }} · {{ item.mass_g >= 1000 ? `${(item.mass_g / 1000).toFixed(1)} kg` : `${item.mass_g.toFixed(1)} g` }} ({{ item.mass_pct.toFixed(0) }}%)
               </span>
+              <span v-if="mech.bom.length > 6" class="layer-chip" style="color: var(--text-muted);">
+                +{{ mech.bom.length - 6 }} {{ tr('other parts') }} ({{ Math.max(0, Math.round(mech.bom.slice(6).reduce((s, b) => s + b.mass_pct, 0))) }}%)
+              </span>
             </div>
           </div>
         </template>
@@ -568,7 +707,7 @@
                 {{ tex.material_count }} mat · {{ tex.texture_count }} tex
               </div>
               <div class="stat-sub">
-                {{ fmtNum(tex.estimated_vram_mb, 1) }} MB · Normals {{ tex.normal_map_checks_passed ? "OK" : "ERR" }}
+                {{ fmtNum(tex.estimated_vram_mb, 1) }} MB {{ tr('uncompressed') }} · Normals {{ tex.normal_map_checks_passed ? "OK" : "ERR" }}
               </div>
             </div>
           </div>
@@ -644,11 +783,14 @@
 
       <!-- TAB 5: DESIGN BRAIN (GBRAIN-COMPATIBLE KNOWLEDGE GRAPH) -->
       <template v-else-if="activeTab === 'brain'">
-        <BrainPanel :note-id="noteId" compact :part="selectedPartId" @open-model="$emit('open-model')" ref="brainPanelRef" :project="project" :workspaces="workspaces" />
+        <BrainPanel :note-id="noteId" compact :models="models" @go-model="$emit('go-model',$event)" @all-memory="$emit('all-memory')" :part="selectedPartId" @open-model="$emit('open-model')" ref="brainPanelRef" :project="project" :workspaces="workspaces" />
       </template>
 
       <!-- TAB 6: ECOSYSTEM DOCTOR & PUBLISH EXPORT -->
       <template v-else-if="activeTab === 'doctor'">
+        <button v-if="project" type="button" class="btn" style="min-height:44px;margin-bottom:12px;width:100%" @click="emit('export')"><StudioIcon name="download"/>{{tr('Share & export')}}</button>
+        <details class="tools-disclosure">
+          <summary style="cursor:pointer;min-height:44px;padding:10px 0">{{tr("Software updates")}} <span v-if="updates?.hasUpdate"> · {{tr("Update available")}}</span></summary>
         <!-- Software Updates Card -->
         <div class="list-card" :style="updates?.hasUpdate ? { borderColor: 'rgba(245, 158, 11, 0.48)' } : undefined" style="margin-bottom: 12px;">
           <div class="list-card-head">
@@ -686,66 +828,11 @@
           </div>
         </div>
 
-        <div v-if="project" class="list-card" style="margin-bottom: 12px;">
-          <div class="list-card-head">
-            <span style="display: inline-flex; align-items: center; gap: 6px;">
-              <StudioIcon name="download" :size="13" style="color: var(--cyan);" />
-              <span>{{ tr('Export') }}</span>
-            </span>
-            <span v-if="publishResult" class="pill" :class="publishResult.passed ? 'pass' : 'fail'">
-              {{ publishResult.passed ? "READY" : "FAILED" }}
-            </span>
-          </div>
-          <div class="list-card-detail" style="margin-top: 4px;">
-            Runs <code>verify-geo</code> + <code>verify-tex</code> + <code>gltf_validator</code> gates, then packages engine LODs/Meshopt/KTX2 or watertight <code>.3mf</code>/<code>.stl</code>.
-          </div>
-          <div class="panel-toolbar wrap" style="margin-top: 8px; margin-bottom: 0;">
-            <button
-              class="btn primary ctrl-sm"
-              style="flex: 1;"
-              :disabled="publishing"
-              @click="runPublish('threejs', true)"
-            >
-              {{ publishing ? "Publishing…" : "Game (LOD+KTX2)" }}
-            </button>
-            <button
-              class="btn ctrl-sm"
-              style="flex: 1;"
-              :disabled="publishing"
-              @click="runPublish('print', false)"
-            >
-              3D Print (.3mf/.stl)
-            </button>
-            <button
-              class="btn ctrl-sm"
-              :disabled="publishing"
-              @click="runPublish('all', true)"
-            >
-              {{ tr('All') }}
-            </button>
-          </div>
-          <div v-if="publishError" class="list-card-detail" style="color: var(--red); margin-top: 6px; font-family: var(--font-mono); font-size: 10.5px;">
-            {{ publishError }}
-          </div>
-          <div v-if="publishResult" style="margin-top: 8px; border-top: 1px solid var(--border-subtle); padding-top: 6px;">
-            <div style="font-family: var(--font-mono); font-size: 10px; color: var(--text-dim); margin-bottom: 4px;">
-              {{ publishResult.artifacts.length }} artifact(s) → {{ publishResult.out_dir.split('/').slice(-2).join('/') }}
-            </div>
-            <div
-              v-for="a in publishResult.artifacts"
-              :key="a.role"
-              style="display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 10.5px; padding: 2px 0;"
-            >
-              <span style="color: var(--cyan);">{{ a.role }}</span>
-              <span style="color: var(--text-muted);">
-                {{ (a.bytes / 1024).toFixed(0) }} KB
-                <template v-if="a.triangles != null"> · {{ a.triangles.toLocaleString(locale) }} {{ tr("triangles") }}</template>
-                <template v-if="a.validator_errors != null"> · {{ a.validator_errors }} err</template>
-              </span>
-            </div>
-          </div>
-        </div>
 
+
+        </details>
+        <details class="tools-disclosure">
+          <summary style="cursor:pointer;min-height:44px;padding:10px 0">{{tr("Local tools")}} <span v-if="doctor"> · {{doctor.installedCount}}/{{doctor.totalCount}} {{tr("installed")}}</span></summary>
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
           <div v-if="doctor">
             <span class="pill" :class="doctor.ready ? 'pass' : 'fail'">
@@ -798,27 +885,47 @@
             </template>
           </div>
         </div>
+        </details>
       </template>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
+
 import { tr,locale } from "../i18n";
 import { computed, defineAsyncComponent, ref, watch } from "vue";
+import MateChecks from "./MateChecks.vue";
+import { mateRows } from "../../packages/project-runtime/typed-mates.mjs";
 import StudioIcon from "./StudioIcon.vue";
 import { belowTarget,silhouetteTarget } from "../utils/review";
 import {briefNotes,noteSources} from "../utils/brief";
 import { humanizeLabel,fmtNum } from "../utils/format";
 
 function viewLabel(label: string) {
-  if (!/^(front|back|rear|left|right|top|bottom)$/i.test(label)) return label;
-  return tr(label.toLowerCase() === "back" ? "Rear" : label[0].toUpperCase() + label.slice(1).toLowerCase());
+  const low = String(label || "").trim().toLowerCase();
+  if (!/^(front|side|back|rear|left|right|top|bottom|hero|iso|open)$/i.test(low)) return label;
+  if (low === "back" || low === "rear") return tr("Rear");
+  return tr(low[0].toUpperCase() + low.slice(1));
 }
+
+const DIFF_VIEW_ORDER: Record<string, number> = {
+  front: 0,
+  side: 1,
+  right: 2,
+  left: 3,
+  back: 4,
+  rear: 4,
+  top: 5,
+  bottom: 6,
+  hero: 7,
+};
 
 const BrainPanel = defineAsyncComponent(() => import("./BrainPanel.vue"));
 const ElectronicsPanel = defineAsyncComponent(() => import("./ElectronicsPanel.vue"));
-import type { DoctorReport, InspectorTab, ProjectManifest, UpdateCheckReport, WorkspaceEntry } from "../types";
+import ModelFacts from "./ModelFacts.vue";
+import VerdictBadges from "./VerdictBadges.vue";
+import type { DoctorReport, ProjectSummary, InspectorTab, ProjectManifest, UpdateCheckReport, WorkspaceEntry } from "../types";
 
 const props = defineProps<{
   noteId?:string;
@@ -827,18 +934,23 @@ const props = defineProps<{
   project: ProjectManifest | null;
   workspaces: WorkspaceEntry[];
   doctor: DoctorReport | null;
+  models?: ProjectSummary[];
   updates?: UpdateCheckReport | null;
   checkingUpdates?: boolean;
   selectedPartId: string | null;
 }>();
 
 const emit = defineEmits<{
+  (e:"export"):void;
   (e:"set-tab",tab:InspectorTab):void;
   (e:"pin",id?:string):void;
   (e:"edit"):void;
   (e:"open-model"):void;
+  (e:"go-model", id:string):void;
+  (e:"all-memory"):void;
   (e: "select-part", partId: string): void;
   (e: "focus-point", pt: [number, number, number]): void;
+  (e: "request-changes"): void;
   (e: "toggle-review", id: string): void;
   (e: "delete-review", id: string): void;
   (e: "refresh-doctor"): void;
@@ -863,6 +975,8 @@ const tabs=computed<Array<{tab:InspectorTab;label:string;count?:number}>>(()=>pr
 ]);
 const brainPanelRef = ref<InstanceType<typeof BrainPanel> | null>(null);
 const selectedDiffId = ref<string | null>(null);
+const hoveredClusterIdx = ref<number | null>(null);
+const pinnedClusterIdx = ref<number | null>(null);
 const compareMode = ref<"swipe" | "side">("side");
 const swipePct = ref(50);
 const draggingSwipe = ref(false);
@@ -870,26 +984,99 @@ const compareBox = ref<HTMLDivElement | null>(null);
 const copiedBrief = ref(false);
 const layersExpanded = ref(false);
 const sweepsExpanded = ref(false);
-const publishing = ref(false);
-const publishError = ref<string | null>(null);
-const publishResult = ref<{
-  passed: boolean;
-  out_dir: string;
-  artifacts: Array<{
-    role: string;
-    format: string;
-    bytes: number;
-    triangles?: number | null;
-    validator_errors?: number | null;
-  }>;
-} | null>(null);
-
 const bp = computed(() => props.project?.blueprint || null);
 const units = computed(() => props.project?.units || "mm");
-const diffs = computed(() => props.project?.diffs || []);
+const diffs = computed(() => {
+  const list = props.project?.diffs || [];
+  return [...list].sort((a, b) => {
+    const ka = String(a.id || a.label || "").toLowerCase();
+    const kb = String(b.id || b.label || "").toLowerCase();
+    const oa = DIFF_VIEW_ORDER[ka] ?? 50;
+    const ob = DIFF_VIEW_ORDER[kb] ?? 50;
+    return oa - ob || ka.localeCompare(kb);
+  });
+});
+
+const highlightedClusterIdx = computed(() =>
+  hoveredClusterIdx.value !== null ? hoveredClusterIdx.value : pinnedClusterIdx.value,
+);
+
+const activeClusterBox = computed(() => {
+  const idx = highlightedClusterIdx.value;
+  if (idx === null) return null;
+  const cl = activeDiff.value?.report?.worst_drift_clusters?.[idx];
+  if (!cl) return null;
+  // Parse 4x4 grid coordinate `(gx,gy)` emitted by `bluedraft diff`, falling back to `norm_center`
+  const m = String(cl.quadrant || "").match(/\((\d+)\s*,\s*(\d+)\)/);
+  let leftPct = 37.5;
+  let topPct = 37.5;
+  const sizePct = 25;
+  if (m) {
+    const gx = Math.max(0, Math.min(3, Number(m[1])));
+    const gy = Math.max(0, Math.min(3, Number(m[2])));
+    leftPct = gx * 25;
+    topPct = gy * 25;
+  } else if (Array.isArray(cl.norm_center) && cl.norm_center.length >= 2) {
+    leftPct = Math.max(0, Math.min(75, (cl.norm_center[0] + 0.5) * 100 - sizePct / 2));
+    topPct = Math.max(0, Math.min(75, (1 - cl.norm_center[1]) * 100 - sizePct / 2));
+  }
+  return {
+    label: `sev ${fmtNum(cl.severity, 1)}`,
+    style: {
+      left: `${leftPct}%`,
+      top: `${topPct}%`,
+      width: `${sizePct}%`,
+      height: `${sizePct}%`,
+    },
+  };
+});
+
+watch(selectedDiffId, () => {
+  hoveredClusterIdx.value = null;
+  pinnedClusterIdx.value = null;
+});
 const geo = computed(() => props.project?.geoReport || null);
+const charReport = computed(() => props.project?.characterReport || null);
+const fitRows = computed(() => mateRows(bp.value, geo.value, props.project?.produceVerdicts?.currentModelSha256));
+const needsFitCheck = computed(() => geo.value?.passed &&
+  fitRows.value.some(row => row.state === "unverified" || row.state === "failed"));
 const mech = computed(() => props.project?.mechReport || null);
 const tex = computed(() => props.project?.texReport || null);
+
+const envelopeMetaParts = computed(() => {
+  const env = bp.value?.envelope;
+  const vars = bp.value?.vars || {};
+  const wallRaw =
+    env?.wall_thickness && env.wall_thickness > 0
+      ? env.wall_thickness
+      : vars.wall ?? vars.wall_t ?? vars.wall_thickness ?? null;
+  const radiusRaw =
+    env?.corner_radius && env.corner_radius > 0
+      ? env.corner_radius
+      : vars.corner_r ?? vars.cap_r ?? vars.fillet_r ?? vars.corner_radius ?? null;
+  const parts: string[] = [];
+  if (typeof wallRaw === "number" && Number.isFinite(wallRaw) && wallRaw > 0) {
+    parts.push(`${tr("Wall")} ${fmtNum(wallRaw, 1)}${units.value}`);
+  }
+  if (typeof radiusRaw === "number" && Number.isFinite(radiusRaw) && radiusRaw > 0) {
+    parts.push(`R${fmtNum(radiusRaw, 1)}`);
+  }
+  return parts;
+});
+
+const massDisplayG = computed<number | null>(() => {
+  if (mech.value && Number.isFinite(mech.value.total_mass_g)) return mech.value.total_mass_g;
+  if (bp.value?.mass_balance && Number.isFinite(bp.value.mass_balance.total_mass_g)) {
+    return bp.value.mass_balance.total_mass_g;
+  }
+  return null;
+});
+
+const stabilityPassed = computed<boolean | null>(() => {
+  if (mech.value) return Boolean(mech.value.passed);
+  if (bp.value?.mass_balance) return Boolean(bp.value.mass_balance.stable);
+  return null;
+});
 const reviews = computed(() => props.project?.reviews || []);
 const hasEcad = computed(
   () =>
@@ -977,30 +1164,8 @@ watch(
   () => props.project?.id,
   () => {
     selectedDiffId.value = belowTarget(props.project)[0]?.id || diffs.value[0]?.id || null;
-    publishResult.value = null;
-    publishError.value = null;
   },{immediate:true}
 );
-
-async function runPublish(target: "threejs" | "print" | "all", ktx2: boolean) {
-  if (!props.project || publishing.value) return;
-  publishing.value = true;
-  publishError.value = null;
-  try {
-    const res = await fetch(`/api/publish/${encodeURIComponent(props.project.id)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ target, ktx2, meshopt: true }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-    publishResult.value = data;
-  } catch (err) {
-    publishError.value = err instanceof Error ? err.message : String(err);
-  } finally {
-    publishing.value = false;
-  }
-}
 
 function updateSwipeFromEvent(e: PointerEvent) {
   if (!compareBox.value) return;
@@ -1049,7 +1214,7 @@ async function copyAiBrief() {
       note: r.note,
     })),
   };
-  const text = `Please review this design and its unresolved issues from BlueDraft Companion (${props.project?.name}):\n\`\`\`json\n${JSON.stringify(payload, null, 2)}\n\`\`\``;
+  const text = `Please review this design and its unresolved issues from Bluedraft (${props.project?.name}):\n\`\`\`json\n${JSON.stringify(payload, null, 2)}\n\`\`\``;
   try {
     await navigator.clipboard.writeText(text);
     copiedBrief.value = true;

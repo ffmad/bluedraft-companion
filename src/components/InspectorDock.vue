@@ -45,7 +45,8 @@ const id = useId();
 const toggle = ref<HTMLButtonElement>();
 const sections = [
   { key: "details", label: "Details", hint: "Details", icon: "sliders" },
-  { key: "brain", label: "Brain", hint: "Design Brain", icon: "brain" },
+  { key: "brain", label: "Memory", hint: "Design Brain", icon: "brain" },
+  { key: "files", label: "Files", hint: "Source & files", icon: "folder" },
   { key: "doctor", label: "Tools", hint: "Tools & export", icon: "wrench" },
 ] as const;
 const toggleLabel = computed(() => tr(props.open ? "Collapse inspector" : "Expand inspector"));
@@ -62,6 +63,7 @@ function dismiss(event: KeyboardEvent) {
   container: dock / inline-size;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--border-subtle);
@@ -148,11 +150,8 @@ nav button[aria-pressed="true"] {
 }
 @media (max-width: 960px) {
   .inspector-dock:not(.folded) {
-    position: absolute;
-    inset: 0 0 0 auto;
-    width: min(440px, 100%);
-    z-index: 48;
-    box-shadow: var(--shadow-soft);
+    flex: 0 0 min(41%, 400px);
+    width: min(41%, 400px);
   }
   button {
     min-height: 44px;
@@ -164,10 +163,9 @@ nav button[aria-pressed="true"] {
     border-top: 1px solid var(--border-subtle);
   }
   .inspector-dock:not(.folded) {
-    inset: auto 0 0;
     width: 100%;
-    height: min(78dvh, 100%);
-    border-radius: 16px 16px 0 0;
+    flex: 0 0 48%;
+    height: 48%;
   }
   .folded {
     flex-basis: auto;

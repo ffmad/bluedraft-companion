@@ -5,6 +5,8 @@ import { fields } from "./layout.mjs";
 const slugPattern = /^[a-z0-9][a-z0-9-]{1,63}$/;
 const digest = /^[a-f0-9]{64}$/;
 const route = "/api/registry/v1/models";
+// Studio's versionedStaticUrl appends the first ten hex digits of the file's SHA-256.
+const staticModel = /^\/projects\/[a-z0-9-]+\/[a-zA-Z0-9_.-]+\.glb(?:\?v=([a-f0-9]{10}))?$/;
 
 // Only the operator can select an origin. No cookies, publishing tokens,
 // redirects or user-supplied paths cross this read-only interface.
@@ -63,7 +65,7 @@ export function createClient(base) {
       const reusable =
         p.allowDownload === true &&
         p.allowFork === true &&
-        new RegExp("^/projects/" + p.slug + "/[a-zA-Z0-9_.-]+[.]glb$").test(p.glbUrl);
+        typeof p.glbUrl === "string" && p.glbUrl.startsWith("/projects/" + p.slug + "/") && staticModel.test(p.glbUrl);
       if (
         (args.reusable && !reusable) ||
         (args.kind && args.kind !== kind) ||
@@ -179,11 +181,13 @@ export function createClient(base) {
     check(
       typeof info.model === "string" &&
         (/^\/api\/media\/[a-f0-9-]{36}\/model\/[a-f0-9]{24}$/.test(info.model) ||
-          /^\/projects\/[a-z0-9-]+\/[a-zA-Z0-9_.-]+\.glb$/.test(info.model)),
+          staticModel.test(info.model)),
       "Unsupported model location",
     );
     const bytes = await read(info.model, maxAsset);
     const actual = hash(bytes);
+    const version = staticModel.exec(info.model)?.[1];
+    check(!version || actual.startsWith(version), "Content changed. Refresh the model inspection");
     check(sha256 === undefined || actual === sha256, "Content changed. Refresh the model inspection");
     const asset = await decodeAsset(bytes);
     return {

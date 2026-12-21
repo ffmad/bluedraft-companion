@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -227,7 +228,9 @@ test("studio HTTP server handles catalog classify, workspace setup, brain APIs, 
     const afterCreate = await createRes.json();
     assert.equal(afterCreate.length, 1);
 
-    const searchAfterPin = await (await fetch(`${base}/api/brain/search?q=chamfer`)).json();
+    const publicHits = await (await fetch(`${base}/api/brain/search?q=chamfer`)).json();
+    assert.ok(publicHits.every(p=>p.id.startsWith("global/")), "workspace review pins stay private");
+    const searchAfterPin = await (await fetch(`${base}/api/brain/search?q=chamfer&scope=wz2100`)).json();
     assert.ok(searchAfterPin.length >= 1, "review pin should auto-index into Design Brain");
   } finally {
     await new Promise((resolve) => server.close(resolve));
@@ -421,7 +424,7 @@ test("Studio CRUD APIs support project creation, PATCH metadata, safe live/ dele
     assert.match(created.agentPrompt, /geometry_libraries/);
     assert.match(created.agentPrompt, /Keep --native-only/);
     assert.match(created.agentPrompt, /Do not write custom scripts/);
-    assert.match(created.agentPrompt, /opens in this Companion project/);
+    assert.match(created.agentPrompt, /opens in this Bluedraft project/);
     assert.ok(fs.existsSync(path.join(created.dir, "refs", "ref_hero.png")));
 
     // 6. Hard-deleting the live project removes its directory safely
@@ -443,6 +446,37 @@ test("Studio CRUD APIs support project creation, PATCH metadata, safe live/ dele
     const delWsJson = await delWsRes.json();
     assert.equal(delWsJson.ok, true);
     assert.equal(delWsJson.catalog.workspaces.some((w) => w.slug === "ext-demo"), false);
+
+    // 8. Cross-site top-level GET document navigations succeed while API/iframe/fetch stay 403
+    const rawGet = (reqPath, headers) =>
+      new Promise((resolve, reject) => {
+        const req = http.request({ host: "127.0.0.1", port, path: reqPath, method: "GET", headers }, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        });
+        req.on("error", reject);
+        req.end();
+      });
+    assert.equal(
+      await rawGet("/", { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document" }),
+      200,
+    );
+    assert.equal(
+      await rawGet("/", { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe" }),
+      403,
+    );
+    assert.equal(
+      await rawGet("/api/catalog", {
+        "Sec-Fetch-Site": "cross-site",
+        "Sec-Fetch-Mode": "navigate",
+        "Sec-Fetch-Dest": "document",
+      }),
+      403,
+    );
+    assert.equal(
+      await rawGet("/", { "Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" }),
+      403,
+    );
   } finally {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(tmpSamples, { recursive: true, force: true });

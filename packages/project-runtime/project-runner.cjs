@@ -98,6 +98,11 @@ function applyChanges(pkg, edits, engine) {
     );
     files.set(name, { path: name, data: Buffer.from(text).toString("base64"), sha256: hash(text) });
   }
+  // A finished GLB is evidence for exactly one source revision.
+  if (pkg && Object.keys(edits || {}).some(key =>
+      pkg.files.find(f=>f.path===key)?.sha256 !== files.get(key)?.sha256)) {
+    for (const key of files.keys()) if (key.startsWith("presentation/finish-")) files.delete(key);
+  }
   const root = pkg?.root || "main.bp.toml";
   const entries = Array.from(files.values()).sort((a, b) => (a.path < b.path ? -1 : 1));
   const digest = revision(root, entries);
@@ -121,14 +126,41 @@ async function scratch(fn) {
 }
 async function pack(spec, includes = []) {
   const engine = cliVersion();
+  const rootDir = path.dirname(path.resolve(spec));
   return scratch(async (dir) => {
     const target = path.join(dir, "project.bdproject");
-    await execute(
-      process.env.BLUEDRAFT_BIN || "bluedraft",
-      ["project", "pack", spec, "--out", target, ...includes.flatMap((f) => ["--include", f])],
-      execOpts,
-    );
-    const packed = validate(JSON.parse(await fs.readFile(target, "utf8")));
+    let packed;
+    const realRoot = await fs.realpath(rootDir).catch(() => rootDir);
+    const realDir = await fs.realpath(dir).catch(() => dir);
+    try {
+      await execute(
+        process.env.BLUEDRAFT_BIN || "bluedraft",
+        ["project", "pack", spec, "--out", target, ...includes.flatMap((f) => ["--include", f])],
+        execOpts,
+      );
+      packed = validate(JSON.parse(await fs.readFile(target, "utf8")));
+    } catch (e) {
+      const raw = String(e.stderr || e.message || "Could not pack project.").trim();
+      const cleaned = raw
+        .replace(/^Command failed:[^\n]*\n?/i, "")
+        .replaceAll(realDir + path.sep, "")
+        .replaceAll(dir + path.sep, "")
+        .replaceAll(realDir, "[workspace]")
+        .replaceAll(dir, "[workspace]")
+        .replaceAll(realRoot + path.sep, "")
+        .replaceAll(rootDir + path.sep, "")
+        .replaceAll(realRoot, "[project]")
+        .replaceAll(rootDir, "[project]")
+        .trim();
+      throw Error((cleaned || "Could not pack project.").slice(0, 600));
+    }
+    for (const f of packed.files) {
+      const file = path.join(rootDir, f.path);
+      const st = await fs.lstat(file).catch(() => null);
+      if (!st?.isFile() || st.nlink !== 1 || (await fs.realpath(file)) !== path.join(realRoot, f.path)) {
+        throw Error("Only local regular files can be packed.");
+      }
+    }
     requireProject(packed, engine);
     return packed;
   });
@@ -232,4 +264,4 @@ async function render(pkg, { cloud = false, image, detail = false } = {}) {
     return result;
   });
 }
-module.exports = { cliVersion, validate, applyChanges, pack, render, hash };
+module.exports = { revision, cliVersion, validate, applyChanges, pack, render, hash };

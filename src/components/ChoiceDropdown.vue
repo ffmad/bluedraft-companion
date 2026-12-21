@@ -31,9 +31,10 @@
         :aria-selected="option.value === modelValue"
         @click="$emit('update:modelValue', option.value)"
       >
+        <img v-if="option.thumb" :src="option.thumb" class="choice-thumb" loading="lazy" alt="" width="52" height="40" style="object-fit:cover;border-radius:8px;flex:none"/>
         <span v-if="option.code" aria-hidden="true" class="choice-code">{{ option.code }}</span>
         <StudioIcon v-else-if="option.icon" :name="option.icon" :size="17" />
-        <span class="choice-label">{{ option.label }}</span>
+        <span class="choice-label">{{ option.label }}<small v-if="option.detail" style="display:block;margin-top:3px;font-weight:450;color:var(--text-muted)">{{option.detail}}</small></span>
         <span v-if="option.count != null" class="choice-count">{{ option.count }}</span>
         <StudioIcon class="choice-check" name="check" :size="17" :stroke-width="2.35" />
       </button>
@@ -51,7 +52,7 @@ defineOptions({ inheritAttrs: false });
 const props = defineProps<{
   label: string;
   modelValue: T;
-  options: ReadonlyArray<{ value: T; label: string; lang?: string; code?: string; icon?: string; count?: number }>;
+  options: ReadonlyArray<{ value: T; label: string; thumb?:string; detail?:string; lang?: string; code?: string; icon?: string; count?: number }>;
   alignEnd?: boolean;
   disabled?: boolean;
   icon?: string;

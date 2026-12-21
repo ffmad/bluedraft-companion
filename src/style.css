@@ -529,7 +529,7 @@ textarea {
   height: 10px;
   border-radius: 3px;
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid color-mix(in srgb, var(--text-main) 26%, transparent);
 }
 
 .part-meta {
@@ -1374,6 +1374,62 @@ textarea.text-input {
 }
 
 /* Pre-3D Stage Board & Toast */
+.pre3d-sheet-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--bg-panel, rgba(255, 255, 255, 0.85));
+  border: 1px solid var(--border-subtle, rgba(15, 23, 42, 0.08));
+}
+.pre3d-sheet-stage {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #f1f3f6;
+}
+.pre3d-sheet-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 460px;
+  height: auto;
+}
+.pre3d-sheet-cell {
+  position: absolute;
+  border: 1.5px solid rgba(14, 165, 233, 0.25);
+  background: transparent;
+  cursor: pointer;
+  padding: 6px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.pre3d-sheet-cell:hover {
+  border-color: rgba(14, 165, 233, 0.85);
+  background: rgba(14, 165, 233, 0.08);
+}
+.pre3d-cell-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  backdrop-filter: blur(6px);
+}
+.pre3d-sheet-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
 .pre3d-board {
   position: absolute;
   inset: 0;
@@ -1866,6 +1922,15 @@ textarea.text-input {
 .floating-bottom-dock.is-explode-active {
   width: min(820px, calc(100% - 24px));
 }
+.floating-bottom-dock.screen-focus-dock {
+  bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-width: min(560px, calc(100% - 24px));
+}
+.floating-bottom-dock.screen-focus-dock .screen-focus-sheet {
+  width: auto;
+  min-width: 220px;
+}
 
 .floating-sheet {
   width: 100%;
@@ -1925,26 +1990,34 @@ textarea.text-input {
 .explode-inline-controls {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex: 1 1 auto;
   min-width: 0;
+}
+.explode-inline-controls > .seg-group,
+.explode-inline-controls > .btn {
+  flex-shrink: 0;
 }
 .explode-slider-wrap {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 116px;
-  min-width: 100px;
-  max-width: 175px;
+  flex: 1 1 132px;
+  min-width: 118px;
+  max-width: 185px;
+  margin-right: 2px;
 }
 .explode-slider-wrap input[type="range"] {
   flex: 1 1 auto;
-  min-width: 64px;
+  min-width: 56px;
+  width: 100%;
   accent-color: var(--cyan);
   cursor: pointer;
 }
 .explode-slider-wrap .slider-val {
-  min-width: 34px;
+  min-width: 38px;
+  flex-shrink: 0;
+  white-space: nowrap;
   text-align: right;
   font-family: var(--font-mono);
   font-size: 11px;

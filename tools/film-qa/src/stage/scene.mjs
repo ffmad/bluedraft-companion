@@ -59,6 +59,36 @@ function track(v, label, length, orient = false) {
   }
   return result;
 }
+function scalarTrack(v, label, length, lo, hi) {
+  if (!Array.isArray(v) || v.length === 0) fail(label, 'must be a non-empty array of [seconds, value]');
+  if (v.length > 7201) fail(label, 'too many samples');
+  let prior = null;
+  const result = [];
+  for (const k of v) {
+    if (!Array.isArray(k) || k.length !== 2) fail(label, 'expected [seconds, value]');
+    const t = num(k[0], 0, length, label + '.t');
+    const val = num(k[1], lo, hi, label + '.value');
+    if (prior && t - prior.t < 1 / RATE - 1e-10) fail(label, 'needs increasing times at least one sample apart');
+    result.push((prior = { t, val }));
+  }
+  return result;
+}
+export function sampleScalar(track, t) {
+  const end = track.length - 1;
+  if (t <= track[0].t) return track[0].val;
+  if (t >= track[end].t) return track[end].val;
+  let l = 0,
+    h = end;
+  while (h - l > 1) {
+    const m = (l + h) >> 1;
+    if (track[m].t > t) h = m;
+    else l = m;
+  }
+  const a = track[l],
+    b = track[h],
+    k = (t - a.t) / (b.t - a.t);
+  return a.val + (b.val - a.val) * k;
+}
 function bounds(v, label) {
   const min = vec(v.min, label + '.min'),
     max = vec(v.max, label + '.max');
@@ -129,7 +159,22 @@ export function parseScene(v) {
     const name = 'events[' + i + ']';
     keys(
       e,
-      ['id', 'voice', 'at', 'duration', 'position', 'gain_db', 'pitch_hz', 'brightness', 'recording'],
+      [
+        'id',
+        'voice',
+        'at',
+        'duration',
+        'position',
+        'gain_db',
+        'pitch_hz',
+        'brightness',
+        'recording',
+        'loop',
+        'gain_track',
+        'lowpass_track',
+        'pitch_track',
+        'reverb_db',
+      ],
       name,
     );
     if (typeof e.id !== 'string' || !e.id.match(/^[a-z0-9][a-z0-9_-]{0,63}$/i) || ids.has(e.id))
@@ -143,6 +188,11 @@ export function parseScene(v) {
       )
         fail(name, 'needs a relative WAV path');
     } else if (e.recording !== undefined) fail(name, 'only recording voices take a WAV');
+    if (e.loop !== undefined && typeof e.loop !== 'boolean') fail(name + '.loop', 'must be a boolean');
+    if (e.loop && e.voice !== 'recording') fail(name, 'loop is only supported on recording voices');
+    if (e.pitch_track !== undefined && !['recording', 'tone', 'slide', 'motor', 'air'].includes(e.voice)) {
+      fail(name, 'pitch_track is not supported for voice ' + e.voice);
+    }
     const at = num(e.at, 0, duration - 1 / RATE, name + '.at');
     const length = num(e.duration, 0.002, Math.min(120, duration - at + 1e-8), name + '.duration');
     effort += length;
@@ -153,11 +203,17 @@ export function parseScene(v) {
       at,
       voice: e.voice,
       recording: e.recording,
+      loop: Boolean(e.loop),
       length,
       position: pos,
       db: num(e.gain_db ?? -12, -100, 6, name + '.gain_db'),
       hz: e.pitch_hz == null ? undefined : num(e.pitch_hz, 20, 10000, name + '.pitch_hz'),
       brightness: num(e.brightness ?? 0.5, 0, 1, name + '.brightness'),
+      gainTrack: e.gain_track === undefined ? null : scalarTrack(e.gain_track, name + '.gain_track', duration, -80, 24),
+      lowpassTrack:
+        e.lowpass_track === undefined ? null : scalarTrack(e.lowpass_track, name + '.lowpass_track', duration, 40, 22000),
+      pitchTrack: e.pitch_track === undefined ? null : scalarTrack(e.pitch_track, name + '.pitch_track', duration, 0.25, 4),
+      reverbDb: e.reverb_db === undefined ? null : num(e.reverb_db, -100, 12, name + '.reverb_db'),
     };
   });
   if (effort > 600) throw Error('Total event duration exceeds 600 seconds');

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "BlueDraft Companion",
-  "short_name": "BlueDraft",
-  "description": "Local engineering blueprint solver, Design Brain, and interactive 3D workbench.",
+  "name": "Bluedraft",
+  "short_name": "Bluedraft",
+  "description": "Turn ideas, photos and video into editable 3D models and scenes.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -13,19 +13,19 @@
   "categories": ["design", "developer tools", "productivity"],
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "/icons/icon-192.png?switch",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-512.png?switch",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "/icons/icon-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

@@ -274,16 +274,16 @@
     "ja": "Studio に接続してルールを保存し直してください。",
     "ko": "Studio를 연결한 후 규칙을 다시 저장하세요."
   },
-  "Assets uploaded from Companion": {
-    "fr": "Éléments envoyés depuis Companion",
-    "de": "Uploads von Companion",
-    "es": "Recursos subidos desde Companion",
-    "it": "Risorse caricate da Companion",
-    "pt-BR": "Itens enviados pelo Companion",
-    "zh-Hans": "已从 Companion 上传的资源",
-    "zh-Hant": "已從 Companion 上傳的資產",
-    "ja": "Companion からアップロード済み",
-    "ko": "Companion에서 업로드한 에셋"
+  "Assets uploaded from Bluedraft": {
+    "fr": "Éléments envoyés depuis Bluedraft",
+    "de": "Uploads von Bluedraft",
+    "es": "Recursos subidos desde Bluedraft",
+    "it": "Risorse caricate da Bluedraft",
+    "pt-BR": "Itens enviados pelo Bluedraft",
+    "zh-Hans": "已从 Bluedraft 上传的资源",
+    "zh-Hant": "已從 Bluedraft 上傳的資產",
+    "ja": "Bluedraft からアップロード済み",
+    "ko": "Bluedraft에서 업로드한 에셋"
   },
   "asset follows this rule": {
     "fr": "élément suit cette règle",
@@ -373,16 +373,16 @@
     "ja": "自動アップロードにはソースや参考資料を含めません。ダウンロードとフォークは無効です。",
     "ko": "자동 업로드에서 소스와 참조 파일은 제외되며 다운로드 및 포크는 꺼집니다."
   },
-  "Saving affects future uploads only. Existing Studio copies and access to this Companion server stay unchanged.": {
-    "fr": "Ce réglage concerne les prochains envois. Les copies déjà sur Studio et l’accès à ce serveur Companion restent inchangés.",
-    "de": "Gilt nur für künftige Uploads. Bestehende Studio-Kopien und der Zugriff auf diesen Companion-Server bleiben unverändert.",
-    "es": "Solo afecta a futuras subidas. No cambia las copias en Studio ni el acceso a este servidor de Companion.",
-    "it": "Vale solo per i prossimi invii. Le copie su Studio e l’accesso a questo server Companion restano invariati.",
-    "pt-BR": "Só afeta os próximos envios. As cópias no Studio e o acesso a este servidor Companion não mudam.",
-    "zh-Hans": "仅影响以后上传的内容。现有 Studio 副本和此 Companion 服务器的访问权限保持不变。",
-    "zh-Hant": "僅影響未來的上傳。現有 Studio 副本和此 Companion 伺服器的存取權限維持不變。",
-    "ja": "今後のアップロードにのみ適用します。既存の Studio のコピーとこの Companion サーバーへのアクセスは変わりません。",
-    "ko": "이후 업로드에만 적용됩니다. 기존 Studio 사본과 이 Companion 서버의 접근 권한은 바뀌지 않습니다."
+  "Saving affects future uploads only. Existing Studio copies and access to this Bluedraft server stay unchanged.": {
+    "fr": "Ce réglage concerne les prochains envois. Les copies déjà sur Studio et l’accès à ce serveur Bluedraft restent inchangés.",
+    "de": "Gilt nur für künftige Uploads. Bestehende Studio-Kopien und der Zugriff auf diesen Bluedraft-Server bleiben unverändert.",
+    "es": "Solo afecta a futuras subidas. No cambia las copias en Studio ni el acceso a este servidor de Bluedraft.",
+    "it": "Vale solo per i prossimi invii. Le copie su Studio e l’accesso a questo server Bluedraft restano invariati.",
+    "pt-BR": "Só afeta os próximos envios. As cópias no Studio e o acesso a este servidor Bluedraft não mudam.",
+    "zh-Hans": "仅影响以后上传的内容。现有 Studio 副本和此 Bluedraft 服务器的访问权限保持不变。",
+    "zh-Hant": "僅影響未來的上傳。現有 Studio 副本和此 Bluedraft 伺服器的存取權限維持不變。",
+    "ja": "今後のアップロードにのみ適用します。既存の Studio のコピーとこの Bluedraft サーバーへのアクセスは変わりません。",
+    "ko": "이후 업로드에만 적용됩니다. 기존 Studio 사본과 이 Bluedraft 서버의 접근 권한은 바뀌지 않습니다."
   },
   "Folders and assets use this default unless they have their own settings.": {
     "fr": "Les dossiers et éléments héritent de ce réglage sauf indication contraire.",
@@ -6687,16 +6687,16 @@
     "ko": "로컬 프로젝트로 열기",
     "zh-Hant": "作為本機專案開啟"
   },
-  "Downloads GLB, blueprint and source into your local Companion workspace to inspect or edit.": {
-    "fr": "Télécharge le GLB, le plan et la source dans votre espace Companion local pour inspecter ou modifier.",
-    "de": "Lädt GLB, Bauplan und Quelldateien zum Prüfen oder Bearbeiten in deinen lokalen Companion-Workspace.",
-    "es": "Descarga GLB, plano y código fuente en tu espacio local de Companion para inspeccionar o editar.",
-    "it": "Scarica GLB, progetto e sorgente nel workspace locale di Companion per ispezionare o modificare.",
-    "pt-BR": "Baixa GLB, planta e código-fonte para seu espaço local do Companion para inspecionar ou editar.",
-    "zh-Hans": "将 GLB、蓝图和源文件下载到本地 Companion 工作区以检查或编辑。",
-    "ja": "GLB、設計図、ソースをローカルの Companion ワークスペースにダウンロードして確認・編集します。",
-    "ko": "GLB, 청사진 및 소스를 로컬 Companion 작업 공간으로 다운로드해 검사하거나 편집합니다.",
-    "zh-Hant": "將 GLB、藍圖與原始檔下載至本機 Companion 工作區以檢視或編輯。"
+  "Downloads GLB, blueprint and source into your local Bluedraft workspace to inspect or edit.": {
+    "fr": "Télécharge le GLB, le plan et la source dans votre espace Bluedraft local pour inspecter ou modifier.",
+    "de": "Lädt GLB, Bauplan und Quelldateien zum Prüfen oder Bearbeiten in deinen lokalen Bluedraft-Workspace.",
+    "es": "Descarga GLB, plano y código fuente en tu espacio local de Bluedraft para inspeccionar o editar.",
+    "it": "Scarica GLB, progetto e sorgente nel workspace locale di Bluedraft per ispezionare o modificare.",
+    "pt-BR": "Baixa GLB, planta e código-fonte para seu espaço local do Bluedraft para inspecionar ou editar.",
+    "zh-Hans": "将 GLB、蓝图和源文件下载到本地 Bluedraft 工作区以检查或编辑。",
+    "ja": "GLB、設計図、ソースをローカルの Bluedraft ワークスペースにダウンロードして確認・編集します。",
+    "ko": "GLB, 청사진 및 소스를 로컬 Bluedraft 작업 공간으로 다운로드해 검사하거나 편집합니다.",
+    "zh-Hant": "將 GLB、藍圖與原始檔下載至本機 Bluedraft 工作區以檢視或編輯。"
   },
   "Pin into a local scene": {
     "fr": "Épingler dans une scène locale",
@@ -7523,16 +7523,16 @@
     "ja": "未コミットのローカル変更あり — 自動更新はこのリポジトリをスキップします",
     "ko": "커밋되지 않은 로컬 변경 사항 있음 — 자동 업데이트가 이 저장소를 건너뜁니다"
   },
-  "Restarting Companion…": {
-    "fr": "Redémarrage de Companion…",
-    "de": "Companion wird neu gestartet…",
-    "es": "Reiniciando Companion…",
-    "it": "Riavvio di Companion…",
-    "pt-BR": "Reiniciando o Companion…",
-    "zh-Hans": "正在重启 Companion…",
-    "zh-Hant": "正在重新啟動 Companion…",
-    "ja": "Companion を再起動中…",
-    "ko": "Companion 재시작 중…"
+  "Restarting Bluedraft…": {
+    "fr": "Redémarrage de Bluedraft…",
+    "de": "Bluedraft wird neu gestartet…",
+    "es": "Reiniciando Bluedraft…",
+    "it": "Riavvio di Bluedraft…",
+    "pt-BR": "Reiniciando o Bluedraft…",
+    "zh-Hans": "正在重启 Bluedraft…",
+    "zh-Hant": "正在重新啟動 Bluedraft…",
+    "ja": "Bluedraft を再起動中…",
+    "ko": "Bluedraft 재시작 중…"
   },
   "Updating local tools…": {
     "fr": "Mise à jour des outils locaux…",
@@ -7633,27 +7633,27 @@
     "ja": "main ブランチでローカル変更がない場合、起動時に自動取得・ビルドします",
     "ko": "로컬 수정이 없는 main 브랜치일 때 시작 시 자동으로 가져와 빌드합니다"
   },
-  "Companion updated — reloading…": {
-    "fr": "Companion mis à jour — rechargement…",
-    "de": "Companion aktualisiert — wird neu geladen…",
-    "es": "Companion actualizado — recargando…",
-    "it": "Companion aggiornato — ricaricamento…",
-    "pt-BR": "Companion atualizado — recarregando…",
-    "zh-Hans": "Companion 已更新 — 正在刷新…",
-    "zh-Hant": "Companion 已更新 — 正在重新載入…",
-    "ja": "Companion を更新しました — 再読み込み中…",
-    "ko": "Companion 업데이트됨 — 새로고침 중…"
+  "Bluedraft updated — reloading…": {
+    "fr": "Bluedraft mis à jour — rechargement…",
+    "de": "Bluedraft aktualisiert — wird neu geladen…",
+    "es": "Bluedraft actualizado — recargando…",
+    "it": "Bluedraft aggiornato — ricaricamento…",
+    "pt-BR": "Bluedraft atualizado — recarregando…",
+    "zh-Hans": "Bluedraft 已更新 — 正在刷新…",
+    "zh-Hant": "Bluedraft 已更新 — 正在重新載入…",
+    "ja": "Bluedraft を更新しました — 再読み込み中…",
+    "ko": "Bluedraft 업데이트됨 — 새로고침 중…"
   },
-  "New Companion version ready — reload when finished": {
-    "fr": "Nouvelle version de Companion prête — rechargez lorsque vous avez terminé",
-    "de": "Neue Companion-Version bereit — nach Abschluss neu laden",
-    "es": "Nueva versión de Companion lista — recarga cuando termines",
-    "it": "Nuova versione di Companion pronta — ricarica al termine",
-    "pt-BR": "Nova versão do Companion pronta — recarregue ao terminar",
-    "zh-Hans": "新版 Companion 已就绪 — 完成后刷新即可",
-    "zh-Hant": "新版 Companion 已就緒 — 完成後重新載入即可",
-    "ja": "新しい Companion の準備ができました — 作業後に再読み込みしてください",
-    "ko": "새 Companion 버전 준비됨 — 작업 후 새로고침하세요"
+  "New Bluedraft version ready — reload when finished": {
+    "fr": "Nouvelle version de Bluedraft prête — rechargez lorsque vous avez terminé",
+    "de": "Neue Bluedraft-Version bereit — nach Abschluss neu laden",
+    "es": "Nueva versión de Bluedraft lista — recarga cuando termines",
+    "it": "Nuova versione di Bluedraft pronta — ricarica al termine",
+    "pt-BR": "Nova versão do Bluedraft pronta — recarregue ao terminar",
+    "zh-Hans": "新版 Bluedraft 已就绪 — 完成后刷新即可",
+    "zh-Hant": "新版 Bluedraft 已就緒 — 完成後重新載入即可",
+    "ja": "新しい Bluedraft の準備ができました — 作業後に再読み込みしてください",
+    "ko": "새 Bluedraft 버전 준비됨 — 작업 후 새로고침하세요"
   },
   "Could not start update": {
     "fr": "Impossible de démarrer la mise à jour",
@@ -9052,16 +9052,16 @@
     "ja": "AAC 非対応です。サウンドをオフにすると無音の MP4 を保存できます。",
     "ko": "AAC를 지원하지 않습니다. 사운드트랙을 끄면 무음 MP4로 저장됩니다."
   },
-  "H.264 export is unavailable in this browser. Open Companion on localhost in a browser with video encoding.": {
-    "fr": "Ce navigateur ne gère pas l’export H.264. Ouvrez Companion en local dans un navigateur compatible.",
-    "de": "Kein H.264-Export. Companion auf localhost in einem kompatiblen Browser öffnen.",
-    "es": "No se admite la exportación H.264. Abre Companion en localhost con un navegador compatible.",
-    "it": "Esportazione H.264 non supportata. Apri Companion su localhost con un browser compatibile.",
-    "pt-BR": "Exportação H.264 indisponível. Abra o Companion no localhost com um navegador compatível.",
-    "zh-Hans": "此浏览器不支持 H.264 导出。请使用兼容浏览器在 localhost 打开 Companion。",
-    "zh-Hant": "此瀏覽器不支援 H.264 匯出。請使用相容瀏覽器在 localhost 開啟 Companion。",
-    "ja": "H.264 書き出しに対応したブラウザで localhost の Companion を開いてください。",
-    "ko": "H.264 내보내기를 지원하는 브라우저에서 localhost의 Companion을 여세요."
+  "H.264 export is unavailable in this browser. Open Bluedraft on localhost in a browser with video encoding.": {
+    "fr": "Ce navigateur ne gère pas l’export H.264. Ouvrez Bluedraft en local dans un navigateur compatible.",
+    "de": "Kein H.264-Export. Bluedraft auf localhost in einem kompatiblen Browser öffnen.",
+    "es": "No se admite la exportación H.264. Abre Bluedraft en localhost con un navegador compatible.",
+    "it": "Esportazione H.264 non supportata. Apri Bluedraft su localhost con un browser compatibile.",
+    "pt-BR": "Exportação H.264 indisponível. Abra o Bluedraft no localhost com um navegador compatível.",
+    "zh-Hans": "此浏览器不支持 H.264 导出。请使用兼容浏览器在 localhost 打开 Bluedraft。",
+    "zh-Hant": "此瀏覽器不支援 H.264 匯出。請使用相容瀏覽器在 localhost 開啟 Bluedraft。",
+    "ja": "H.264 書き出しに対応したブラウザで localhost の Bluedraft を開いてください。",
+    "ko": "H.264 내보내기를 지원하는 브라우저에서 localhost의 Bluedraft을 여세요."
   },
   "The encoder returned an empty film.": {
     "fr": "L’encodage a produit un fichier vide.",

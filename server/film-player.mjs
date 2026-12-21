@@ -38,7 +38,7 @@ export async function playerModel(dir) {
     !proof.checks?.dfm ||
     Object.values(proof.checks).some((g) => g.p0 !== 0 || g.p1 !== 0)
   ) {
-    throw Error("Use a strict Companion film export made with --model.");
+    throw Error("Use a strict Bluedraft film export made with --model.");
   }
   const bytes = await readFile(dir, "model.glb", 128 * 1024 * 1024);
   if (meta.model_sha256 !== proof.model_sha256 || meta.model_sha256 !== digest(bytes))

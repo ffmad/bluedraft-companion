@@ -9,3 +9,4 @@ live/
 /baker
 .env*
 .cache/
+/release/mac/

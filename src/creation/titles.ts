@@ -101,7 +101,7 @@ export function titleFrame(
       line([[0, 0], p(3)], ice, r * 0.134);
       dot(p(0), r * 0.27, "#041120");
       dot(p(0), r * 0.183, cyan);
-      text("BlueDraft", s * 1.42, 0.04 * s, r * 1.65, "left", ice, false, 650);
+      text("Bluedraft", s * 1.42, 0.04 * s, r * 1.65, "left", ice, false, 650);
     });
   }
   function measure(a: Point, b: Point, label: string, amount: number, normal: number = 1) {
@@ -168,7 +168,7 @@ export function titleFrame(
     c.shadowBlur = ink ? 0 : 8 * u;
     const markSize = (portrait ? 35 : 24) * u;
     c.font = "600 " + markSize + "px " + sans;
-    c.fillText("BlueDraft", x, y);
+    c.fillText("Bluedraft", x, y);
     if (story) {
       const beats: [number, number, string][] = [
         [0.75, 3.1, "Draw"],

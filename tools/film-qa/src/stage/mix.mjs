@@ -42,21 +42,38 @@ export function render(input, recordings = new Map()) {
     count = Math.round(scene.duration * RATE);
   const l = new Float32Array(count),
     r = new Float32Array(count);
+  const customReverb = Boolean(scene.room && scene.events.some((e) => e.reverbDb != null));
+  const wl = customReverb ? new Float32Array(count) : null;
+  const wr = customReverb ? new Float32Array(count) : null;
   const cues = [];
   for (const e of scene.events) {
     const wave = signal(e, scene.seed, recordings);
-    const direct = spatialize(scene, e, wave, l, r);
+    const evL = customReverb ? new Float32Array(count) : l;
+    const evR = customReverb ? new Float32Array(count) : r;
+    const direct = spatialize(scene, e, wave, evL, evR);
     const reflections = [];
     if (scene.room)
       for (let i = 0; i < 6; i++)
         if (scene.room.walls[i]) {
-          const side = spatialize(scene, e, wave, l, r, i);
+          const side = spatialize(scene, e, wave, evL, evR, i);
           reflections.push({
             wall: i,
             delay_ms: round(1000 * (side.first.t - e.at)),
             obstructed_fraction: round(side.blocked),
           });
         }
+    if (customReverb) {
+      const sendGain =
+        e.reverbDb == null ? 1 : e.reverbDb <= -100 ? 0 : gain(e.reverbDb - scene.room.tailDb);
+      for (let i = 0; i < count; i++) {
+        l[i] += evL[i];
+        r[i] += evR[i];
+        if (sendGain > 0) {
+          wl[i] += evL[i] * sendGain;
+          wr[i] += evR[i] * sendGain;
+        }
+      }
+    }
     const a = direct.first;
     cues.push({
       id: e.id,
@@ -74,7 +91,17 @@ export function render(input, recordings = new Map()) {
       reflections,
     });
   }
-  diffuse(scene.room, l, r);
+  if (customReverb) {
+    const wetOnlyL = wl.slice();
+    const wetOnlyR = wr.slice();
+    diffuse(scene.room, wl, wr);
+    for (let i = 0; i < count; i++) {
+      l[i] += wl[i] - wetOnlyL[i];
+      r[i] += wr[i] - wetOnlyR[i];
+    }
+  } else {
+    diffuse(scene.room, l, r);
+  }
   // Truncate a continuing tail gently at the picture boundary. The cue
   // receipt reports events whose expected direct arrival lands after it.
   const release = Math.min(Math.floor(count / 10), Math.round(0.02 * RATE));

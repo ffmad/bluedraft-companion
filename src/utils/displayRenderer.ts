@@ -105,6 +105,12 @@ export function formatBoundValue(val: SimValue | undefined, fmt?: string): strin
   }
   const num = asNum(val, 0);
   switch (fmt) {
+    case "mm:ss": {
+      const clamped = Math.max(0, Math.ceil(num - 1e-4));
+      const mins = Math.floor(clamped / 60);
+      const secs = clamped % 60;
+      return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
     case "mm:ss.cc": {
       const clamped = Math.max(0, num);
       const mins = Math.floor(clamped / 60);
@@ -718,8 +724,14 @@ export function renderLiveDisplay(
   if (spec.theme === "oled_mono" || spec.theme === "oled_amber") {
     ctx.strokeStyle = "rgba(255,255,255,0.08)";
     ctx.lineWidth = 1.5;
-    roundRectPath(ctx, 1, 1, W - 2, H - 2, Math.max(2, (spec.corner_radius_px ?? 6) - 1));
-    ctx.stroke();
+    if ((spec.shape || "rect").toLowerCase() === "circle") {
+      ctx.beginPath();
+      ctx.arc(W * 0.5, H * 0.5, Math.min(W, H) * 0.5 - 1, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      roundRectPath(ctx, 1, 1, W - 2, H - 2, Math.max(2, (spec.corner_radius_px ?? 6) - 1));
+      ctx.stroke();
+    }
   }
 
   ctx.restore();
@@ -1123,25 +1135,72 @@ function drawDialGauge(
   const hi = spec.max ?? 100;
   const u = Math.max(0, Math.min(1, (val - lo) / Math.max(hi - lo, 1e-6)));
 
+  const extra = spec.extra || {};
+  const hasCustomArc = extra.start_deg !== undefined || extra.sweep_deg !== undefined;
   const cx = x + w * 0.5;
-  const cy = y + h * 0.54;
-  const r = Math.min(w, h) * 0.4;
-  const startA = Math.PI * 0.78;
-  const sweep = Math.PI * 1.44;
+  const cy = y + h * (hasCustomArc ? 0.5 : 0.54);
+  const r = Math.min(w, h) * (hasCustomArc ? 0.44 : 0.4);
+  const startA = extra.start_deg !== undefined ? (asNum(extra.start_deg, -90) * Math.PI) / 180 : Math.PI * 0.78;
+  const sweep = extra.sweep_deg !== undefined ? (asNum(extra.sweep_deg, 360) * Math.PI) / 180 : Math.PI * 1.44;
+  const ringW = extra.ring_width !== undefined ? Math.max(2, asNum(extra.ring_width, 6)) : Math.max(3, r * 0.16);
 
-  ctx.lineWidth = Math.max(3, r * 0.16);
+  // Optional radial chapter-ring tick marks (kept cleanly inside the circular glass bezel)
+  const ticks = Math.max(0, Math.round(asNum(extra.ticks, 0)));
+  if (ticks > 0) {
+    const majorEvery = Math.max(1, Math.round(asNum(extra.major_every, 5)));
+    const tickOuter = r * 0.94;
+    for (let i = 0; i < ticks; i++) {
+      const a = startA + (i / ticks) * sweep;
+      const isMajor = i % majorEvery === 0;
+      const isZero = i === 0;
+      const tickInner = isZero ? r * 0.84 : isMajor ? r * 0.85 : r * 0.90;
+      ctx.strokeStyle = isZero ? accent : isMajor ? "#c8d1dc" : dim;
+      ctx.globalAlpha = isZero ? 1 : isMajor ? 0.86 : 0.48;
+      ctx.lineWidth = isZero ? Math.max(2.4, r * 0.02) : isMajor ? Math.max(1.7, r * 0.013) : Math.max(1, r * 0.008);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * tickInner, cy + Math.sin(a) * tickInner);
+      ctx.lineTo(cx + Math.cos(a) * tickOuter, cy + Math.sin(a) * tickOuter);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Optional 4-cardinal numeral labels neatly tucked between the arc and center readout
+  if (typeof extra.cardinals === "string" && extra.cardinals.trim()) {
+    const labels = extra.cardinals.split(",").map((s) => s.trim());
+    const cardR = r * 0.715;
+    ctx.fillStyle = "#8a96a6";
+    ctx.font = `700 ${Math.max(10, Math.floor(r * 0.082))}px ui-monospace, "SF Mono", monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    labels.forEach((lbl, idx) => {
+      if (!lbl) return;
+      const a = startA + (idx / labels.length) * sweep;
+      ctx.fillText(lbl, cx + Math.cos(a) * cardR, cy + Math.sin(a) * cardR);
+    });
+  }
+
+  // Background track ring (neatly inset inside the perimeter tick ring)
+  const arcR = ticks > 0 ? r * 0.805 : r;
+  ctx.lineWidth = ringW;
   ctx.lineCap = "round";
-  ctx.strokeStyle = dim;
-  ctx.globalAlpha = 0.35;
+  ctx.strokeStyle = typeof extra.track_color === "string" ? extra.track_color : dim;
+  ctx.globalAlpha = ticks > 0 ? 0.22 : 0.35;
   ctx.beginPath();
-  ctx.arc(cx, cy, r, startA, startA + sweep);
+  ctx.arc(cx, cy, arcR, startA, startA + sweep);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  ctx.strokeStyle = u > 0.85 ? accent : fg;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, startA, startA + sweep * u);
-  ctx.stroke();
+  // Active progress sweep arc
+  if (u > 1e-4) {
+    ctx.strokeStyle = spec.color || (u > 0.85 ? accent : fg);
+    ctx.beginPath();
+    ctx.arc(cx, cy, arcR, startA, startA + sweep * u);
+    ctx.stroke();
+  }
+
+  if (extra.hide_value === true) return;
 
   ctx.fillStyle = fg;
   ctx.font = `800 ${Math.max(9, Math.floor(r * 0.55))}px ui-monospace, monospace`;
@@ -1156,7 +1215,8 @@ function drawDialGauge(
 }
 
 /**
- * Precision physical analog instrument gauge (manometer, barometer, tachometer, thermometer).
+ * Precision physical analog instrument gauge (manometer, barometer, tachometer, thermometer,
+ * and bottom-pivot rectangular sector gauges such as VU meters, panel ammeters, and fuel gauges).
  * Drawn completely from declarative `SimWidgetSpec` + `extra` scale ranges.
  */
 function drawAnalogGauge(
@@ -1177,31 +1237,68 @@ function drawAnalogGauge(
   const hi = spec.max ?? 16;
   const u = Math.max(0, Math.min(1, (val - lo) / Math.max(hi - lo, 1e-6)));
 
+  const pivotYFrac = asNum(spec.extra?.pivot_y, 0.5);
+  const isSector = pivotYFrac > 0.65;
   const cx = x + w * 0.5;
-  const cy = y + h * 0.5;
-  const r = Math.min(w, h) * 0.48;
-  const startDeg = asNum(spec.extra?.start_deg, 135);
-  const sweepDeg = asNum(spec.extra?.sweep_deg, 270);
+  const cy = y + h * pivotYFrac;
+  const r = isSector
+    ? h * asNum(spec.extra?.radius_scale, 0.96)
+    : Math.min(w, h) * asNum(spec.extra?.radius_scale, 0.48);
+  const startDeg = asNum(spec.extra?.start_deg, isSector ? 232 : 135);
+  const sweepDeg = asNum(spec.extra?.sweep_deg, isSector ? 76 : 270);
   const startA = (startDeg * Math.PI) / 180;
   const sweepA = (sweepDeg * Math.PI) / 180;
   const toAng = (v: number) => startA + sweepA * Math.max(0, Math.min(1, (v - lo) / Math.max(hi - lo, 1e-6)));
+  const toAngU = (frac: number) => startA + sweepA * Math.max(0, Math.min(1, frac));
 
-  // Soft radial dial shading for subtle concave depth
-  const grad = ctx.createRadialGradient(cx - r * 0.14, cy - r * 0.18, r * 0.08, cx, cy, r);
-  grad.addColorStop(0, bg);
-  grad.addColorStop(0.86, bg);
-  grad.addColorStop(1, "rgba(0,0,0,0.16)");
-  ctx.fillStyle = grad;
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.fill();
+  if (isSector) {
+    // Recessed instrument housing backdrop with warm cove backlight + corner vignette
+    ctx.fillStyle = bg;
+    ctx.fillRect(x, y, w, h);
+
+    const backlight = typeof spec.extra?.backlight_color === "string" ? spec.extra.backlight_color : "";
+    if (backlight) {
+      const lamp = ctx.createRadialGradient(x + w * 0.5, y - h * 0.06, h * 0.04, x + w * 0.5, y + h * 0.25, w * 0.62);
+      lamp.addColorStop(0, backlight);
+      lamp.addColorStop(0.32, `${backlight}55`);
+      lamp.addColorStop(0.72, `${backlight}14`);
+      lamp.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = lamp;
+      ctx.fillRect(x, y, w, h);
+
+      // Subtle warm reflection pool near bottom bezel glass
+      const floorGlow = ctx.createRadialGradient(x + w * 0.5, y + h * 1.02, h * 0.02, x + w * 0.5, y + h * 0.96, w * 0.36);
+      floorGlow.addColorStop(0, `${backlight}42`);
+      floorGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = floorGlow;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    const vig = ctx.createRadialGradient(x + w * 0.5, y + h * 0.48, Math.min(w, h) * 0.22, x + w * 0.5, y + h * 0.5, Math.max(w, h) * 0.68);
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(1, "rgba(0,0,0,0.46)");
+    ctx.fillStyle = vig;
+    ctx.fillRect(x, y, w, h);
+  } else {
+    // Soft radial dial shading for subtle concave depth
+    const grad = ctx.createRadialGradient(cx - r * 0.14, cy - r * 0.18, r * 0.08, cx, cy, r);
+    grad.addColorStop(0, bg);
+    grad.addColorStop(0.86, bg);
+    grad.addColorStop(1, "rgba(0,0,0,0.16)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const arcR = isSector ? r * 0.72 : r * 0.91;
 
   // Outer fine chapter ring
-  ctx.strokeStyle = dim;
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = Math.max(1.5, r * 0.015);
+  ctx.strokeStyle = isSector ? fg : dim;
+  ctx.globalAlpha = isSector ? 0.72 : 0.55;
+  ctx.lineWidth = Math.max(1.5, r * (isSector ? 0.0085 : 0.015));
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.91, startA, startA + sweepA);
+  ctx.arc(cx, cy, arcR, startA, startA + sweepA);
   ctx.stroke();
   ctx.globalAlpha = 1;
 
@@ -1210,10 +1307,10 @@ function drawAnalogGauge(
   const gMax = spec.extra?.zone_green_max;
   if (gMin !== undefined && gMax !== undefined) {
     ctx.strokeStyle = "#16a34a";
-    ctx.lineWidth = Math.max(4, r * 0.075);
+    ctx.lineWidth = Math.max(4, r * (isSector ? 0.032 : 0.075));
     ctx.lineCap = "butt";
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.84, toAng(asNum(gMin, lo)), toAng(asNum(gMax, hi)));
+    ctx.arc(cx, cy, isSector ? arcR : r * 0.84, toAng(asNum(gMin, lo)), toAng(asNum(gMax, hi)));
     ctx.stroke();
   }
 
@@ -1222,64 +1319,125 @@ function drawAnalogGauge(
   const rMax = spec.extra?.zone_red_max;
   if (rMin !== undefined && rMax !== undefined) {
     ctx.strokeStyle = accent;
-    ctx.lineWidth = Math.max(4, r * 0.075);
+    ctx.lineWidth = Math.max(4, r * (isSector ? 0.036 : 0.075));
     ctx.lineCap = "butt";
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.84, toAng(asNum(rMin, hi)), toAng(asNum(rMax, hi)));
+    ctx.arc(cx, cy, isSector ? arcR + r * 0.014 : r * 0.84, toAng(asNum(rMin, hi)), toAng(asNum(rMax, hi)));
     ctx.stroke();
   }
 
-  // Radial major & minor tick marks + numerals
-  const majorStep = Math.max(0.1, asNum(spec.extra?.major_step, (hi - lo) / 8));
-  const minorDivs = Math.max(1, Math.round(asNum(spec.extra?.minor_divs, 4)));
-  const totalMajors = Math.round((hi - lo) / majorStep);
-  const totalMinors = totalMajors * minorDivs;
+  // Custom comma-separated scale labels OR uniform radial ticks + numerals
+  const rawLabels = typeof spec.extra?.tick_labels === "string" ? spec.extra.tick_labels.trim() : "";
+  if (rawLabels) {
+    const labels = rawLabels.split(",").map((s) => s.trim()).filter(Boolean);
+    const rawPos = typeof spec.extra?.tick_positions === "string" ? spec.extra.tick_positions.trim() : "";
+    const positions = rawPos
+      ? rawPos.split(",").map((s) => Number(s.trim())).filter((n) => Number.isFinite(n))
+      : [];
+    const minorTicks = Math.max(0, Math.round(asNum(spec.extra?.minor_ticks, 20)));
+    const redStartFrac = rMin !== undefined ? (asNum(rMin, hi) - lo) / Math.max(hi - lo, 1e-6) : 2.0;
 
-  for (let i = 0; i <= totalMinors; i++) {
-    const v = lo + ((hi - lo) * i) / totalMinors;
-    const a = toAng(v);
-    const isMajor = i % minorDivs === 0;
-    const rOut = r * 0.91;
-    const rIn = isMajor ? r * 0.77 : r * 0.84;
-    ctx.strokeStyle = isMajor ? fg : dim;
-    ctx.lineWidth = isMajor ? Math.max(2, r * 0.022) : Math.max(1, r * 0.011);
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
-    ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
-    ctx.stroke();
+    // Fine intermediate subdivision ticks along the arc
+    for (let i = 0; i <= minorTicks; i++) {
+      const f = minorTicks > 0 ? i / minorTicks : 0;
+      const a = toAngU(f);
+      const inRed = f >= redStartFrac - 1e-4;
+      ctx.strokeStyle = inRed ? accent : dim;
+      ctx.globalAlpha = inRed ? 0.9 : 0.65;
+      ctx.lineWidth = Math.max(1.2, r * 0.0055);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * arcR, cy + Math.sin(a) * arcR);
+      ctx.lineTo(cx + Math.cos(a) * (arcR + r * 0.038), cy + Math.sin(a) * (arcR + r * 0.038));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
 
-    if (isMajor) {
-      const rTxt = r * 0.64;
-      const tx = cx + Math.cos(a) * rTxt;
-      const ty = cy + Math.sin(a) * rTxt;
-      ctx.fillStyle = fg;
-      ctx.font = `700 ${Math.max(11, Math.floor(r * 0.145))}px ui-sans-serif, -apple-system, sans-serif`;
+    // Major labeled scale marks
+    labels.forEach((lbl, idx) => {
+      const f =
+        positions.length === labels.length
+          ? positions[idx]
+          : labels.length > 1
+            ? idx / (labels.length - 1)
+            : 0.5;
+      const a = toAngU(f);
+      const inRed = f >= redStartFrac - 1e-4;
+      ctx.strokeStyle = inRed ? accent : fg;
+      ctx.lineWidth = Math.max(2, r * 0.01);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * (arcR - r * 0.01), cy + Math.sin(a) * (arcR - r * 0.01));
+      ctx.lineTo(cx + Math.cos(a) * (arcR + r * 0.068), cy + Math.sin(a) * (arcR + r * 0.068));
+      ctx.stroke();
+
+      const rTxt = arcR + r * 0.135;
+      ctx.fillStyle = inRed ? accent : fg;
+      ctx.font = `700 ${Math.max(11, Math.floor(r * 0.072))}px ui-sans-serif, -apple-system, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      const numStr = Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1);
-      ctx.fillText(numStr, tx, ty);
+      ctx.fillText(lbl, cx + Math.cos(a) * rTxt, cy + Math.sin(a) * rTxt);
+    });
+  } else {
+    // Radial major & minor tick marks + numerals
+    const majorStep = Math.max(0.1, asNum(spec.extra?.major_step, (hi - lo) / 8));
+    const minorDivs = Math.max(1, Math.round(asNum(spec.extra?.minor_divs, 4)));
+    const totalMajors = Math.round((hi - lo) / majorStep);
+    const totalMinors = totalMajors * minorDivs;
+
+    for (let i = 0; i <= totalMinors; i++) {
+      const v = lo + ((hi - lo) * i) / totalMinors;
+      const a = toAng(v);
+      const isMajor = i % minorDivs === 0;
+      const rOut = arcR;
+      const rIn = isMajor ? arcR * 0.85 : arcR * 0.92;
+      ctx.strokeStyle = isMajor ? fg : dim;
+      ctx.lineWidth = isMajor ? Math.max(2, r * 0.022) : Math.max(1, r * 0.011);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+      ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+      ctx.stroke();
+
+      if (isMajor) {
+        const rTxt = isSector ? arcR + r * 0.12 : r * 0.64;
+        const tx = cx + Math.cos(a) * rTxt;
+        const ty = cy + Math.sin(a) * rTxt;
+        ctx.fillStyle = fg;
+        ctx.font = `700 ${Math.max(11, Math.floor(r * (isSector ? 0.072 : 0.145)))}px ui-sans-serif, -apple-system, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const numStr = Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1);
+        ctx.fillText(numStr, tx, ty);
+      }
     }
   }
 
-  // Dial title / unit label (upper half)
+  // Dial title / unit label
   if (spec.label) {
-    ctx.fillStyle = dim;
-    ctx.font = `700 ${Math.max(9, Math.floor(r * 0.11))}px ui-monospace, monospace`;
+    ctx.fillStyle = isSector ? fg : dim;
+    ctx.globalAlpha = isSector ? 0.82 : 1;
+    ctx.font = `700 ${Math.max(10, Math.floor(r * (isSector ? 0.088 : 0.11)))}px ui-sans-serif, -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(spec.label, cx, cy - r * 0.30);
+    ctx.fillText(spec.label, cx, isSector ? y + h * 0.64 : cy - r * 0.30);
+    ctx.globalAlpha = 1;
   }
   const unit = spec.extra?.unit ? String(spec.extra.unit) : "";
   if (unit) {
-    ctx.fillStyle = fg;
-    ctx.font = `800 ${Math.max(10, Math.floor(r * 0.115))}px ui-monospace, monospace`;
+    ctx.fillStyle = isSector ? fg : fg;
+    ctx.globalAlpha = isSector ? 0.72 : 1;
+    ctx.font = `700 ${Math.max(10, Math.floor(r * (isSector ? 0.068 : 0.115)))}px ui-sans-serif, -apple-system, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(unit, cx, cy - r * 0.17);
+    ctx.fillText(unit, isSector ? x + w * 0.86 : cx, isSector ? y + h * 0.56 : cy - r * 0.17);
+    ctx.globalAlpha = 1;
   }
 
   // Sweeping tapered needle with subtle cast shadow
   const needleA = startA + sweepA * u;
+  const needleColor = typeof spec.extra?.needle_color === "string" ? spec.extra.needle_color : accent;
+  const needleTip = isSector ? arcR + r * 0.078 : r * 0.82;
+  const needleTail = isSector ? -r * 0.08 : -r * 0.18;
+  const baseHalfW = isSector ? r * 0.011 : r * 0.036;
+  const tipHalfW = isSector ? r * 0.004 : r * 0.011;
   const drawNeedle = (ox: number, oy: number, color: string, alpha: number) => {
     ctx.save();
     ctx.translate(cx + ox, cy + oy);
@@ -1287,26 +1445,26 @@ function drawAnalogGauge(
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.moveTo(-r * 0.18, -r * 0.036);
-    ctx.lineTo(r * 0.78, -r * 0.011);
-    ctx.lineTo(r * 0.82, 0);
-    ctx.lineTo(r * 0.78, r * 0.011);
-    ctx.lineTo(-r * 0.18, r * 0.036);
+    ctx.moveTo(needleTail, -baseHalfW);
+    ctx.lineTo(needleTip - r * 0.025, -tipHalfW);
+    ctx.lineTo(needleTip, 0);
+    ctx.lineTo(needleTip - r * 0.025, tipHalfW);
+    ctx.lineTo(needleTail, baseHalfW);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   };
-  drawNeedle(r * 0.018, r * 0.028, "#000000", 0.22);
-  drawNeedle(0, 0, accent, 1.0);
+  drawNeedle(r * 0.014, r * 0.02, "#000000", 0.34);
+  drawNeedle(0, 0, needleColor, 1.0);
 
-  // Center brushed metallic pivot cap
-  ctx.fillStyle = fg;
+  // Center brushed metallic pivot cap (visible for circular gauges & subtle crest for bottom-pivot sector meters)
+  ctx.fillStyle = isSector ? "#2b2824" : fg;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.095, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * (isSector ? 0.13 : 0.095), 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = bg;
+  ctx.fillStyle = isSector ? needleColor : bg;
   ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.042, 0, Math.PI * 2);
+  ctx.arc(cx, cy, r * (isSector ? 0.045 : 0.042), 0, Math.PI * 2);
   ctx.fill();
 }
 

@@ -22,7 +22,7 @@ const hint = computed(() => {
   const parts = [props.name, tr("Studio sharing"), tr(audience.value.label)];
   if (visibility !== "local") parts.push(tr(schedules[mode]));
   if (source && !source.asset) parts.push(source.folder || tr("Project default"));
-  if (rule.value.uploads) parts.push(tr("Assets uploaded from Companion") + " · " + rule.value.uploads);
+  if (rule.value.uploads) parts.push(tr("Assets uploaded from Bluedraft") + " · " + rule.value.uploads);
   if (receipt?.last) parts.push(tr("Last upload") + " · " + tr(audiences[receipt.last.visibility].label));
   if (receipt?.pending) parts.push(tr("Publishing…"));
   else if (receipt?.error || paused) parts.push(receipt?.error || tr("Automatic publishing paused"));

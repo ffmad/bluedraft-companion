@@ -7,6 +7,7 @@ import { embeddedImages } from "../utils/embeddedImages";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { DURATION, automaticScore, readCamera, smooth, shotCuts, exposure, type Score } from "./score";
 import { matchesDeck, twinDeck } from "./twinDeck";
+import { surfaceResolver } from "../../packages/viewer/finish.ts";
 import { FinishLibrary } from "../shaders/finish.ts";
 import { setFinish, stagePart, surfaceClock } from "./surface";
 import { contactPass, setStudio } from "./studio";
@@ -63,6 +64,7 @@ export async function openFilm(
   signal: AbortSignal,
   compact = false,
   onLoaded?:(data:ArrayBuffer)=>void,
+  hints?:Record<string,string>,
 ) {
   let data: ArrayBuffer;
   if (typeof url === "string") {
@@ -79,7 +81,7 @@ export async function openFilm(
   const model = await new GLTFLoader(manager).register(embeddedImages).setMeshoptDecoder(MeshoptDecoder).parseAsync(data, "");
   try {
     signal.throwIfAborted();
-    const ready=await prepare(canvas, model, compact, signal);
+    const ready=await prepare(canvas, model, compact, signal, hints);
     if (!signal.aborted) onLoaded?.(data);
     return ready;
   } catch (e) {
@@ -88,7 +90,7 @@ export async function openFilm(
   }
 }
 
-async function prepare(canvas: HTMLCanvasElement, model: GLTF, compact: boolean, signal: AbortSignal) {
+async function prepare(canvas: HTMLCanvasElement, model: GLTF, compact: boolean, signal: AbortSignal, hints?: Record<string,string>) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(22, 1, 0.05, 180);
   const normalized = new THREE.Group();
@@ -138,6 +140,7 @@ async function prepare(canvas: HTMLCanvasElement, model: GLTF, compact: boolean,
   const clock = surfaceClock(score.center);
   const subjectClock = plan.cafe ? surfaceClock() : clock;
   const shaders = new FinishLibrary({ emitter: !!plan.emitter, aperture:plan.cafe });
+  const resolveHint=surfaceResolver(hints);
   const parts = nodes.map(({ mesh }, i) =>
     stagePart(
       mesh,
@@ -146,6 +149,7 @@ async function prepare(canvas: HTMLCanvasElement, model: GLTF, compact: boolean,
       scale,
       triangles < 550000,
       shaders,
+      resolveHint,
     ),
   );
   const maxLift = parts.reduce((high, p) => Math.max(high, p.cue.lift), 0);

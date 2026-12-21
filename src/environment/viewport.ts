@@ -596,6 +596,9 @@ export class Viewport {
   }
   render() {
     if (!this.field || this.dead) return;
+    // Advance WebGPU nodeFrame once per logical exposure so skinned props and
+    // light/shadow nodes update during offline captures and synchronous seeks.
+    this.gfx.inspector.nodeFrame.update();
     const j = this.journey;
     const p = this.cam.position;
     const room = this.doc.stage.corridors.some((c) => inside(c, p.x, p.z) && p.y < c.at[1] + c.height);

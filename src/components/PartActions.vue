@@ -8,6 +8,7 @@ const props = defineProps<{
   group: PartModuleGroup | null;
   move: boolean;
   animate: boolean;
+  place?: boolean;
   sole: boolean;
   hidden: boolean;
 }>();
@@ -16,6 +17,7 @@ const emit = defineEmits<{
   record: [];
   focus: [];
   animate: [];
+  place: [];
   isolate: [id: string];
   hide: [];
   restore: [];
@@ -116,6 +118,7 @@ async function toggle(e: MouseEvent) {
       @click="expanded = false"
     >
       <strong>{{ part.title }}</strong>
+      <button v-if="place" @click="emit('place')"><StudioIcon name="move" :size="16"/>{{tr("Try placement")}}</button>
       <button v-if="animate" class="record-part" @click="emit('record')">
         <i class="record-dot"></i> {{ tr("Record a move") }}
       </button>

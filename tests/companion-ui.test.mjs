@@ -7,7 +7,8 @@ import { ref } from "vue";
 import { workbenchNavigation } from "../src/utils/workbench.ts";
 import { dropdownPlacement, matchingOptions, prefixIndex } from "../src/utils/dropdown.ts";
 import { languageNames, preferredLanguage } from "../src/i18n/languages.ts";
-import { checkStatus, reviewCount, belowTarget, excerpt, relevantNotes } from "../src/utils/review.ts";
+import { recentModels } from "../src/utils/projectSpace.ts";
+import { contextualNotes, noteModel, checkStatus, reviewCount, belowTarget, excerpt, relevantNotes } from "../src/utils/review.ts";
 import { createStudioServer } from "../server/studio-server.mjs";
 import runner from "../server/project-runner.cjs";
 
@@ -30,7 +31,7 @@ test("workbench navigation keeps the current inspector and its visibility indepe
     }
   }
   showPage("diffs");
-  for (const section of ["doctor", "details", "brain"]) {
+  for (const section of ["doctor", "details", "brain", "files"]) {
     openPanel(section);
     assert.equal(inspectorOpen.value, true);
     assert.equal(inspectorTab.value, section);
@@ -226,4 +227,50 @@ test("long menus filter nested paths by multiple words without changing their or
   assert.deepEqual(matchingOptions(choices, "lid cafe"), [choices[0], choices[2]]);
   assert.equal(matchingOptions(choices, "   "), choices);
   assert.deepEqual(matchingOptions(choices, "cafe wall"), []);
+});
+
+test("resume keeps the selected revision and independent workspaces with matching titles", () => {
+  const old = {id:"desk",displayName:"Desk",workspace:"w1"};
+  const current = {...old,id:"desk~v2",updatedAtMs:20};
+  const other = {...old,id:"different",workspace:"w2",updatedAtMs:30};
+  const a = {build:current,versions:[current,old],decisions:[]};
+  const b = {build:other,versions:[other],decisions:[]};
+  assert.deepEqual(recentModels([a,b],["deleted","desk","desk~v2"]).map(a=>a.build.id),["desk","different"]);
+  assert.equal(a.build.id,current.id);
+  assert.deepEqual(recentModels([a,b],null),[b,a]);
+});
+
+test("contextual memory prioritizes this model and only links unambiguous IDs", () => {
+  const project={id:"desk~v2",projectId:"desk",workspace:"local",name:"Desk",brainPageId:"local/projects/desk",taxonomy:[],tags:[]};
+  const note={id:project.brainPageId,type:"project",title:"Desk",scope:"local",tags:[],taxonomy:[],compiledTruth:""};
+  const neighbor={...note,id:"local/projects/desk-lamp",title:"Desk lamp"};
+  const rule={...note,id:"local/preferences/oak",type:"preference",title:"Oak"};
+  const outside={...note,id:"work/projects/desk",scope:"work"};
+  const grip={...note,id:"global/materials/handle",type:"lesson",title:"Brass handle",scope:"global"};
+  assert.deepEqual(contextualNotes([neighbor,rule,outside,grip,note],project,"brass_handle"),[note,grip,rule]);
+  assert.equal(noteModel(note,null,[project]),project);
+  assert.equal(noteModel(outside,null,[project]),undefined);
+  assert.equal(noteModel(note,null,[project,{...project,id:"desk2"}]),undefined);
+});
+
+import {initialScope, validScope, designRequirements} from "../src/utils/designScope.ts";
+
+test("intake retains design requirements without turning hidden answers into evidence", () => {
+  const scope = initialScope();
+  assert.match(designRequirements("Cup",scope,false),/Scale unknown/);
+  Object.assign(scope,{detail:"hero",purpose:"fabrication",motion:"movable",movingParts:"Pull chair",
+    cutaway:true,scale:"measured",keep:"ceramic",ignore:"background"});
+  for(const length of ["",0,-10,Infinity]) {
+    scope.length=length;
+    assert.equal(validScope(scope),false);
+  }
+  scope.length=80;
+  assert.equal(validScope(scope),false);
+  scope.measurement="rim width";
+  const brief=designRequirements("Cup",scope,true);
+  for(const field of ["Cup","Hero","mechanical","Pull chair","cutaway","rim width = 80 mm","ceramic","background"])
+    assert.ok(brief.includes(field));
+  scope.scale="relative";
+  scope.motion="fixed";
+  assert.doesNotMatch(designRequirements("Cup",scope,false),/Pull chair|rim width|80 mm|ceramic|background/);
 });

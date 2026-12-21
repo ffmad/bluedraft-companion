@@ -1,25 +1,43 @@
 <template>
   <div class="studio-page-scroll">
     <div class="studio-page-container">
-      <!-- Page Header -->
-      <section class="home-hero">
-        <div>
-          <h1 class="home-heading">{{ tr('Settings') }}</h1>
-          <p class="home-sub">
-            BlueDraft Companion
-          </p>
-        </div>
-        <div class="home-hero-actions">
-          <button class="btn" @click="$emit('connect')"><StudioIcon name="link"/>{{connected?'@'+handle:tr('Connect Studio')}}</button>
-          <button class="btn" @click="$emit('open-setup')">
-            <StudioIcon name="link" :size="14" /> {{ tr('Link Workspace') }}
-          </button>
-          <button class="btn primary" @click="$emit('refresh-doctor')">
-            <StudioIcon name="refresh" :size="14" /> {{ tr('Re-Scan Tools') }}
-          </button>
-        </div>
+      <section class="settings-lead">
+        <h1>{{tr("Settings")}}</h1>
+        <p>{{tr("Choose how you create and where your work lives.")}}</p>
       </section>
-
+      <div class="settings-rows">
+        <section v-if="catalog.local">
+          <StudioIcon name="sparkles"/>
+          <div><h2>{{tr("AI model")}}</h2>
+            <p>{{tr("Used for new builds. You can change it before you start.")}}</p>
+          </div>
+          <DesktopPicker :catalog="catalog" :photos="false" :disabled="catalog.state.initializing" />
+        </section>
+        <section>
+          <StudioIcon name="folder"/>
+          <div><h2>{{tr("Workspaces")}}</h2>
+            <p>{{tr("Bring an existing folder into Projects.")}}</p>
+          </div>
+          <button class="btn" @click="$emit('open-setup')">{{tr("Link Workspace")}}</button>
+        </section>
+        <section>
+          <StudioIcon name="link"/>
+          <div><h2>{{tr("BlueDraft Studio")}}</h2>
+            <p>{{tr("Manage your account and sharing.")}}</p>
+          </div>
+          <button class="btn" @click="$emit('connect')">{{connected?'@'+handle:tr("Connect Studio")}}</button>
+        </section>
+        <section>
+          <StudioIcon name="update"/>
+          <div><h2>{{tr("Software updates")}}</h2>
+            <p>{{tr(checkingUpdates ? "Checking…" : updates?.hasUpdate ? "Update available" : updates?.offline ? "Offline" : updates ? "Up to date" : "Check for updates")}}</p>
+          </div>
+          <button class="btn" @click="$emit('open-updates')">{{tr("View updates")}}</button>
+        </section>
+      </div>
+      <details class="system-more">
+        <summary>{{tr("Advanced")}} · {{tr("Local tools")}}<span v-if="doctor && !doctor.ready"> · {{ tr("Setup needed") }}</span></summary>
+        <button class="btn" @click="$emit('refresh-doctor')"><StudioIcon name="refresh" :size="14" /> {{ tr('Re-Scan Tools') }}</button>
       <!-- Software Updates Status Strip -->
       <section class="sys-section">
         <div class="upd-strip" :class="{ outdated: updates?.hasUpdate }">
@@ -37,8 +55,8 @@
               </span>
             </div>
             <div v-if="updates?.components?.length" class="upd-strip-meta">
-              <span v-for="c in updates.components" :key="c.id">
-                {{ c.name }}: {{ c.installedVersion ? 'v' + c.installedVersion : '—' }}<template v-if="c.installedShortSha"> ({{ c.installedShortSha }})</template>
+              <span v-for="(c, idx) in updates.components" :key="c.id">
+                <template v-if="idx > 0"> · </template>{{ c.name }}: {{ c.installedVersion ? 'v' + c.installedVersion : '—' }}<template v-if="c.installedShortSha"> ({{ c.installedShortSha }})</template>
                 <template v-if="c.status === 'update-available' && (c.latestVersion || c.latestShortSha)">
                   → <strong style="color: var(--amber);">{{ c.latestVersion ? 'v' + c.latestVersion : '' }}<template v-if="c.latestShortSha"> {{ c.latestShortSha }}</template></strong>
                 </template>
@@ -100,102 +118,13 @@
         </div>
       </section>
 
-      <!-- Multi-Project QA Matrix -->
-      <section class="sys-section">
-        <div class="sys-section-head">
-          <h2>
-            <StudioIcon name="shield" :size="16" style="color: var(--green);" />
-            {{tr('Project checks')}} ({{ projects.length }})
-          </h2>
-        </div>
+      </details>
+      <details class="system-more"><summary>{{tr("All checks")}} · {{projects.length}}</summary>
+      <ModelChecks :projects @open-project="$emit('open-project', $event)" />
 
-        <div class="sys-table-wrap">
-          <table class="sys-table">
-            <thead>
-              <tr>
-                <th>{{ tr('Asset') }}</th>
-                <th>{{ tr('Workspace') }}</th>
-                <th>{{ tr('Parts / Joints') }}</th>
-                <th>{{ tr('Geometry QA') }}</th>
-                <th>{{ tr('Texture / PBR QA') }}</th>
-                <th>{{ tr('Sim / Screens') }}</th>
-                <th style="text-align: right;">{{ tr('Action') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="p in projects" :key="p.id">
-                <td>
-                  <div style="display: flex; align-items: center; gap: 9px;">
-                    <img
-                      v-if="p.thumbnailUrl"
-                      :src="p.thumbnailUrl"
-                      :alt="p.name"
-                      class="sys-row-thumb"
-                      loading="lazy"
-                    />
-                    <div>
-                      <div style="font-weight: 600; color: var(--text-main);">
-                        {{ p.displayName || humanizeLabel(p.name) }}
-                      </div>
-                      <div style="font-size: 11px; color: var(--text-dim);">
-                        {{ (p.taxonomy || []).map(humanizeLabel).join(" / ") || humanizeLabel(p.category) }}
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <span class="cap-chip">{{ humanizeLabel(p.workspace) }}</span>
-                </td>
-                <td class="mono-cell">
-                  {{ p.summary.parts }}p · {{ p.summary.joints }}j
-                </td>
-                <td>
-                  <span
-                    class="pill"
-                    :class="p.summary.geoPassed === true ? 'pass' : p.summary.geoPassed === false ? 'fail' : ''"
-                  >
-                    {{
-                      p.summary.geoPassed === true
-                        ? "PASS (0 P0)"
-                        : p.summary.geoPassed === false
-                          ? `FAIL (${p.summary.geoP0 ?? "?"} P0)`
-                          : "PENDING"
-                    }}
-                  </span>
-                </td>
-                <td>
-                  <span
-                    class="pill"
-                    :class="p.summary.texPassed === true ? 'pass' : p.summary.texPassed === false ? 'fail' : ''"
-                  >
-                    {{
-                      p.summary.texPassed === true
-                        ? "PASS (0 P0)"
-                        : p.summary.texPassed === false
-                          ? `FAIL (${p.summary.texP0 ?? "?"} P0)`
-                          : "PENDING"
-                    }}
-                  </span>
-                </td>
-                <td>
-                  <span v-if="p.displayCount && p.displayCount > 0" class="cap-chip cyan">
-                    {{ p.displayCount }} {{ tr('Display') }}{{ p.displayCount > 1 ? "s" : "" }}
-                  </span>
-                  <span v-else-if="p.hasSim" class="cap-chip cyan">{{ tr('Live Sim') }}</span>
-                  <span v-else style="color: var(--text-dim); font-size: 11px;">{{ tr('Static') }}</span>
-                </td>
-                <td style="text-align: right;">
-                  <button class="btn ctrl-sm" @click="$emit('open-project', p.id)">
-                    {{ tr('Inspect') }}
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Registered Workspaces -->
+      </details>
+      <details class="system-more" v-if="workspaces.length">
+        <summary>{{tr("Linked Workspaces")}} · {{workspaces.length}}</summary>
       <section class="sys-section">
         <div class="sys-section-head">
           <h2>
@@ -229,16 +158,21 @@
           </div>
         </div>
       </section>
+      </details>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import DesktopPicker from "./DesktopPicker.vue";
+import {useDesktopModels} from "../utils/desktopModels";
 import { tr } from "../i18n";
+import ModelChecks from "./ModelChecks.vue";
 import StudioIcon from "./StudioIcon.vue";
 import { humanizeLabel } from "../utils/format";
 import type { DoctorReport, ProjectSummary, UpdateCheckReport, WorkspaceEntry } from "../types";
 
+const catalog=useDesktopModels();
 defineProps<{
   connected:boolean; handle?: string;
   doctor: DoctorReport | null;
@@ -258,3 +192,23 @@ defineEmits<{
   (e: "unlink-workspace", slug: string): void;
 }>();
 </script>
+
+<style scoped>
+.studio-page-container{max-width:880px;margin:0 auto}
+.settings-lead{margin:24px 0 28px}
+.settings-lead h1{font-size:30px;letter-spacing:-.045em;margin:0}
+.settings-rows{border:1px solid var(--line);border-radius:20px;background:var(--surface);margin-bottom:22px;box-shadow:0 12px 40px -30px #13264844}
+.settings-rows section{padding:22px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.settings-rows section+section,.system-more+.system-more{border-top:1px solid var(--line)}
+.settings-rows section>svg{color:var(--accent)}
+.settings-rows h2{font-size:16px;letter-spacing:-.02em;margin:0}
+.settings-rows p,.settings-lead p{font-size:14px;color:var(--text-muted);line-height:1.45;margin:5px 0 0}
+.settings-rows .btn{justify-self:start;min-height:42px;border-radius:12px;padding:0 16px;font-size:14px;overflow-wrap:anywhere}
+.system-more summary{padding:18px 5px;cursor:pointer;font-size:14px;font-weight:600}
+.system-more summary span{color:var(--amber)}
+@media(max-width:740px){
+ .settings-rows section{grid-template-columns:auto minmax(0,1fr);gap:11px;padding:17px}
+ .settings-rows section>:last-child{grid-column:2;max-width:100%}
+ .settings-lead{margin:6px 0 20px}
+}
+</style>

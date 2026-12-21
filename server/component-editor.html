@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Mark parts · BlueDraft Brain</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1d342f;background:#f3f5f1;font:15px/1.5 system-ui,-apple-system,sans-serif}header,main,footer{max-width:1190px;padding:0 30px;margin:0 auto}
+header{height:76px;display:flex;justify-content:space-between;align-items:center}
+strong{font-weight:630}p{margin:5px 0 12px}small,.hint{color:#526660;font-size:13px}
+h1,h2{letter-spacing:-.035em;line-height:1.1;margin:0 0 10px}h1{font-size:32px;font-weight:580}h2{font-size:19px}
+.logo{font-size:18px;display:flex;align-items:center;gap:10px}.logo svg{width:28px;height:28px}
+.panel{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:18px;margin-top:22px}
+aside,.work{border:1px solid #dce3de;background:white;border-radius:18px;min-width:0;overflow:hidden}aside{padding:19px}
+.work{display:flex;flex-direction:column}.bar,.buttons,.modes,.line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.bar{padding:12px 16px;justify-content:space-between}
+button,select,input{font:inherit;border:1px solid #ccd6d2;background:#fff;padding:8px 12px;border-radius:9px;color:inherit;min-width:0;max-width:100%}button,select{cursor:pointer}button:hover:enabled{background:#edf3ef}button:disabled{opacity:.52;cursor:default}
+button[aria-pressed=true]{background:#e1f3ee;border-color:#98c8b9;color:#044f42}button:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #167fa5;outline-offset:2px}
+button.primary{font-weight:620;background:#07664f;color:white;width:100%;margin:12px 0 6px;padding:12px}
+button.primary:enabled:hover{background:#0c4739}
+#paint{display:block;max-width:100%;max-height:66vh;touch-action:none;cursor:crosshair;box-shadow:0 8px 25px #0003}
+#stage{background:#162825;display:grid;place-items:center;flex:1;min-height:170px;padding:12px}
+#roleList{display:flex;gap:5px;flex-wrap:wrap;max-height:174px;overflow:auto;margin:10px 0;padding:3px}
+#roleList button{display:inline-flex;align-items:center;font-size:13px;gap:6px;padding:6px 8px}
+.chip{display:inline-block;flex:none;width:13px;height:13px;border-radius:4px;border:1px solid #142e3238}
+#guides{margin:10px 0;background:#f1f7f4;border-radius:9px;padding:9px 10px;font-size:13px}
+#guides summary{font-weight:650;color:#075d4b;cursor:pointer}
+#guides select{width:100%;margin:8px 0;padding:7px}
+#guides p{margin:5px 0;overflow-wrap:anywhere}
+#guideWords{display:flex;gap:4px;flex-wrap:wrap;margin:7px 0}
+#guideWords button{font-size:13px;overflow-wrap:anywhere;padding:5px 8px;min-height:32px}
+#guideCheck{color:#455b55}
+#roleNew{width:100%;flex:1}.line{justify-content:space-between;min-height:36px}
+hr{border:0;border-top:1px solid #e0e8e6;margin:16px 0}
+#stat{font:13px/1.5 ui-monospace,monospace;color:#415a55}
+.modes button{font-size:14px}
+#tip{min-height:40px;font-size:13px}
+#problem{color:#914411;font-size:13px}
+footer{padding-block:20px 32px}
+@media(max-width:820px){.panel{grid-template-columns:1fr}header,main,footer{padding-inline:15px}header{height:58px}.bar{padding:8px 10px}aside{padding:15px}h1{font-size:26px}#paint{max-height:52vh}.panel{gap:12px}#stage{padding:5px}#roleList{max-height:100px}.logo{font-size:16px}.logo svg{width:22px}button{padding:8px 9px}}
+</style></head>
+<body>
+<header><strong class="logo"><svg aria-hidden="true" viewBox="0 0 32 32" stroke="#096c5a" fill="none" stroke-width="2.4"><path d="M16 2 29 9v14l-13 7L3 23V9ZM3 9l13 7 13-7M16 30V16M9 6l14 7.5v7"/></svg>BlueDraft Brain</strong><small>Local only</small></header>
+<main><h1>Mark the visible parts</h1>
+<p>Paint clear examples of the background and each part. Leave hidden or uncertain areas untouched.</p>
+<section class="panel">
+<div class="work">
+<div class="bar"><div class="modes"><button id="mark" aria-pressed="true">Your marks</button><button id="guess" aria-pressed="false">First guess</button><button id="clean" aria-pressed="false">Photo</button></div><small id="size"></small></div>
+<div id="stage"><canvas id="paint" width="1" height="1" aria-label="Paint on the source photo. Use arrows to move and Space to mark." tabindex="0"></canvas></div>
+<div class="bar"><span id="readout" class="hint">Choose a label, then drag to mark cells.</span><div class="buttons"><button id="undo">Undo</button><button id="redo">Redo</button></div></div>
+</div>
+<aside><h2>Labels</h2>
+<div class="hint">Use the same name for the same part on different objects.</div>
+<details id="guides"><summary>Labels from the open library</summary>
+<select id="guideEntry" aria-label="Construction example"><option value="">Choose a layout…</option></select>
+<div id="guideWords"></div><p id="guideCheck">Choose names to reuse. Check that the parts are visible before painting.</p>
+</details>
+<div id="roleList"></div>
+<div class="line"><input id="roleNew" list="earlierRoles" maxlength="48" autocomplete="off" placeholder="Find or add label" aria-label="New label"><datalist id="earlierRoles"></datalist><button id="add">Add</button></div>
+<div role="status" id="problem"></div><hr>
+<div class="line"><label for="brush">Brush</label><select id="brush"><option value="0">1 cell</option><option selected value="1">3 cells</option><option value="2">5 cells</option><option value="3">7 cells</option></select></div>
+<div class="line"><button id="eraser" aria-pressed="false">Eraser</button><label><input id="grid" type="checkbox"> Grid</label></div>
+<label class="hint" id="ghost" hidden><input type="checkbox" id="reference"> Show guess behind marks</label>
+<hr><div id="stat"></div><div id="tip" aria-live="polite"></div>
+<button class="primary" id="save" disabled>Save labels</button>
+<div class="line" style="margin:9px 0;flex-wrap:wrap"><button id="download" hidden>Download marks</button><button id="load">Load marks</button></div>
+<input id="marks" type="file" accept=".bdparts" hidden>
+<div class="hint" id="action"></div>
+</aside></section></main>
+<footer><small>This page contains the original scene. Keep it private. The download contains the labels you painted, their positions and local fingerprints. It excludes the photo and all unconfirmed predictions.</small></footer>
+<script type="application/json" id="info">__BD_LOCAL__</script>
+<script>
+"use strict";
+const $=s=>document.getElementById(s);
+const {template,photo,old,names,known=[],advisory,restored,vocabulary=[]}=JSON.parse($("info").textContent);
+const {width:w,height:h}=template;
+let values=restored?.slice()||Array(w*h).fill(255),role=0,mode="mark",pen=null,cursor=null;
+const undo=[],redo=[],canvas=$("paint"),ctx=canvas.getContext("2d"),img=new Image();
+const palette=["#84948d","#00866e","#f6a84c","#5369bf","#e37068","#8a67b4","#3798c0","#92b648","#c45b88","#987954"];
+const color=k=>k?palette[1+(k-1)%(palette.length-1)]:palette[0];
+const readable=k=>k===255?(mode==="guess"?"unresolved":"unmarked"):names[k].replaceAll("_"," ");
+$("size").textContent=w+" × "+h+" cells";
+$("action").textContent="Use brain parts correct with this download and the original photo. The project changes only when you run the command.";
+$("guess").disabled=!old.length;
+$("ghost").hidden=!old.length;
+if(restored) $("action").textContent="Restored your saved marks. Undo changes in this session or add details and review again.";
+const localLab=/*__LAB_ORIGIN__*/null;
+$("download").hidden=!localLab;
+if(advisory) {
+ $("guess").textContent="One example";
+ $("action").textContent="Tentative preview from one photo. Only your marks are saved. Use brain parts correct with the saved file.";
+}
+function update(){
+ const freq=new Map();
+ for(const n of values)if(n!==255)freq.set(n,(freq.get(n)||0)+1);
+ const bg=freq.get(0)||0;freq.delete(0);
+ const counts=Array.from(freq.values());
+ const enough=bg>=6&&counts.length>=1&&counts.length<=31&&Math.min(...counts)>=2;
+ $("stat").textContent=bg+" background · "+counts.reduce((a,b)=>a+b,0)+" part cells";
+ $("tip").textContent=bg<6?"Mark at least 6 background cells.":!counts.length?"Select or add a part, then mark it.":counts.length>31?"Choose up to 31 parts.":!enough?"Mark at least 2 cells per part.":"Ready to save. Remaining cells will be ignored.";
+ $("save").disabled=!enough;$("undo").disabled=!undo.length;$("redo").disabled=!redo.length;
+}
+function draw(){
+ const W=canvas.width,H=canvas.height;
+ if(!img.naturalWidth)return;
+ ctx.globalAlpha=1;ctx.drawImage(img,0,0,W,H);
+ const dx=W/w,dy=H/h,active=mode==="guess"?old:values;
+ if(mode!=="clean"){
+  ctx.globalAlpha=.56;
+  for(let i=0;i<active.length;i++){
+    const hint=mode==="mark"&&active[i]===255&&old.length&&$("reference").checked;
+    const k=hint?old[i]:active[i]; if(k===255 || (hint&&k===0))continue;
+    ctx.globalAlpha=hint ? .20 : .62;
+    ctx.fillStyle=color(k);
+    const x=i%w,y=Math.floor(i/w);
+    ctx.fillRect(Math.round(x*dx),Math.round(y*dy),Math.round((x+1)*dx)-Math.round(x*dx),Math.round((y+1)*dy)-Math.round(y*dy));
+  }
+  if($("grid").checked){
+   ctx.globalAlpha=.36;ctx.strokeStyle="white";ctx.lineWidth=1;ctx.beginPath();
+   for(let i=1;i<w;i++){ctx.moveTo(i*dx,0);ctx.lineTo(i*dx,H)}
+   for(let i=1;i<h;i++){ctx.moveTo(0,i*dy);ctx.lineTo(W,i*dy)}
+   ctx.stroke()
+  }
+ }
+ ctx.globalAlpha=1;
+ if(cursor){
+   const [x,y]=cursor;
+   const k=mode==="clean"?255:active[y*w+x];
+   $("readout").textContent=mode==="clean"?"Photo":(mode==="guess"?(advisory?"One example · ":"Inferred · "):"Your marks · ")+readable(k);
+   if(mode==="mark"){
+     const r=Number($("brush").value);
+     ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.strokeRect((x-r)*dx,(y-r)*dy,(1+r*2)*dx,(1+r*2)*dy);
+     ctx.strokeStyle="#14272a";ctx.lineWidth=1;ctx.strokeRect((x-r)*dx,(y-r)*dy,(1+r*2)*dx,(1+r*2)*dy);
+   }
+ }
+ update()
+}
+function select(k){
+ role=k;
+ document.querySelectorAll("#roleList button").forEach((b,i)=>b.setAttribute("aria-pressed",String(i===k)));
+ $("eraser").setAttribute("aria-pressed",String(k===255));
+ choose("mark")
+}
+function make(k){
+ const b=document.createElement("button"),s=document.createElement("span");
+ s.className="chip";s.style.background=color(k);b.append(s,document.createTextNode(readable(k)));
+ b.onclick=()=>select(k);$("roleList").append(b)
+}
+names.forEach((_,k)=>make(k));
+for(const label of known){
+ const option=document.createElement("option");option.value=label;$("earlierRoles").append(option);
+}
+$("add").onclick=()=>{
+ const raw=$("roleNew").value.toLowerCase().trim().replace(/\s+/g,"_");
+ // Keep explicit older names. A new spelling reuses the owner's single
+ // existing equivalent, and new words use a consistent separator.
+ const normalized=raw.replaceAll("-","_");
+ const existing=[...new Set([...known,...names])];
+ const similar=existing.filter(r=>r.replaceAll("-","_")===normalized);
+ const name=existing.includes(raw)?raw:similar.length===1?similar[0]:normalized;$("problem").textContent="";
+ if(!/^[a-z][a-z0-9_-]{0,47}$/.test(name)){$("problem").textContent="Start with a letter and use letters, digits, dashes or underscores.";return}
+ if(similar.length>1&&!existing.includes(raw)){$("problem").textContent="Choose the exact saved spelling for this label.";return}
+ if(!names.includes(name)){
+  if(names.length>=255){$("problem").textContent="This drawing has 254 available labels. Save or reopen before adding more.";return}
+  names.push(name);make(names.length-1)
+ }
+ select(names.indexOf(name));$("roleNew").value="";$("roleList").children[role].scrollIntoView({block:"nearest"})
+};
+const guideEntry=$("guideEntry")
+const guidedId=/*__BD_GUIDE__*/null
+for(const group of [...new Set(vocabulary.map(x=>x.domain))].sort()){
+ const opt=document.createElement("optgroup")
+ opt.label=group[0].toUpperCase()+group.slice(1)
+ for(const e of vocabulary.filter(x=>x.domain===group).sort((a,b)=>a.title.localeCompare(b.title,"en"))){
+   const v=document.createElement("option")
+   v.value=e.id;v.textContent=e.title;opt.append(v)
+ }
+ guideEntry.append(opt)
+}
+guideEntry.onchange=()=>{
+ const e=vocabulary.find(x=>x.id===guideEntry.value)
+ $("guideWords").replaceChildren()
+ $("guideCheck").textContent=e?e.cue+" Check for a mismatch. "+e.reject:"Select a layout and choose a label to mark."
+ if(!e)return
+ for(const name of e.roles){
+    const button=document.createElement("button")
+    button.textContent=name.replaceAll("_"," ")
+    button.onclick=()=>{$("roleNew").value=name;$("add").click()}
+    $("guideWords").append(button)
+ }
+}
+if(guidedId&&vocabulary.some(x=>x.id===guidedId)){
+  $("guides").open=true
+  guideEntry.value=guidedId
+  guideEntry.onchange()
+}
+$("roleNew").onkeydown=e=>{if(e.key==="Enter")$("add").click()};
+$("eraser").onclick=()=>select(255);
+$("grid").onchange=draw;
+$("reference").onchange=draw;
+function choose(next){
+ mode=next;
+ for(const id of ["mark","guess","clean"])$(id).setAttribute("aria-pressed",String(id===mode));
+ $("readout").textContent=mode==="guess"?(advisory?"Tentative preview from one photo.":"Inferred parts. Move over a cell to inspect."):mode==="clean"?"Photo only":"Painting · "+readable(role);
+ draw()
+}
+for(const v of ["mark","guess","clean"])$(v).onclick=()=>choose(v);
+function remember(){
+ undo.push(values.slice());if(undo.length>80)undo.shift();redo.length=0
+}
+$("undo").onclick=()=>{if(undo.length){redo.push(values);values=undo.pop();choose("mark")}};
+$("redo").onclick=()=>{if(redo.length){undo.push(values);values=redo.pop();choose("mark")}};
+function point(e){
+ const b=canvas.getBoundingClientRect();
+ return [Math.min(w-1,Math.max(0,Math.floor((e.clientX-b.left)*w/b.width))),Math.min(h-1,Math.max(0,Math.floor((e.clientY-b.top)*h/b.height)))];
+}
+function paint(x,y){
+ const r=Number($("brush").value);
+ for(let v=Math.max(0,y-r);v<=Math.min(h-1,y+r);v++)
+  for(let u=Math.max(0,x-r);u<=Math.min(w-1,x+r);u++)values[v*w+u]=role;
+}
+canvas.onpointerdown=e=>{
+ if(pen||e.button!==0)return;
+ canvas.focus({preventScroll:true});cursor=point(e);
+ if(mode==="mark"){canvas.setPointerCapture(e.pointerId);remember();pen={id:e.pointerId,last:cursor};paint(...cursor)}
+ draw()
+};
+canvas.onpointermove=e=>{
+ cursor=point(e);
+ if(pen&&pen.id===e.pointerId){
+   const [x,y]=pen.last,dx=cursor[0]-x,dy=cursor[1]-y,n=Math.max(1,Math.abs(dx),Math.abs(dy));
+   for(let j=1;j<=n;j++)paint(Math.round(x+j*dx/n),Math.round(y+j*dy/n));
+   pen.last=cursor
+ }
+ draw()
+};
+canvas.onlostpointercapture=()=>{pen=null;draw()};
+canvas.onpointerleave=()=>{cursor=null;draw()};
+canvas.onkeydown=e=>{
+ let [x,y]=cursor||[Math.floor(w/2),Math.floor(h/2)];
+ if(e.key==="ArrowRight")x++;else if(e.key==="ArrowLeft")x--;else if(e.key==="ArrowUp")y--;else if(e.key==="ArrowDown")y++;
+ else if(e.key===" "&&mode==="mark"){remember();paint(x,y)}else return;
+ e.preventDefault();cursor=[Math.max(0,Math.min(w-1,x)),Math.max(0,Math.min(h-1,y))];draw()
+};
+function submit(download=false){
+ if(!download&&$("save").disabled)return;
+ const used=[...new Set([0,...values.filter(n=>n!==255)])].sort((a,b)=>a-b);
+ const record={...template,roles:used.map(k=>names[k]),labels:values.map(n=>n===255?255:used.indexOf(n))};
+ // The ordinary offline file always downloads. Only the one-session,
+ // sandboxed local lab can replace this literal with its exact origin.
+ if(!download&&localLab&&parent!==window){
+   parent.postMessage({action:"preview",record},localLab);
+   return;
+ }
+ const link=document.createElement("a");
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(record)],{type:"application/json"}));
+ link.download="labels-"+template.source.slice(0,10)+".bdparts";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+};
+$("save").onclick=()=>submit();
+$("download").onclick=()=>submit(true);
+$("load").onclick=()=>$("marks").click();
+$("marks").onchange=async()=>{
+ const file=$("marks").files[0];$("marks").value="";
+ if(!file)return;
+ try{
+  if(file.size>65536)throw Error();
+  const r=JSON.parse(await file.text());
+  if(!template.namespace||["format","namespace","source","solver","width","height"].some(k=>r[k]!==template[k])||
+    !Array.isArray(r.roles)||r.roles[0]!=="background"||r.roles.length>255||
+    new Set(r.roles).size!==r.roles.length||!r.roles.every(x=>typeof x==="string"&&/^[a-z][a-z0-9_-]{0,47}$/.test(x))||
+    !Array.isArray(r.labels)||r.labels.length!==w*h||!r.labels.every(k=>k===255||Number.isInteger(k)&&k>=0&&k<r.roles.length))throw Error();
+  const next=[...new Set([...names,...r.roles])];
+  if(next.length>255)throw Error();
+  const mapping=r.roles.map(name=>next.indexOf(name));
+  remember();
+  while(names.length<next.length){names.push(next[names.length]);make(names.length-1)}
+  values=r.labels.map(k=>k===255?255:mapping[k]);
+  choose("mark");
+  $("problem").textContent="";
+  $("action").textContent="Loaded marks for review. Undo restores the previous drawing. New scores use this study’s current prediction.";
+ }catch{$("problem").textContent="Choose marks from this project, exact source photo and encoder."}
+};
+img.onload=()=>{
+ const k=1280/Math.max(img.width,img.height);
+ canvas.width=Math.round(img.width*k);canvas.height=Math.round(img.height*k);select(0)
+};
+img.src="data:image/jpeg;base64,"+photo;update()
+</script></body></html>

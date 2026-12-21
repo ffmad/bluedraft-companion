@@ -201,7 +201,7 @@ export async function runStudioVerify({
     throw new Error(
       projectFilter
         ? `Project "${projectFilter}" not found in catalog (${allProjects.map((p) => p.id).join(", ")}).`
-        : "No projects discovered in Companion catalog."
+        : "No projects discovered in Bluedraft catalog."
     );
   }
 

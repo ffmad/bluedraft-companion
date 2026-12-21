@@ -2,12 +2,16 @@ import {
   openShotCache,
   processFrames,
   frameKey,
+  rawGeometryKey,
   rawStamp,
+  cloneOrCopyFile,
   keyOf,
   sha as hash,
   fileHash,
   encoderStamp,
 } from "./environment-shot-cache.mjs";
+import { analyzeEnvironmentFramesMotion } from "./motion-qa.mjs";
+import { extractEnvironmentLocalMarkers } from "./editorial-audio-markers.mjs";
 import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { spawn } from "node:child_process";
@@ -19,10 +23,11 @@ import { generate } from "../src/environment/kernel.ts";
 import { Field } from "../src/environment/field.ts";
 import { connectFinisher } from "./environment-bridge.mjs";
 import { movieArgs, openMovie } from "./environment-movie.mjs";
+import { renderExposure } from "./cine-plan.mjs";
 import { timeline } from "./environment-timeline.mjs";
 
 const usage =
-  "bluedraft-companion environment shot <exported-set> --plan <json> --out <new-folder> [--frames 0,12,24] [--render] [--video] [--reuse <rendered-shot>] [--cache <private-folder>] [--cache-mb N] [--scout 0,12,24]";
+  "bluedraft-companion environment shot <exported-set> --plan <json> --out <new-folder> [--frames 0,12,24] [--render] [--video] [--reuse <rendered-shot>] [--cache <private-folder>] [--cache-mb N] [--scout 0,12,24] [--no-geometry-reuse]";
 const json = (path, data) => writeFile(path, JSON.stringify(data, null, 2) + "\n");
 const ms = (start) => Math.round((performance.now() - start) * 10) / 10;
 function paths(out, f, air) {
@@ -32,8 +37,8 @@ function paths(out, f, air) {
   if (f.mask_actors) files.mask_out = join(out, "mask", f.out);
   return files;
 }
-async function render(input, out, mount, frames, air, save, post, cache, assets, scouting, onMiss) {
-  const worker = spawn("jolteon", ["batch-worker", "--backend", "gpu"], {
+async function render(input, out, mount, frames, air, save, post, cache, assets, scouting, onMiss, geometryReuse = true) {
+  const worker = spawn(process.env.JOLTEON_BIN || "jolteon", ["batch-worker", "--backend", "gpu"], {
     cwd: input,
     stdio: ["pipe", "pipe", "inherit"],
   });
@@ -55,7 +60,16 @@ async function render(input, out, mount, frames, air, save, post, cache, assets,
     worker.stdin.write(JSON.stringify(data) + "\n");
     return read();
   };
-  const stats = { frames: [] };
+  const geoStats = {
+    enabled: Boolean(geometryReuse),
+    executed: 0,
+    raw_cache_hits: 0,
+    reused_within_shot: 0,
+    reused_from_cache: 0,
+    total_reused: 0,
+  };
+  const stats = { frames: [], geometry_reuse: geoStats };
+  const seenGeometry = new Map();
   let complete = false;
   let write, writeError;
   try {
@@ -63,38 +77,116 @@ async function render(input, out, mount, frames, air, save, post, cache, assets,
     stats.worker = await read();
     if (!stats.worker.ready || !["metal", "vulkan", "gpu"].includes(stats.worker.backend))
       throw Error("GPU worker required for mounted shots");
+    if (frames.some(f=>f.cinematic_lens_v1) && !stats.worker.cinematic_lens_v1)
+      throw Error("Outdoor cinema requires a Jolteon worker with cinematic_lens_v1");
     if (frames.some((f) => f.paired_shadows) && !stats.worker.paired_shadows_v1)
       throw Error("Paired shadows require a supported Jolteon Metal worker");
     if (frames.some((f) => f.near_shadow_samples) && !stats.worker.near_shadow_samples_v1)
       throw Error("Near-light sampling requires a supported Jolteon Metal worker");
-    if (cache) stats.stamp = rawStamp(assets, mount, stats.worker, air);
+    if (cache || geometryReuse) stats.stamp = rawStamp(assets, mount, stats.worker, air);
+    const cloneVerifiedPlate = async (srcEntry, outputs, targetFrame) => {
+      for (const [name, destPath] of Object.entries(outputs)) {
+        const srcPath = srcEntry.outputs[name];
+        if (!srcPath) throw Error(`Missing source plate ${name} for geometry reuse`);
+        await cloneOrCopyFile(srcPath, destPath);
+        if ((await fileHash(destPath)) !== srcEntry.hashes[name]) {
+          throw Error(`Geometry reuse SHA-256 verification failed for ${name} on frame ${targetFrame}`);
+        }
+      }
+      return { ...srcEntry.response, frame: targetFrame };
+    };
     const lookup = async (f) => {
       const outputs = paths(out, f, air);
       const key = cache && frameKey(stats.stamp, f);
-      const { hit, reason } = cache
-        ? await cache.get(
-            "raw",
-            key,
+      const geoKey = geometryReuse ? rawGeometryKey(stats.stamp, f) : null;
+      if (cache) {
+        const { hit, reason } = await cache.get(
+          "raw",
+          key,
+          outputs,
+          ({ response, hashes }) =>
+            response?.ok &&
+            response.strict_pass === true &&
+            response.frame === f.frame &&
+            response.png_sha256 === hashes.out &&
+            response.depth_sha256 === hashes.depth_out &&
+            response.mask_sha256 === hashes.mask_out,
+        );
+        if (hit) {
+          geoStats.raw_cache_hits++;
+          if (geoKey && !seenGeometry.has(geoKey)) {
+            seenGeometry.set(geoKey, {
+              outputs,
+              hashes: hit.hashes,
+              response: hit.response,
+              sourceFrame: f.frame,
+            });
+          }
+          return { outputs, key, geoKey, hit, reason: undefined, reuseSource: "raw_cache", reusedFromFrame: f.frame };
+        }
+        if (geoKey) {
+          const geoRes = await cache.get(
+            "raw-geo",
+            geoKey,
             outputs,
             ({ response, hashes }) =>
               response?.ok &&
               response.strict_pass === true &&
-              response.frame === f.frame &&
               response.png_sha256 === hashes.out &&
               response.depth_sha256 === hashes.depth_out &&
               response.mask_sha256 === hashes.mask_out,
-          )
-        : {};
-      return { outputs, key, hit, reason };
+          );
+          if (geoRes.hit) {
+            geoStats.reused_from_cache++;
+            geoStats.total_reused++;
+            const adapted = { ...geoRes.hit.response, frame: f.frame };
+            if (!seenGeometry.has(geoKey)) {
+              seenGeometry.set(geoKey, {
+                outputs,
+                hashes: geoRes.hit.hashes,
+                response: adapted,
+                sourceFrame: geoRes.hit.response.frame,
+              });
+            }
+            return {
+              outputs,
+              key,
+              geoKey,
+              hit: { ...geoRes.hit, response: adapted },
+              reason: undefined,
+              reuseSource: "raw_geo_cache",
+              reusedFromFrame: geoRes.hit.response.frame,
+            };
+          }
+        }
+        return { outputs, key, geoKey, hit: undefined, reason };
+      }
+      return { outputs, key, geoKey, hit: undefined, reason: undefined };
     };
     const remaining = new Set(frames.map((f) => f.frame));
     stats.restore_overlap = await processFrames(
       frames,
       lookup,
       cache && !scouting ? 3 : 1,
-      cache && !scouting ? (f) => cache.likelyRaw(frameKey(stats.stamp, f)) : null,
-      async ({ frame: f, outputs, key }) => {
+      cache && !scouting
+        ? (f) =>
+            cache.likelyRaw(frameKey(stats.stamp, f)) ||
+            (geometryReuse && Boolean(cache.likelyRawGeo?.(rawGeometryKey(stats.stamp, f))))
+        : null,
+      async (item) => {
+        const { frame: f, outputs, key, geoKey } = item;
         if (writeError) throw writeError;
+        // Safe within-shot exact repeated-geometry reuse (zero extra GPU work on held/identical plates!).
+        if (geoKey && seenGeometry.has(geoKey)) {
+          const srcEntry = seenGeometry.get(geoKey);
+          const reusedResp = await cloneVerifiedPlate(srcEntry, outputs, f.frame);
+          geoStats.reused_within_shot++;
+          geoStats.total_reused++;
+          item.hit = { response: reusedResp, hashes: srcEntry.hashes };
+          item.reuseSource = "within_shot";
+          item.reusedFromFrame = srcEntry.sourceFrame;
+          return reusedResp;
+        }
         onMiss?.();
         // A full hit needs a current worker fingerprint, but no geometry upload.
         if (!stats.mount) {
@@ -102,7 +194,10 @@ async function render(input, out, mount, frames, air, save, post, cache, assets,
           stats.mount = await request(mount);
           stats.mount_wall_ms = ms(start);
         }
-        const response = await request({ ...f, ...outputs });
+        const {shutterPoses,...base}=f;
+        const response = shutterPoses
+          ? await renderExposure(request, shutterPoses.map(p=>({...base,...p})),outputs)
+          : await request({ ...f, ...outputs });
         if (!response.ok || response.frame !== f.frame || (f.strict && response.strict_pass !== true))
           throw Error("Missing strict acceptance or wrong response for frame " + f.frame);
         const hashes = {};
@@ -115,28 +210,38 @@ async function render(input, out, mount, frames, air, save, post, cache, assets,
           throw Error("Invalid image written for frame " + f.frame);
         if (air) response.depth_sha256 = hashes.depth_out;
         if (outputs.mask_out) response.mask_sha256 = hashes.mask_out;
+        geoStats.executed++;
+        if (geoKey && !seenGeometry.has(geoKey)) {
+          seenGeometry.set(geoKey, { outputs, hashes, response, sourceFrame: f.frame });
+        }
         // A validated frame may go to the compositor while its private copy
         // is checked. Keep at most one raw cache write in flight.
         if (cache) {
           await write;
           if (writeError) throw writeError;
-          write = cache.put("raw", key, outputs, { hashes, response }).catch((err) => {
+          write = (async () => {
+            await cache.put("raw", key, outputs, { hashes, response });
+            if (geoKey) await cache.put("raw-geo", geoKey, outputs, { hashes, response });
+          })().catch((err) => {
             writeError = err;
           });
         }
         return response;
       },
-      async ({ frame: f, began: at, hit, key, reason }, response) => {
+      async ({ frame: f, began: at, hit, key, geoKey, reason, reuseSource, reusedFromFrame }, response) => {
         if (writeError) throw writeError;
         stats.frames.push({
           frame: f.frame,
           key,
+          geo_key: geoKey ?? undefined,
           hit: Boolean(hit),
+          reuse_source: reuseSource ?? undefined,
+          reused_from_frame: reusedFromFrame ?? undefined,
           miss: reason,
           wall_ms: ms(at),
           response,
         });
-        await post?.(f, response, Boolean(hit));
+        await post?.(f, response, Boolean(hit && reuseSource !== "within_shot"));
         remaining.delete(f.frame);
         stats.next_frame = remaining.values().next().value ?? null;
         if (stats.frames.length === 1 || stats.frames.length % 12 === 0) await save(stats);
@@ -192,6 +297,7 @@ export async function runShot(args) {
       cache: { type: "string" },
       "cache-mb": { type: "string" },
       scout: { type: "string" },
+      "no-geometry-reuse": { type: "boolean" },
       help: { type: "boolean" },
     },
   });
@@ -220,6 +326,7 @@ export async function runShot(args) {
       input,
       o["cache-mb"] === undefined ? undefined : Number(o["cache-mb"]),
     ));
+  const geometryReuse = !o["no-geometry-reuse"] && plan.geometry_reuse !== false && plan.strict !== false;
   let hashes, archive;
   if (o.reuse && !plan.air) throw Error("Reusing colour and depth requires an air pass");
   const source = o.reuse ? resolve(o.reuse) : out;
@@ -232,10 +339,13 @@ export async function runShot(args) {
     sampled_frames: frames.length,
     sweep_samples: checks,
     selected: selected.map((f) => f.frame),
+    geometry_reuse: { enabled: geometryReuse, executed: 0, raw_cache_hits: 0, reused_within_shot: 0, reused_from_cache: 0, total_reused: 0 },
+    action_markers: extractEnvironmentLocalMarkers(plan, frames),
+    motion_qa: analyzeEnvironmentFramesMotion(frames, { fps: plan.fps, plan, holds: plan.holds ?? [] }),
     plan_ms: ms(start),
     status: "planned",
   };
-  if (plan.air || cache) {
+  if (plan.air || cache || geometryReuse) {
     // The same shot and actual set bytes are required for a weather-only
     // replay. Never infer correspondence from a matching path or title.
     const assets = [...mount.layers.map((l) => l.model), ...(scene.manifest.sky ? ["sky.hdr"] : [])];
@@ -315,11 +425,20 @@ export async function runShot(args) {
             hashes,
             first.length > 0,
             movie?.start,
+            geometryReuse,
           );
         else for (const [i, f] of selected.entries()) await post.submit(f, archive[i]);
       } finally {
         if (post) report.air = { ...(await post.close()), overlap: !o.reuse };
       }
+      if (stats?.geometry_reuse) report.geometry_reuse = stats.geometry_reuse;
+      report.motion_qa = analyzeEnvironmentFramesMotion(frames, {
+        fps: plan.fps,
+        plan,
+        holds: plan.holds ?? [],
+        rawRenderFrames: stats?.frames ?? (archive ? archive.map((r) => ({ frame: r.frame, response: r })) : null),
+        compositedFrames: report.air?.results ?? null,
+      });
       report.frames_ms = ms(start);
       report.status = "rendered";
       if (o.video) {

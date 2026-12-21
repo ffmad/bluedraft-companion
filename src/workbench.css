@@ -1,0 +1,449 @@
+/* Shared shells and workbench layout. Tool panels keep their own controls. */
+.studio-shell .app-bar:not(.project-bar) {
+  grid-template-columns: minmax(180px,1fr) minmax(260px, 490px) minmax(max-content,1fr);
+  height: 62px;
+}
+.app-bar .library-search {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  display:flex;
+  align-items:center;
+  gap: 10px;
+  padding: 0 11px !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: 10px;
+  background:var(--bg-root) !important;
+  color:var(--text-muted) !important;
+  font-size: 13px;
+}
+.library-search span,.project-bar .project-parent,.utility-title {
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.utility-title {text-align:center}
+.project-bar .project-parent {max-width: 7.5em}
+.app-bar kbd {
+  color:var(--text-dim);
+  margin-left:auto;
+  font: 12px var(--font-sans,system-ui);
+  border: 1px solid var(--border-subtle);
+  padding: 2px 5px;
+  border-radius:5px;
+  white-space:nowrap;
+}
+.studio-shell .app-bar.project-bar {
+  height:58px;
+  padding:0 16px;
+  gap:12px;
+}
+.app-bar .work-search,.app-bar .direct-export {display:flex;gap:6px;align-items:center;min-width:40px;min-height:40px;justify-content:center}
+.app-bar .work-search {width:auto}
+.app-bar .direct-export {font-weight:600}
+.studio-shell .project-bar .mode-switch button {min-height:42px}
+.app-bar .app-identity {gap:6px}
+.studio-shell .app-bar button.quick-switch {font-size:16px}
+.timeline-breadcrumb {color:inherit;font-weight:600;font-size:13px;white-space:nowrap}
+.studio-shell .timeline-link {justify-content:flex-start;min-height:36px}
+.timeline-link span {font-size:12px;color:var(--text-muted)}
+/* Keep native focus management and make the dialog scroll within a phone. */
+dialog.modal-backdrop {margin:0; width:100%; max-width:none; height:100%; max-height:none; border:0; color:inherit;box-sizing:border-box}
+dialog.modal-backdrop:not([open]) {display:none}
+dialog.modal-backdrop::backdrop {background:transparent}
+dialog.modal-backdrop .modal-card {max-height:calc(100dvh - 32px)}
+dialog.modal-backdrop :is(.form-grid,.form-field,.text-input,.objective-picker,.modal-body,.destination) {min-width:0;max-width:100%;box-sizing:border-box}
+dialog .form-grid {grid-template-columns:minmax(0,1fr)}
+dialog .form-grid>* {min-width:0}
+dialog .upload-dropzone {position:relative;isolation:isolate}
+.upload-dropzone .upload-input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.upload-dropzone:focus-within {outline:2px solid var(--cyan)}
+.destination {padding:12px;border:1px solid var(--border-subtle);border-radius:10px}
+.destination summary {cursor:pointer;color:var(--text-muted);font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.destination[open] summary {margin-bottom:12px}
+.destination .chip-picker-row {margin-top:10px}
+.project-hub .workspace-toggle {width:calc(100% - 16px);justify-content:space-between;min-height:30px}
+.project-hub .workspace-toggle svg {width:14px;height:14px}
+.project-hub .search-empty:not(:only-child) {display:none}
+.project-hub .quick-start {justify-content:center;gap:12px;flex-wrap:wrap;margin-top:18px}
+.project-hub .resume-model {
+  display:grid;
+  grid-template-columns:minmax(0,0.9fr) minmax(310px,1.1fr);
+  background:var(--tile);
+  border:1px solid var(--line);
+  border-radius:18px;
+  overflow:hidden;
+  margin:18px 0 24px;
+}
+.project-hub .resume-model .resume-picture {padding:0;display:flex;width:100%;aspect-ratio:3/2;min-height:100%;background:var(--lift)}
+.project-hub .resume-picture img {width:100%;height:100%;object-fit:cover;display:block;transition:transform .28s ease}
+.project-hub .resume-picture {overflow:hidden}
+@media (prefers-reduced-motion:no-preference) {
+  .project-hub .resume-picture:hover img {transform:scale(1.025)}
+}
+.project-hub .resume-copy {min-width:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(20px,2.5vw,40px)}
+.project-hub .resume-tag {color:var(--cyan);font-weight:650;font-size:13px}
+.project-hub .resume-copy h2 {font-size:clamp(22px,2.3vw,36px);line-height:1.12;letter-spacing:-.04em;margin:10px 0 5px;overflow-wrap:anywhere}
+.project-hub .resume-copy p {font-size:14px;color:var(--muted);overflow-wrap:anywhere}
+.project-hub .resume-copy .flex {margin-top:20px;gap:8px;flex-wrap:wrap}
+.project-hub .resume-copy button,.project-hub .create-action {min-height:41px}
+.project-hub .cards.recent-models {grid-template-columns:repeat(4,minmax(0,1fr))}
+.project-hub .recent-models .card .cap {display:block;min-width:0;width:100%;text-align:left}
+.project-hub .create-list .item {min-height:54px}
+.project-hub .sys-table-wrap {max-width:100%;overflow-x:auto}
+.project-hub .sys-table {min-width:820px}
+.project-hub .sys-table button {color:var(--cyan)}
+.project-hub .sys-section {min-width:0}
+.project-hub.in-model-review {flex:none;width:100%;max-width:960px;align-self:center;border-radius:16px;padding:20px;margin:0 auto 20px;overflow:visible}
+.project-hub .change-block {margin:10px 0;padding:12px 16px;border-left:3px solid var(--cyan);border-radius:0 10px 10px 0;background:var(--tile);overflow-wrap:anywhere}
+.project-hub .change-block :is(ul,p) {margin:5px 0;color:var(--muted)}
+.project-hub .change-block ul {padding-left:20px}
+.project-hub .review-decision {margin:22px 0 4px}
+.project-hub .chips select {max-width:100%}
+.project-hub .compare img {object-fit:contain}
+.source-files,.model-facts,.part-note-links,.note-context {font-size:13px;line-height:1.45;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.source-files {overflow:auto;padding:18px;gap:10px}
+.source-files :is(h3,h4) {margin:6px 0}
+.source-files h4 {margin-top:18px}
+.source-files a,.source-files>div:not(.model-facts) {display:flex;align-items:center;min-height:40px;gap:8px;color:var(--cyan);text-decoration:none}
+.source-files>div:not(.model-facts) {justify-content:space-between}
+.source-files button {word-break:break-word;text-align:left}
+.source-files>div>a {min-width:42px;justify-content:center}
+.source-files a:hover {text-decoration:underline}
+.model-facts {margin:0 0 12px;padding:12px 14px;background:var(--bg-elev);color:var(--text-muted);border:1px solid var(--border-subtle);border-radius:10px}
+.model-facts span:first-child {font-weight:600;color:var(--text-main)}
+.model-facts small {font-size:12px}
+.part-note-links {margin-top:10px}
+.note-context {display:grid;grid-template-columns:1fr auto;justify-content:space-between;align-items:center;font-size:12px}
+.note-context strong,.note-context span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.note-context .text-action {font-size:12px;min-height:30px}
+@media (max-width:1260px) {
+  .project-bar :is(.work-search kbd,.direct-export span,.project-parent,.watch-state) {display:none}
+  .studio-shell .app-bar.project-bar {gap:6px;padding-inline:10px}
+}
+@media (max-width:1050px) {
+  .studio-shell .app-bar.project-bar .mode-switch {gap:4px}
+  .studio-shell .app-bar.project-bar .mode-switch button {padding-inline:6px}
+  .project-hub .cards.recent-models {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .studio-shell .app-bar:not(.project-bar) {grid-template-columns:auto minmax(0,1fr) auto;gap:10px}
+}
+@media (max-width:960px) {
+  .studio-shell .app-bar :is(.wordmark,.quick-switch,button.iteration-picker,.icon-action,.direct-export,.dropdown-trigger) {min-width:44px;min-height:44px;justify-content:center}
+  .studio-shell .app-bar .app-actions {gap:2px}
+  .studio-shell .project-workbench .slide-drawer-left.docked-parts {flex:0 0 min(41%,400px);width:min(41%,400px)}
+  .project-workbench .slide-drawer-left.docked-parts .slide-drawer-header {min-height:46px;height:46px}
+  .project-workbench .slide-drawer-left.docked-parts .tiny-btn {min-width:44px;min-height:44px}
+  .studio-shell .app-bar:not(.project-bar) {height:56px;padding:0 12px}
+  .studio-shell .app-bar:not(.project-bar) .watch-state,.timeline-breadcrumb {display:none}
+  .app-bar .library-search kbd {display:none}
+  .project-workbench:has(.docked-parts) .inspector-dock.folded {display:none}
+  .project-workbench .model-launch button.parts-launch {min-height:44px}
+  .studio-shell .project-workbench .camera-dock :is(.nav-bar,.nav-zoom) button {min-width:44px;min-height:44px}
+}
+@media(max-width:960px) and (orientation:portrait) {
+  .studio-shell .project-workbench .slide-drawer-left.docked-parts {max-width:none;flex:0 0 48%;width:100%;height:48%;order:1;border-top:1px solid var(--border-subtle)}
+}
+@media (max-width:890px) {
+  .studio-shell .app-bar.project-bar {height:auto;grid-template-columns:minmax(0,1fr) auto;gap:0 6px;padding:2px 8px 0}
+  .studio-shell .app-bar.project-bar .mode-switch {justify-content:space-around}
+  .studio-shell .app-bar.project-bar .mode-switch button {min-height:44px}
+  .app-bar.project-bar button.quick-switch {min-width:0;gap:4px}
+}
+@media (max-width:760px) {
+  .project-hub .resume-model {display:block;margin:12px 0 22px}
+  .project-hub .resume-copy {padding:16px}
+  .project-hub .resume-copy .flex {margin-top:14px}
+  .project-hub .resume-picture img {height:100%}
+  .project-hub .resume-model .resume-picture {min-height:0}
+  .project-hub .resume-copy h2 {margin:4px 0;font-size:24px}
+  .project-hub .resume-copy button,.project-hub .create-action {min-height:44px}
+  .project-hub.in-model-review {padding:12px}
+  .project-bar button.wordmark .project-parent,.app-bar .library-search kbd,.app-bar .utility-title {display:none}
+  .app-bar .library-search {min-height:44px;justify-content:flex-start}
+  .studio-shell .app-bar:not(.project-bar) .app-actions {grid-column:3}
+  .studio-shell .app-bar.project-bar .quick-switch,.studio-shell .app-bar.project-bar .iteration-picker {font-size:15px}
+  .studio-shell .app-bar.project-bar .app-identity {gap:2px}
+  .studio-shell .app-bar.project-bar .quick-switch .switch-thumb,.project-bar .crumb {display:none}
+}
+@media (max-width:420px) {
+  .app-bar .library-search span {display:none}
+  .app-bar .library-search {justify-content:center;padding:0!important;min-width:44px}
+  .project-hub .resume-copy button {padding:8px 10px}
+  .studio-shell .app-bar:not(.project-bar) {gap:4px;padding:0 6px}
+}
+@media(max-width:365px) {
+  .studio-shell .app-bar.project-bar .direct-export {display:none}
+}
+@media (max-width:890px) and (orientation:landscape) and (max-height:500px) {
+  .studio-shell .app-bar.project-bar {grid-template-columns:minmax(0,1fr) auto auto;padding:0 6px;height:48px}
+  .studio-shell .app-bar.project-bar .mode-switch {grid-area:auto;gap:4px}
+  .studio-shell .app-bar.project-bar .mode-switch button {flex-direction:row;font-size:12px;gap:3px}
+  .studio-shell .app-bar.project-bar .mode-switch button svg {display:none}
+  .app-bar.project-bar .quick-switch .switch-thumb,.app-bar.project-bar .crumb {display:none}
+}
+
+.library-search .compact-search {display:none}
+@media(min-width:421px) and (max-width:680px) {
+  .app-bar .library-search span:first-of-type {display:none}
+  .app-bar .library-search .compact-search {display:block}
+}
+.resume-stats,.resume-stats>span {display:flex;align-items:center;gap:6px}
+.resume-stats {margin-top:14px;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.resume-stats svg {width:15px;height:15px}
+.project-hub .resume-picture:has(.rendered) {background:#262b33}
+.project-hub .resume-picture .rendered {object-fit:contain}
+.project-hub .resume-picture {position:relative}
+.project-hub .resume-picture img {position:absolute;inset:0}
+.project-hub .resume-picture>svg {margin:auto}
+.project-hub .compare .drag-wipe {position:absolute;inset:0;height:100%;width:100%;cursor:ew-resize;opacity:0;margin:0;touch-action:pan-y}
+.project-hub .wipe-view {width:min(100%,68dvh);margin:auto}
+ .project-hub .wipe-view .compare {width:100%;aspect-ratio:1.6}
+.project-hub .comparison-options .focus-part{max-width:min(100%,260px);text-overflow:ellipsis}
+.project-hub .compare i::after{content:"‹  ›";position:absolute;top:50%;left:-1px;transform:translate(-50%,-50%);color:#18243b;background:#f9fbff;border:1px solid #24365425;border-radius:100%;width:34px;height:34px;font:600 17px/1 system-ui;display:grid;place-items:center;box-shadow:0 2px 10px #0b15384c}
+.project-hub .compare b,.project-hub .compare i{pointer-events:none}
+@media(max-width:760px){
+ .review-head .action-row .copy-notes span{display:none}
+ .studio-shell .full-review .review-head{gap:9px 13px;padding-block:10px;font-size:12px}
+ .full-review .review-head .action-row{gap:7px}
+ .full-review .review-head .action-row .btn{padding-inline:10px;min-height:42px}
+}
+.project-hub .wipe-view .comparison {display:block;width:100%;margin-inline:0;accent-color:var(--cyan)}
+.project-hub .comparison-options select {padding-right:27px}
+.project-hub .pair label select {padding-right:26px}
+.project-hub.in-model-review .chips select {padding-right:26px}
+.project-workbench .model-inspector h2 {font-size:22px;line-height:1.2}
+@media (max-width: 760px) {
+  .project-hub .comparison-options {display:grid;grid-template-columns:minmax(0,1.42fr) minmax(0,1fr)}
+  .project-hub .comparison-options :is(button,select) {width:100%;min-width:0;justify-content:center}
+  .project-hub .comparison-options .tiny {grid-column:1/-1}
+  .project-hub .comparison-options:has(select:only-of-type) select {grid-column:1/-1}
+}
+@media (max-height:480px) {
+  .project-hub .wipe-view {width:min(100%,100dvh)}
+}
+.project-hub.in-model-review .sHead {margin:0}
+.project-hub.in-model-review .chips {flex-wrap:wrap}
+.project-hub.in-model-review .chips :is(button,select) {min-height:36px}
+.project-hub.in-model-review .comparison {min-height:32px}
+.project-hub.in-model-review .pair {min-width:0}
+.project-hub.in-model-review .pair label {min-width:0}
+.project-hub.in-model-review .pair label select {width:100%;min-width:0}
+.notebook.compact .notebook-bar {padding:3px 7px;flex-wrap:nowrap;min-height:52px}
+.notebook.compact .notebook-bar .mode-switch {order:0;flex:1 1 auto;gap:9px;min-width:0;justify-content:safe space-around}
+.notebook.compact .notebook-bar .mode-switch button:not(.btn) {font-size:13px;padding:0;min-height:44px}
+.notebook.compact .notebook-bar .note-new {min-width:42px;padding:0;height:42px}
+.notebook.compact .note-new span {display:none}
+.notebook.compact .notebook-body .note-index {overflow-y:auto;gap:5px;padding:5px 10px 10px}
+.notebook.compact .note-index>* {flex-shrink:0}
+.notebook.compact .note-list {flex:0 0 auto;overflow:visible;padding:3px 0}
+.notebook.compact .note-context {gap:0 8px}
+.notebook.compact .note-index .find {min-height:40px}
+.notebook.compact .note-provenance {font-size:12px;color:var(--text-muted);margin-bottom:10px}
+@container brain (max-width:355px) {
+  .notebook.compact .notebook-bar .mode-switch button svg {display:none!important}
+  .notebook.compact .notebook-bar .mode-switch {gap:6px}
+}
+@media(min-width:1100px) {
+  .project-workbench .inspector-dock.folded {flex-basis:78px}
+  .project-workbench .inspector-dock.folded nav button {flex-direction:column;width:74px;min-height:61px;gap:5px;font-size:12px}
+  .project-workbench .inspector-dock.folded nav span {display:block;max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:960px) {
+  .inspector-dock .model-inspector {padding:12px 16px 20px}
+  .inspector-dock .model-inspector h2 {font-size:18px;line-height:1.12;margin-block:5px}
+  .inspector-dock .model-inspector .part-size {margin-block:7px}
+  .inspector-dock .model-inspector .joint-editor {margin-block:7px;padding-top:7px}
+  .inspector-dock .model-inspector .calibrated {margin:0}
+  .inspector-dock .model-inspector .joint-value {margin-top:0}
+  .project-hub .head.home-head {flex-wrap:nowrap;gap:8px}
+  .project-hub .head.home-head .grow {min-width:0}
+  .project-hub .head.home-head .tool {flex:0 0 auto}
+  .project-hub .head.home-head .hub-btn {min-height:44px}
+  .project-hub .resume-stats {margin-top:8px;gap:12px;font-size:12px}
+  .project-hub .resume-copy {padding-block:14px}
+  .project-hub .resume-copy .flex {margin-top:12px}
+  .project-hub.in-model-review {padding:10px}
+  .project-hub.in-model-review .chips :is(button,select) {min-height:42px}
+  .project-hub.in-model-review .sHead {display:none}
+  .project-hub.in-model-review .change-block {font-size:13px;padding:8px 12px}
+}
+@media(max-width:680px) {
+  .project-hub .sys-table, .project-hub .sys-table tbody {display:block;width:100%;min-width:0}
+  .project-hub .sys-table thead {display:none}
+  .project-hub .sys-table tbody tr {display:grid;grid-template-columns:1fr 1fr;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
+  .project-hub .sys-table tbody td {min-width:0;white-space:normal;padding:6px;border:0;overflow-wrap:anywhere}
+  .project-hub .sys-table .mono-cell {font-family:inherit;font-size:12px;line-height:1.5;white-space:normal}
+  .project-hub .sys-table tbody td:first-child {grid-column:1 / -1}
+  .project-hub .sys-table td:nth-child(4):before,.project-hub .sys-table td:nth-child(5):before {content:attr(data-title);display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+  .project-hub .sys-table .btn {min-height:44px}
+}
+
+/* Pending work is tied to a specific revision, even when a newer one exists. */
+.project-hub .in-progress {margin:12px 0 20px}
+.project-hub .in-progress .item {min-height:62px}
+.project-hub .in-progress .grow h3 {white-space:normal;line-height:1.28;overflow-wrap:anywhere}
+.project-hub .in-progress .link {min-height:44px}
+.project-hub .in-progress .grow {min-width:0;text-align:left}
+.project-hub .next-build {display:flex;align-items:center;gap:6px;font-weight:620;color:var(--blue,var(--cyan));font-size:13px;flex:none}
+.studio-shell .project-bar .direct-build {display:flex;align-items:center;gap:5px;font-weight:600;min-height:40px;white-space:nowrap}
+@media (max-width:1500px) {
+  .studio-shell .project-bar .watch-state.online {display:none}
+}
+@media (max-width:1260px) {
+  .studio-shell .project-bar .direct-build span {display:none}
+  .studio-shell .project-bar .direct-build {min-width:44px;min-height:44px;justify-content:center}
+}
+@media (max-width:960px) {
+  .studio-shell .project-bar .direct-build {display:none}
+  .studio-shell .project-bar .direct-build.make-copy{display:flex;color:var(--cyan)}
+  .studio-shell .project-bar .make-copy + .direct-export{display:none}
+}
+
+.model-inspector .part-physical,.model-inspector .part-finish{margin:6px 0;font-size:13px;color:var(--text-muted);line-height:1.6}
+.model-inspector .part-physical summary{cursor:pointer;font-weight:530;color:var(--text-secondary);padding-block:3px}
+.model-inspector .part-finish b{color:var(--text-primary);font-weight:550}
+.studio-shell .home-logo{border-radius:9px;box-shadow:0 3px 8px #08163220}
+.project-hub .hub-create{display:inline-flex;align-items:stretch;border-radius:13px;box-shadow:0 3px 9px #244ec41c}
+.project-hub .hub-create .create-action{border-radius:12px 0 0 12px;padding-inline:14px}
+.project-hub .hub-create .create-more{border-radius:0 12px 12px 0;width:43px;min-height:42px;padding:0;justify-content:center;border-left:1px solid #ffffff59}
+.project-hub .image-kind{position:absolute;bottom:10px;left:12px;border-radius:8px;color:white;background:#0c1622b8;backdrop-filter:blur(10px);font-size:11px;padding:5px 9px;font-weight:540}
+.project-hub .resume-picture:has(img[src*="/studio-cover_"]) {background:linear-gradient(105deg,#f9fafc,#e6ebf4 72%,#ced7e6)}
+.project-hub .resume-picture img[src*="/studio-cover_"]{object-fit:cover}
+.project-hub .review.awaiting{background:var(--bg-panel);border-color:var(--border-subtle)}
+.project-hub .review.awaiting :is(p,.badge){color:var(--text-muted)}
+.project-hub .review.awaiting .hub-btn{color:var(--cyan);border-color:var(--border-subtle);background:var(--cyan-soft)}
+.project-hub .cover img[src*="/studio-cover_"]{background:linear-gradient(#f9fafc,#e6ebf4 72%,#ced7e6);object-fit:contain}
+@media(max-width:450px){
+ .project-hub .resume-copy .flex{gap:6px}
+ .project-hub .resume-copy .flex button{padding:6px 10px;font-size:12px}
+ .project-hub .hub-create .create-more{min-height:44px;width:44px}
+}
+.project-hub .model-missing{display:flex;gap:8px;align-items:center;flex-wrap:wrap;border:1px solid color-mix(in srgb,#7091ff 40%,transparent);border-radius:16px;padding:15px;background:color-mix(in srgb,#4d75ff 8%,var(--tile));margin-bottom:18px}
+.model-missing>div{flex:1 1 320px}
+.model-missing p{margin:4px 0 0;line-height:1.5;color:var(--muted);font-size:14px}
+.model-missing button:last-of-type{margin-left:auto}
+.revise-slot{max-width:100%;display:flex;justify-content:center;pointer-events:auto}
+.stage-wrap:has(.revision-bar) .nav-nudge:not(.durable){display:none}
+.stage-wrap:has(.revision-bar) .nav-nudge.durable{bottom:155px}
+@media (max-height:545px),(max-width:840px) and (max-height:660px){
+ .stage-wrap .revise-slot:not(:focus-within){display:none}
+}
+@media(max-width:840px){
+ .stage-wrap .revise-slot{width:min(100%,476px)}
+ .model-view:has(.revision-bar:focus-within) .action-capsule{display:none}
+}
+.studio-shell .project-bar .btn.direct-export{background:#3457df;color:white;border:1px solid #5c7aff;font-weight:600;box-shadow:0 2px 6px #0e1e4921}
+.studio-shell .project-bar .btn.direct-export:hover{background:#2446cf;color:white}
+@media(max-width:760px){.studio-shell .app-bar.project-bar .btn.direct-export{display:flex}}
+
+/* Keep the product silhouettes clear. Non-local sharing stays visible at all times. */
+@media (hover:hover) and (pointer:fine) {
+  .project-hub .card:not(:hover):not(:focus-within) .visibility-badge[data-visibility=local]:not([data-status]):not(.labelled){opacity:0}
+  .project-hub .card .visibility-badge {transition:opacity .16s}
+}
+.project-hub .card .cover img[src^="data:image/jpeg"] {object-fit:contain;background:#e9edf2}
+.comparison-options .decision-shortcut {font-weight:600;color:var(--accent);min-height:38px}
+
+.review-head #review-actions {display:contents}
+.review-head .action-row:has(.decision-shortcut.primary) .edit-model {background:var(--bg-panel);color:var(--text-main)}
+.project-hub .evidence button.wide:has(.zoom){display:grid;place-items:center;background:transparent}
+.project-hub .evidence img.zoom{background:transparent;aspect-ratio:auto;width:auto;max-width:100%;max-height:min(46vh,520px);border-radius:12px}
+@media(max-width:540px) {
+  .full-review .review-head .action-row{width:100%;justify-content:space-between}
+  .full-review .review-head .action-row .btn{padding-inline:8px;min-width:42px}
+  .full-review .review-head .action-row .edit-model svg{display:none}
+  .full-review .review-head .action-row > .btn:first-child{font-size:0;gap:0}
+  .full-review .review-head .action-row > .btn:first-child svg{width:18px;height:18px}
+}
+
+@media (hover:hover) and (pointer:fine) {
+  :is(.catalog-folder-row, .project-card, .project-hub aside .row, .project-hub .item, .project-hub .between):not(:hover):not(:focus-within) .visibility-badge[data-visibility=local]:not([data-status]):not(.labelled){opacity:.54}
+}
+
+/* At 320 px wrapping the last action makes it disappear below the scrollable summary. */
+@media(max-width:359px){
+  .workspace-primary .full-review .review-head .action-row:has(.edit-model):has(.decision-shortcut){
+    display:grid;grid-template-columns:42px minmax(0,1fr) auto 42px;gap:5px
+  }
+  .workspace-primary .full-review .review-head .action-row .btn{
+    padding-inline:5px;font-size:13px;white-space:normal;overflow-wrap:anywhere;line-height:1.2
+  }
+  .workspace-primary .full-review .review-head .action-row > .btn:first-child{font-size:0}
+  .workspace-primary .full-review .review-head .action-row .decision-shortcut{max-width:100px}
+}
+@media(min-width:821px){
+  .stage-wrap .revise-slot .revision-bar{width:610px;max-width:100%}
+  .revision-bar .next-step{max-width:94px;flex-shrink:0;line-height:1.35}
+}
+/* A single workspace remains behind creation, drawing and review. */
+.studio-shell .app-bar.project-bar {
+  display:flex;justify-content:space-between;align-items:center;
+  min-height:56px;gap:8px;padding:4px 14px;
+}
+.studio-shell .app-bar.project-bar .app-identity{flex:1;min-width:0}
+.studio-shell .app-bar.project-bar .app-actions{margin-left:auto;flex-shrink:0}
+.project-bar .project-review,.project-bar .return-work{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;gap:6px;color:inherit;font-weight:600;min-height:40px;padding:0 10px;border-radius:10px;font-size:14px}
+.project-bar .return-work{border:1px solid var(--border-subtle);color:var(--cyan);background:var(--cyan-soft)}
+.project-bar .project-review:hover,.project-bar .return-work:hover{background:var(--cyan-soft)}
+.studio-shell .app-bar.project-bar button.quick-switch .switch-thumb{display:none}
+.studio-shell .app-bar.project-bar .wordmark{font-size:14px;color:var(--text-muted)}
+.studio-shell .app-bar.project-bar .iteration-picker{color:var(--cyan);background:var(--cyan-soft);border-radius:20px}
+.studio-shell .app-bar.project-bar .direct-export{background:#175ef0;color:white;border:0;border-radius:11px}
+.studio-shell .app-bar.project-bar .return-work{margin-left:4px}
+.studio-shell.screening .app-bar.project-bar .return-work{color:white;background:#27446c}
+.studio-shell .app-bar.project-bar:has(.return-work) .app-identity{flex:0 1 auto}
+.studio-shell .app-bar.project-bar .quick-switch span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.project-workbench .model-launch :is(.quick-film,.quick-replay,.unfold-rail){min-height:40px;padding-inline:12px;gap:6px;border-radius:14px;background:var(--bg-glass);color:var(--text-main);border:1px solid var(--border-subtle);box-shadow:var(--shadow-soft)}
+.studio-shell .project-workbench .model-launch .arm-take{gap:6px}
+.project-workbench:has(.scene-rail) .inspector-dock.folded{flex:0 0 46px}
+.project-workbench:has(.scene-rail) .inspector-dock.folded nav button{min-height:44px;width:41px}
+.project-workbench:has(.scene-rail) .inspector-dock.folded nav button span{display:none}
+@media(max-width:1140px){
+ .studio-shell .project-workbench .model-launch .arm-take span,.project-workbench .camera-dock button.choose-light span{display:none}
+ .project-workbench .model-launch .arm-take{min-width:38px}
+}
+@media(max-width:960px){
+ .studio-shell .app-bar.project-bar {padding:2px 6px;gap:3px;min-height:52px}
+ .studio-shell .app-bar.project-bar .app-actions{gap:1px}
+ .studio-shell .app-bar.project-bar .project-review{padding-inline:4px;min-width:40px}
+ .project-bar .project-review span,.project-bar .project-review .attention,.project-bar .rail-logo,.project-bar .return-work span,.project-bar .project-parent{display:none}
+ .studio-shell .app-bar.project-bar .return-work{min-width:40px;padding:0}
+ .studio-shell .project-workbench .model-launch .quick-replay{min-width:42px;height:44px;padding:10px}
+ .studio-shell .project-workbench .model-launch .quick-replay span,.project-workbench .camera-dock button.choose-light{display:none}
+}
+@media(max-width:650px){
+ .studio-shell .app-bar.project-bar:has(.return-work) .app-identity>.wordmark,
+ .studio-shell .app-bar.project-bar:has(.direct-build) .work-search,
+ .studio-shell .app-bar.project-bar:has(.screening-panel) .work-search{display:none}
+ .studio-shell .app-bar.project-bar .return-work{order:-1;margin:0}
+ .studio-shell .app-bar.project-bar .app-actions>button{min-width:38px;min-height:41px}
+ .studio-shell .app-bar.project-bar .app-identity .quick-switch{max-width:none;flex-shrink:1}
+ .studio-shell .app-bar.project-bar .iteration-picker{flex:none}
+ .studio-shell .app-bar.project-bar .app-identity{gap:3px}
+}
+@media(max-width:360px){
+ .studio-shell .app-bar.project-bar .app-actions .work-search{display:none}
+}
+.studio-shell .project-workbench .surface-swatch{
+  display:inline-block;width:24px;height:24px;margin-right:6px;vertical-align:middle;border-radius:50%;
+  box-shadow:inset 2px 3px 5px #ffffff5e,inset -3px -4px 6px #0f1d394d,0 0 0 1px #16396720
+}
+.studio-shell .project-workbench .part-finish{display:flex;align-items:center;gap:5px;min-height:34px}
+.studio-shell .project-workbench .scene-rail .rail-part svg{color:var(--cyan)}
+.studio-shell .project-workbench .scene-rail .replay-art{isolation:isolate}
+.studio-shell .project-workbench .model-view .choose-light{padding-inline:7px}
+.studio-shell .project-workbench .model-view .revision-bar{position:relative}
+.studio-shell .project-workbench .model-view .revision-bar::before{content:"";position:absolute;inset:0 7% auto;height:2px;border-radius:100%;background:linear-gradient(90deg,transparent,#326dff 23%,#9b80ff 62%,#5dddbb 87%,transparent)}
+.studio-shell .project-workbench .model-view .revision-bar .advance:not(:disabled){background:#135af1;color:white;border-radius:50%}
+.studio-shell .project-workbench .model-view .revision-bar .advance:not(:disabled) svg{transform:rotate(-90deg)}
+@media(max-width:720px) {
+  .studio-shell .project-workbench .quick-replay{font-size:12px}
+  .studio-shell .project-workbench .model-launch .quick-replay span{display:inline}
+  .studio-shell .project-workbench .model-launch .quick-replay{min-width:40px;gap:5px;padding-inline:9px}
+}
+@media(max-width:365px) {
+  .studio-shell .project-workbench .model-launch .quick-replay span{display:none}
+}
+@container workspace (max-width:540px){
+ .studio-shell .project-workbench .model-launch :is(.quick-film,.arm-take,.quick-replay span){display:none}
+}

@@ -14,6 +14,8 @@ import type {
   TraceRegistration,
 } from "../types";
 
+import {isAngularJoint} from "../../packages/viewer/stageJoints.ts";
+
 export const stageIcons: Record<string, string> = {
   concept: "image",
   blueprint: "blueprint",
@@ -373,7 +375,7 @@ export function buildPartLineage(project: ProjectManifest | null, partId: string
   const fmtJointRange = (j: BlueprintJoint) => {
     const lo = j.range?.[0] ?? (j as unknown as { min?: number }).min;
     const hi = j.range?.[1] ?? (j as unknown as { max?: number }).max;
-    const u = j.kind === "hinge" || j.kind === "spin" || j.kind === "screw" ? "°" : ` ${units}`;
+    const u = isAngularJoint(j) ? "°" : ` ${units}`;
     return lo != null && hi != null ? `${lo}..${hi}${u}` : j.kind;
   };
   const shortBtnLabel = (raw: string) => (raw.length > 16 ? raw.slice(0, 15).trimEnd() + "…" : raw);
@@ -613,8 +615,8 @@ export function stageSummaryAndAction(
       const scopes = project.checkScopes;
       const summaryBits: string[] = [];
       if (scopes?.geo && scopes.geo.status !== "none") summaryBits.push(`GEO ${scopes.geo.headline}`);
-      if (scopes?.tex && scopes.tex.status !== "none") summaryBits.push(scopes.tex.headline);
-      if (scopes?.dfm && scopes.dfm.status !== "none") summaryBits.push(`DFM ${scopes.dfm.headline}`);
+      if (scopes?.tex && scopes.tex.status !== "none") summaryBits.push(scopes.tex.status === "pass" ? "TEX PASS" : scopes.tex.headline);
+      if (scopes?.dfm && scopes.dfm.status !== "none") summaryBits.push(scopes.dfm.status === "pass" ? "DFM PASS" : `DFM ${scopes.dfm.headline}`);
       const heroRender = (project.renders || []).find((r) => r.kind !== "debug");
       return {
         sentence: `${activeSub && summaryBits.length ? subTotalsPrefix : subPrefix}${summaryBits.length ? summaryBits.join(" · ") : "Verification and studio proof renders"}.`,
@@ -638,7 +640,7 @@ export function buildFixBrief(
   failingCheck?: ScopedCheckItem | null,
 ): string {
   const lines = [
-    `# BlueDraft Fix Brief — ${project.displayName || project.name}`,
+    `# Bluedraft Fix Brief — ${project.displayName || project.name}`,
     `- **Project Dir:** \`${project.dir}\``,
     `- **Stage:** ${project.pipeline?.currentStage ?? "?"} (${project.pipeline?.phase || "unknown"})`,
   ];

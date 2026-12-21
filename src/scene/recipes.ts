@@ -131,11 +131,53 @@ export function recipe(stage: SceneStage, kind: Recipe, original?: Reel, pose?: 
   const hero: Point = primary.source.linked ? [0.52, 0.56, 1] : [0.56, 0.57, 1];
   const start = view(hero);
   if (kind === "showcase") {
-    shots.push(
-      makeShot(0, start, objects),
-      makeShot(93, view([-0.45, 0.29, 1], undefined, 0.9, 26), objects),
-      makeShot(180, view([-0.12, 1.6, 0.83], undefined, 0.85, 34), objects),
-    );
+    const seqMotion = items.length === 1 ? primary.motions.find((m) => Boolean(m.sequence)) : undefined;
+    if (seqMotion?.sequence) {
+      clips[primary.id] = { name: seqMotion.name, start: 0, speed: 1, loop: false };
+      const dur = Math.max(2, seqMotion.duration || 4);
+      const totalFrames = Math.max(90, Math.min(240, Math.round(dur * FPS)));
+      // Detect peak opening step timestamps (steps moving away from rest) so round-trip
+      // open-then-close sequences frame their peak open poses instead of ending closed.
+      const openingEnds: number[] = [];
+      for (const st of seqMotion.sequence.steps) {
+        const j = primary.joints.find((x) => x.id === st.joint);
+        const rest = j ? (j.initial ?? j.range[0]) : 0;
+        const fromV = st.from ?? rest;
+        const toV = st.to ?? (j ? j.range[1] : 1);
+        if (Math.abs(toV - rest) > Math.abs(fromV - rest) + 1e-4) {
+          openingEnds.push(Math.min(dur, st.start_s + st.duration_s));
+        }
+      }
+      const uniqueEnds = [...new Set(openingEnds.map((t) => Math.round(t * 20) / 20))].sort((a, b) => a - b);
+      const peakTime = uniqueEnds.length ? uniqueEnds[uniqueEnds.length - 1] : dur * 0.55;
+      const midTime = uniqueEnds.length >= 2 ? uniqueEnds[0] : peakTime * 0.5;
+      const midFrame = Math.max(24, Math.min(totalFrames - 30, Math.round(midTime * FPS)));
+      const peakFrame = Math.max(midFrame + 24, Math.min(totalFrames, Math.round(peakTime * FPS)));
+      stage.pose(objects, clips, 0);
+      const shot0 = view(hero);
+      stage.pose(objects, clips, midFrame);
+      const shot1 = view([-0.42, 0.34, 1], undefined, 0.88, 27);
+      stage.pose(objects, clips, peakFrame);
+      const shot2 = view([0.28, 0.62, 1], undefined, 0.86, 30);
+      stage.pose(objects, clips, 0);
+      shots.push(
+        makeShot(0, shot0, objects, "Rest"),
+        makeShot(midFrame, shot1, objects, "Stage 1"),
+        makeShot(peakFrame, shot2, objects, "Open"),
+      );
+      if (peakFrame < totalFrames - 18) {
+        stage.pose(objects, clips, totalFrames);
+        const shot3 = view(hero);
+        stage.pose(objects, clips, 0);
+        shots.push(makeShot(totalFrames, shot3, objects, "Close"));
+      }
+    } else {
+      shots.push(
+        makeShot(0, start, objects),
+        makeShot(93, view([-0.45, 0.29, 1], undefined, 0.9, 26), objects),
+        makeShot(180, view([-0.12, 1.6, 0.83], undefined, 0.85, 34), objects),
+      );
+    }
   } else if (kind === "orbit") {
     const center = stage.bounds.getCenter(new Vector3());
     const shot = framePoints(stage.points(), hero, ratio, 29, 0.877, center);

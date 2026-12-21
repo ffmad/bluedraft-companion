@@ -16,7 +16,17 @@ type AttributeWriter = GLTFWriter & {
 export function motionPlugin(writer: GLTFWriter, baked: Awaited<ReturnType<typeof bakeMotion>>) {
   const data = writer as AttributeWriter;
   const strip = (_: unknown, x: Record<string, unknown>) => {
+    const original = x.extras as Record<string, unknown> | undefined;
     delete x.extras;
+    if (!original) return;
+    const clean: Record<string, unknown> = {};
+    for (const key of ["partId", "bluedraftPartId", "socketId", "rigNodeId"]) {
+      const id = original[key];
+      if (typeof id === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(id)) clean[key] = id;
+    }
+    if (Array.isArray(original.targetNames) && original.targetNames.every(
+        n => typeof n === "string" && /^[\w .-]{1,96}$/.test(n))) clean.targetNames = original.targetNames;
+    if (Object.keys(clean).length) x.extras = clean;
   };
   return {
     writeNode: strip,
@@ -114,7 +124,7 @@ export async function exportScene(
   const scene = new Scene();
   const world = stage.objects;
   const old = world.parent;
-  scene.name = "BlueDraft";
+  scene.name = "Bluedraft";
   const release = prepareAttributes(world);
   try {
     scene.add(world, baked.lens);

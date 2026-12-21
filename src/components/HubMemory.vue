@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from "vue";
 const PhotoDesk=defineAsyncComponent(()=>import("../brain/PhotoDesk.vue"));
+const PartMemoryCard=defineAsyncComponent(()=>import("../brain/PartMemoryCard.vue"));
 const photos=ref(false);
 import Icon from "./StudioIcon.vue";
 import { type Board, type SpaceProject, title } from "../utils/projectSpace";
@@ -46,6 +47,13 @@ const key = ref(""),
   person = ref(""),
   task = ref("");
 const jobs = computed(() => props.project.assets.filter((a) => a.assignment));
+const primaryScope = computed(() => {
+  const ws = props.project.assets
+    .map((a) => a.build.workspace)
+    .find((w) => w && w !== "global" && w !== "all");
+  if (ws) return ws;
+  return props.project.id.startsWith("ws-") ? props.project.id.slice(3) : "live";
+});
 function assign() {
   emit("action", { action: "assign", asset: key.value, owner: person.value, task: task.value, project: p.id });
 }
@@ -73,7 +81,7 @@ async function copy() {
 <template>
   <section>
     <div class="sHead">
-      <h2>{{ tr("Project memory") }}</h2>
+      <h2>{{ tr("Workspace memory") }}</h2>
       <button class="hub-btn" :disabled="dirty || busy" @click="copy">
         <Icon name="copy" />{{ tr("Copy agent brief") }}
       </button>
@@ -121,6 +129,14 @@ async function copy() {
       <summary>{{ tr("View brief") }}</summary>
       <pre>{{ brief }}</pre>
     </details>
+  </section>
+  <section>
+    <PartMemoryCard
+      :scope="primaryScope"
+      :space-project="project.id"
+      :revision="revision"
+      @notify="emit('notify', $event)"
+    />
   </section>
   <section>
     <div class="sHead">

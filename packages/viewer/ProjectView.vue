@@ -156,7 +156,14 @@
         </div>
         <template v-else>
           <span class="hint" v-if="!touched && !scope">{{ tr("Double-click or double-tap a part") }}</span>
-          <div class="assembly-tools">
+          <div class="assembly-tools" :class="{playable:hasMotion && !scope && !spread}">
+            <button type="button" v-if="hasMotion && !scope && !spread" class="play-take"
+              :aria-label="tr(playingTake ? 'Pause motion' : 'Play motion')" :title="tr(playingTake ? 'Pause motion' : 'Play motion')"
+              @click="playTake">
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <path :d="playingTake?'M4 3h4v14H4zm8 0h4v14h-4z':'M5 2.5L17 10 5 17.5Z'"/>
+              </svg>
+            </button>
             <button type="button" v-if="!Dock" @click="snap('hero')">{{ tr("Fit") }}</button>
             <label
               >{{ tr("Explode")
@@ -181,6 +188,7 @@ const covered = inject<{ value: boolean } | null>("bluedraft.animating", null);
 import { onMounted, onBeforeUnmount, ref, watch } from "vue";
 import {
   Box3,
+  AnimationMixer, LoopOnce, type AnimationAction,
   PerspectiveCamera,
   Mesh,
   Vector3,
@@ -194,6 +202,7 @@ import {
   Texture,
 } from "three";
 import { WebGPURenderer, PMREMGenerator } from "three/webgpu";
+import { isBlueprintInk } from "./blueprintInk.ts";
 import { StageFinishes } from "./stageFinishes.ts";
 import type { Settings } from "@bluedraft/brain/shaders.mjs";
 import { makeFootlight } from "./grounding.ts";
@@ -216,6 +225,7 @@ const props = defineProps<{
   look?: Settings;
   thumbnail?: boolean;
   lighting?: LightingSpec | null;
+  category?: string;
   units?: string;
   composable?: boolean;
   viewKey?: string;
@@ -420,10 +430,34 @@ function draw() {
   dirty = true;
   if (!pending && !disposed && !covered?.value) pending = requestAnimationFrame(tick);
 }
+// The portable preview plays the authored take without sending a build,
+// entering the film editor or changing the saved assembly.
+const hasMotion = ref(false), playingTake = ref(false);
+let take: AnimationAction | undefined;
+function resetTake(){
+  playingTake.value=false;
+  take?.stop();
+}
+function playTake(){
+  if (!take) return;
+  if (playingTake.value) { playingTake.value=false; return; }
+  stop();
+  touched.value=true;
+  if (take.time>=take.getClip().duration) take.reset();
+  take.play();
+  playingTake.value=true;
+  last=performance.now();
+  draw();
+}
 function tick(t: number) {
   if (disposed || !rendererReady || !controls || !renderer) return;
   const dt = Math.min(0.05, (t - last) / 1000);
   last = t;
+  if (playingTake.value && take) {
+    take.getMixer().update(Math.max(0,dt));
+    if (!take.isRunning()) playingTake.value=false;
+    dirty=true;
+  }
   if (flight) {
     const { done, pose } = sampleFlight(flight, t);
     applyCamera(camera, controls, pose);
@@ -444,6 +478,7 @@ function tick(t: number) {
   if (again) pending = requestAnimationFrame(tick);
 }
 function stop() {
+  playingTake.value=false;
   flight = undefined;
   turning.value = false;
 }
@@ -631,6 +666,7 @@ function sibling(e: KeyboardEvent, direction: number) {
   else if (direction < 0) search.value?.focus();
 }
 function select(path: string) {
+  playingTake.value=false;
   selected.value = path;
   selection.visible = !!path;
   if (path) selection.box.setFromPoints(points(path));
@@ -670,6 +706,7 @@ function up(e: PointerEvent) {
   } else tap = { path: id, time: now, x: e.clientX, y: e.clientY };
 }
 function explode() {
+  resetTake();
   for (const p of parts) p.mesh.position.copy(p.initial).addScaledVector(p.move, spread.value / 100);
   if (selected.value) select(selected.value);
   if (fitFollow) fit(face.value, 0);
@@ -743,9 +780,23 @@ async function load(data: string) {
       return;
     }
     const initial = !root;
+    resetTake();
+    take=undefined;
+    hasMotion.value=false;
     finishes.dispose();
     if (root) dispose(root);
     root = gltf.scene;
+    if (!props.thumbnail) {
+      const clip=gltf.animations.find(c=>c.name.startsWith("seq_") && c.tracks.length>0 &&
+        c.tracks.every(t=>/^pivot_[\w-]+\.(quaternion|position)$/.test(t.name) &&
+          !!gltf.scene.getObjectByName(t.name.split(".")[0])));
+      if (clip) {
+        take=new AnimationMixer(root).clipAction(clip);
+        take.setLoop(LoopOnce,1);
+        take.clampWhenFinished=true;
+        hasMotion.value=true;
+      }
+    }
     finishes.mount(root);
     finishes.apply(props.look);
     scene.add(root);
@@ -760,6 +811,7 @@ async function load(data: string) {
     paths.value = branches(parts.map((p) => p.path));
     sceneSize = new Box3().setFromObject(root).getSize(new Vector3()).length();
     if (!sceneSize || !count.value) throw new Error(tr("The model has no visible surfaces."));
+    if (initial && parts.some(p=>isBlueprintInk(p.mesh.userData.bluedraftInk))) face.value="front";
     loading = true;
     if (!props.thumbnail) floor.value = makeField(root);
     inspect(scope.value, !initial);
@@ -782,7 +834,7 @@ function applyPreviewLighting(modelRoot: Group) {
   const maxDim = Math.max(sz.x, sz.y, sz.z);
   const resolved = resolveLightingSpec(
     scope.value ? { preset: "studio", tone_mapping: "neutral" } : props.lighting,
-    { maxDim },
+    { maxDim,category:props.category },
   );
   const bpToWorld = props.units === "cm" ? 0.01 : props.units === "m" ? 1.0 : 0.001;
   // A linked workspace without authored lights should preview the same
@@ -834,7 +886,7 @@ watch(spread, explode);
 watch(() => props.model, load);
 watch(() => props.look, value => { finishes.apply(value); draw(); }, {deep:true});
 watch(
-  () => props.lighting,
+  [() => props.lighting,() => props.category],
   () => {
     if (root) {
       applyPreviewLighting(root);
@@ -865,7 +917,7 @@ onMounted(async () => {
       const pmrem = new PMREMGenerator(renderer);
       const lights = makeLightCards();
       try {
-        studioTarget = pmrem.fromScene(lights.lights, 0.012, 0.2, 40);
+        studioTarget = pmrem.fromScene(lights.lights, 0.024, 0.2, 40);
         studioEnv = studioTarget.texture;
       } finally {
         lights.dispose();
@@ -916,6 +968,8 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => {
   disposed = true;
+  resetTake();
+  take=undefined;
   rendererReady = false;
   serial++;
   resize?.disconnect();
@@ -1282,4 +1336,6 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
+.assembly-tools .play-take{justify-content:center;background:var(--pv-key);color:white;border-radius:50%;width:44px;height:44px;min-width:44px;padding:0}
+@container (max-width:410px){.assembly-tools.playable input{width:clamp(34px,15cqw,62px)}}
 </style>

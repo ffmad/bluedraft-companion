@@ -1,14 +1,14 @@
 <template>
   <aside class="pane-left">
     <div class="tabs-bar" style="padding: 0 6px;">
-      <button class="tab-btn" :class="{ active: leftMode === 'parts' }" @click="leftMode = 'parts'">
+      <button class="tab-btn" :class="{ active: leftMode === 'parts' }" @click="leftMode='parts';emit('mode',leftMode)">
         <StudioIcon name="layers" :size="13" />
         <span>{{ tr('Parts') }}</span>
         <span class="badge-count">{{ parts.length }}</span>
       </button>
-      <button class="tab-btn" :class="{ active: leftMode === 'catalog' }" @click="leftMode = 'catalog'">
+      <button class="tab-btn" :class="{ active: leftMode === 'catalog' }" @click="leftMode='catalog';emit('mode',leftMode)">
         <StudioIcon name="folder" :size="13" />
-        <span>{{ tr('Projects') }}</span>
+        <span>{{ tr('Models') }}</span>
         <span class="badge-count">{{ totalProjectCount }}</span>
       </button>
     </div>
@@ -20,13 +20,22 @@
           v-model="catalogSearch"
           class="text-input ctrl-sm"
           style="flex: 1;"
-          :placeholder="tr('Switch project')"
+          type="search" :aria-label="tr('Switch model')" :placeholder="tr('Find a model…')"
         />
         <button class="btn ctrl-sm" :title="tr('Open full Projects Gallery')" @click="$emit('open-home')">
           <StudioIcon name="grid" :size="13" /> {{ tr('All') }}
         </button>
       </div>
 
+      <section class="shortcuts" v-if="!catalogSearch && shortcuts.length">
+        <h3>{{tr("Recent")}}</h3>
+        <button v-for="p in shortcuts" v-model-cover="p" :key="p.id" :aria-current="p.id===project?.id?'page':undefined" @click="p.id!==project?.id && emit('select-project',p.id)">
+          <img v-if="galleryCover(p)" :src="galleryCover(p)" alt=""/><StudioIcon name="cube" v-else/>
+          <span>{{galleryTitle(p)}}<small>{{version(p)}}<template v-if="p.id===project?.id"> · {{tr("Open")}}</template></small></span>
+          <StudioIcon v-if="p.pinned" name="pin"/>
+        </button>
+        <h3>{{tr('Workspaces')}}</h3>
+      </section>
       <!-- Inline Classify / Move Popover Card -->
       <div v-if="editingProject" class="list-card" style="border-color: var(--cyan); margin-bottom: 10px;">
         <div class="list-card-head" style="margin-bottom: 8px;">
@@ -62,13 +71,13 @@
       </div>
 
       <div v-if="filteredTree.length === 0" class="list-card">
-        <div class="list-card-detail">{{ tr('No matching projects') }}</div>
+        <div class="list-card-detail">{{ tr('No matching models') }}</div>
       </div>
 
       <CatalogNode
         v-for="wsNode in filteredTree"
         :key="wsNode.key"
-        :node="wsNode"
+        :node="wsNode" :models="modelIndex"
         :depth="0"
         :active-project-id="project?.id || ''"
         @select-project="$emit('select-project', $event)"
@@ -172,7 +181,7 @@
         <!-- Russian-Doll Sub-Parts (1-click textured PBR isolation + optional raw GLB peek) -->
         <div v-if="project && (project.subParts?.length || project.children.length)" style="margin-bottom: 12px;">
           <div class="stat-label" style="margin-bottom: 6px;">
-            Russian-Doll Sub-Assemblies ({{ project.subParts?.length || project.children.length }})
+            Subassemblies ({{ project.subParts?.length || project.children.length }})
           </div>
           <template v-if="project.subParts?.length">
             <div
@@ -309,6 +318,7 @@
                 </span>
               </div>
               <div class="part-sub">{{ humanizeLabel(p.role) }} · {{ p.mass_g.toFixed(1) }}g</div>
+              <div v-if="selectedPartId===p.id" class="part-sub">{{p.size.map(n=>Number(n.toFixed(2))).join(' × ')}} {{project?.units}} · {{humanizeLabel(p.material_class)}}</div>
             </div>
             </button>
             <div class="part-actions" @click.stop>
@@ -338,6 +348,8 @@
 <script setup lang="ts">
 import { tr } from "../i18n";
 import { computed, reactive, ref } from "vue";
+import {galleryCover, galleryTitle, recentGallery, vModelCover} from "../utils/gallery";
+import {version, type Asset} from "../utils/projectSpace";
 import CatalogNode from "./CatalogNode.vue";
 import StudioIcon from "./StudioIcon.vue";
 import { humanizeLabel } from "../utils/format";
@@ -347,12 +359,15 @@ import type { BlueprintPart, CatalogTreeNode, CatalogTreeProject, ProjectManifes
 const props = defineProps<{
   project: ProjectManifest | null;
   catalogTree: CatalogTreeNode[];
+  gallery?: Asset[];
+  initialMode?:"parts"|"catalog";
   activeGlbUrl: string | null;
   selectedPartId: string | null;
   hiddenParts: Set<string>;
 }>();
 
 const emit = defineEmits<{
+  (e:"mode",mode:"parts"|"catalog"):void;
   (e:"hover-part",partId:string|null):void;
   (e: "select-project", id: string): void;
   (e: "select-glb", url: string): void;
@@ -369,8 +384,17 @@ const emit = defineEmits<{
   (e: "classify-project", payload: { id: string; workspace: string; taxonomy: string[]; order: number }): void;
 }>();
 
-const leftMode = ref<"parts" | "catalog">("parts");
+const leftMode = ref<"parts" | "catalog">(props.initialMode||"parts");
 const catalogSearch = ref("");
+const modelIndex=computed(()=>new Map(props.gallery?.map(({build})=>[build.id,build] as const)));
+const shortcuts=computed(()=>{
+  const active=props.project?.id;
+  const entries=recentGallery(props.gallery||[]);
+  const selected=entries.find(a=>a.versions.some(v=>v.id===active));
+  const current=selected?.versions.find(v=>v.id===active);
+  const peers=entries.filter(a=>a!==selected);
+  return [current,...peers.slice(0,3).map(a=>a.build)].filter((b):b is NonNullable<typeof b>=>!!b);
+});
 const partSearch = ref("");
 const showSubGlbs = ref(false);
 const editingProject = ref<CatalogTreeProject | null>(null);
@@ -390,6 +414,7 @@ const filteredTree = computed<CatalogTreeNode[]>(() => {
   if (!q) return props.catalogTree;
 
   const filterNode = (node: CatalogTreeNode): CatalogTreeNode | null => {
+    if(node.name.toLowerCase().includes(q))return node;
     const matchedFolders = node.folders
       .map(filterNode)
       .filter((x): x is CatalogTreeNode => x !== null);
@@ -514,3 +539,12 @@ defineExpose({
   },
 });
 </script>
+
+<style scoped>
+.shortcuts h3{margin:14px 6px 8px;color:var(--text-muted);font-size:12px;font-weight:600}
+.shortcuts button{display:flex;align-items:center;gap:12px;min-height:56px;text-align:left;width:100%;padding:6px 9px;border:0;border-radius:11px;color:var(--text-main);background:transparent;cursor:pointer;font:600 13px/1.25 var(--font-sans)}
+.shortcuts button:hover,.shortcuts button[aria-current]{background:color-mix(in srgb,var(--cyan) 10%,transparent)}
+.shortcuts img{width:52px;height:44px;border-radius:8px;object-fit:cover}
+.shortcuts span{flex:1;overflow-wrap:anywhere}
+.shortcuts small{display:block;color:var(--text-muted);font-size:12px;font-weight:450;margin-top:3px}
+</style>

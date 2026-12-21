@@ -8,7 +8,7 @@
     <div ref="poster" class="cover-stage" aria-hidden="true"></div>
     <header>
       <div v-if="focused" class="edition focus-brand">
-        <StudioIcon name="cube" :size="23" />BlueDraft<i />00:{{ DURATION }}
+        <StudioIcon name="cube" :size="23" />Bluedraft<i />00:{{ DURATION }}
       </div>
       <div v-else class="edition">
         <StudioIcon name="film" :size="18" />{{ tr("Creation film") }}<i></i><time>00:{{ DURATION }}</time>
@@ -63,7 +63,7 @@
           <p v-else-if="info">
             {{ info.parts }} {{ tr(info.parts === 1 ? "part" : "parts")
             }}<template v-if="info.joints">
-              · {{ info.joints }} {{ tr(info.joints === 1 ? "motion" : "motions") }}</template
+              · {{ info.joints }} {{ tr(info.joints === 1 ? "joint" : "joints") }}</template
             >
           </p>
           <p v-else role="status">{{ tr("Preparing the stage") }}</p>
@@ -148,6 +148,7 @@
 
 <script setup lang="ts">
 import { ref, shallowRef, computed, onBeforeUnmount, onMounted, watch } from "vue";
+import { normalizeShaders } from "@bluedraft/brain/shaders.mjs";
 import { tr } from "../i18n";
 import StudioIcon from "./StudioIcon.vue";
 import { chapterName, chapters, DURATION, clamp } from "../creation/score";
@@ -157,6 +158,7 @@ import type { OrbitPose } from "../creation/motion";
 
 const props = defineProps<{
   source: string | ArrayBuffer;
+  surfaceHints?: Record<string,string>;
   look?:import("@bluedraft/brain/shaders.mjs").Settings;
   label: string;
   prepared: boolean;
@@ -197,7 +199,7 @@ function choose(name: string) {
 let film: CreationScene | undefined,
   ro: ResizeObserver | undefined,
   frame = 0;
-const part = ref(2);
+const part = ref(4);
 const pointer = ref<{ id: number; x: number; y: number }>();
 const angles = [
   [0, 81],
@@ -269,6 +271,23 @@ function draw(now: number) {
 }
 let transition: Animation | undefined;
 let retire: (() => void) | undefined;
+// Keep one composited poster across the modal hand-off. Draw and copy
+// synchronously, before WebGPU presents and releases its current texture.
+// The cover renderer can be disposed immediately. Nothing is serialized.
+function snapshot(){
+  if(!shown.value||pending.value||failure.value||!film)return;
+  const canvas=poster.value?.lastElementChild;
+  if(!(canvas instanceof HTMLCanvasElement))return;
+  const buffer=document.createElement("canvas");
+  buffer.width=canvas.width;buffer.height=canvas.height;
+  const ctx=buffer.getContext("2d");
+  if(!ctx||!canvas.width||!canvas.height)return;
+  cancelAnimationFrame(frame);
+  draw(performance.now());
+  ctx.drawImage(canvas,0,0);
+  return buffer;
+}
+defineExpose({snapshot});
 function finishChange() {
   transition?.cancel();
   transition = undefined;
@@ -283,7 +302,7 @@ async function switchScene(source: string | ArrayBuffer) {
   failure.value = "";
   try {
     const canvas = document.createElement("canvas");
-    const model = await openFilm(canvas, source, abort.signal, matchMedia("(pointer:coarse)").matches);
+    const model = await openFilm(canvas, source, abort.signal, matchMedia("(pointer:coarse)").matches,undefined,props.surfaceHints);
     if (abort.signal.aborted) {
       model.dispose(true);
       return;
@@ -330,10 +349,21 @@ async function switchScene(source: string | ArrayBuffer) {
   }
 }
 watch(
-  () => props.source,
-  (value) => {
-    if (poster.value) void switchScene(value);
+  // A shared atlas can gain or lose a finish without changing the GLB URL.
+  // Compare bindings by value so a heartbeat or reordered recipe keeps the camera.
+  [() => props.source, () => JSON.stringify(Object.entries(props.surfaceHints ?? {}).sort(([a], [b]) => a.localeCompare(b)))],
+  ([source]) => {
+    if (poster.value) void switchScene(source);
   },
+);
+watch(
+  () => props.look,
+  (value) => {
+    if (!film) return;
+    film.shaders.apply(normalizeShaders(value));
+    redraw();
+  },
+  { deep: true },
 );
 onMounted(() => {
   ro = new ResizeObserver(redraw);
